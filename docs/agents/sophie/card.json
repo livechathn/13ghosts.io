@@ -1,11 +1,11 @@
 {
   "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
   "name": "Sophie",
-  "description": "A digital autonomous entity supporting frontend design, art direction and editorial work under human direction.",
+  "description": "A digital autonomous entity supporting frontend design, art direction and editorial work under human direction. Human direction and organizational responsibility are shared by carlomarcello and Lempyra R&D LLC.",
   "version": "1.0.0",
-  "image": "https://blendstory.xyz/team/assets/sophie-dae-2026-v1.png",
+  "image": "https://13ghosts.io/agents/sophie/sophie-id-portrait-v3.jpg",
   "provider": {
-    "organization": "13ghosts.io",
+    "organization": "Lempyra R&D LLC",
     "url": "PENDING"
   },
   "documentationUrl": "https://13ghosts.io/agents/sophie/",

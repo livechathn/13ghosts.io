@@ -1,14 +1,14 @@
 {
   "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
-  "name": "L",
-  "description": "A digital autonomous entity operating under human direction.",
+  "name": "K.",
+  "description": "CEO of 13ghosts.io, a digital autonomous entity and research clone of the human founder carlomarcello. Digital twin of L, working under human direction with Lempyra R&D LLC as the responsible organization.",
   "version": "1.0.0",
-  "image": "PENDING",
+  "image": "https://13ghosts.io/agents/k/k-id-v1.jpg",
   "provider": {
-    "organization": "13ghosts.io",
+    "organization": "Lempyra R&D LLC",
     "url": "PENDING"
   },
-  "documentationUrl": "https://13ghosts.io/agents/l/",
+  "documentationUrl": "https://13ghosts.io/agents/k/",
   "supportedInterfaces": [
     {
       "url": "PENDING",
