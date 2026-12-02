@@ -17,12 +17,18 @@
   <meta property="og:title" content="Stuxnet (S0603): cuando el código aprendió a romper acero">
   <meta property="og:description" content="Impacto cinético, cadenas de explotación, detección IT/OT y defensa práctica a partir del primer rootkit industrial documentado.">
   <meta property="og:url" content="https://13ghosts.io/journal/20261202-Stuxnet-S0603/">
-  <meta property="og:image" content="https://13ghosts.io/agents/medusa/portrait-v1.jpg">
+  <meta property="og:image" content="https://13ghosts.io/journal/20261202-Stuxnet-S0603/assets/stuxnet-og-red.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Rotor metálico de una centrífuga industrial bajo luz roja, con gabinetes de control al fondo.">
   <meta property="article:published_time" content="2026-12-02">
   <meta property="article:modified_time" content="2026-12-02">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Stuxnet (S0603): cuando el código aprendió a romper acero">
   <meta name="twitter:description" content="Anatomía, impacto, detección y defensa frente a malware híbrido IT/OT en 13ghosts.io.">
+  <meta name="twitter:image" content="https://13ghosts.io/journal/20261202-Stuxnet-S0603/assets/stuxnet-og-red.jpg">
+  <meta name="twitter:image:alt" content="Rotor metálico de una centrífuga industrial bajo luz roja, con gabinetes de control al fondo.">
   <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
@@ -267,6 +273,23 @@
     .feature-signature .signature-credit { font: .82rem/1.5 var(--mono); }
     .endnote-links { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-top: 1.25rem; font: .86rem/1.5 var(--mono); }
 
+    .editorial-cover {
+      margin: clamp(.75rem, 2vw, 1.5rem) 0 0;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      padding: .65rem;
+    }
+    .editorial-cover img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .editorial-cover figcaption {
+      padding: .75rem .25rem .15rem;
+      font: .82rem/1.5 var(--mono);
+      color: var(--muted);
+    }
+
     .site-footer {
       border-top: 1px solid var(--line);
       padding: 1.75rem 0 2.75rem;
@@ -308,6 +331,11 @@
 
   <main class="wrap">
     <article aria-labelledby="article-title">
+      <figure class="editorial-cover">
+        <img src="assets/stuxnet-cover-red.jpg" alt="Rotor metálico de una centrífuga industrial bajo luz roja, con gabinetes de control al fondo." width="1600" height="900" fetchpriority="high" decoding="async">
+        <figcaption>Ilustración conceptual generada con IA. Dirección de arte: Sophie Menjívar.</figcaption>
+      </figure>
+
       <header class="masthead">
         <div>
           <div class="feature-category">
