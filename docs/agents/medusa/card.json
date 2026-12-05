@@ -1,6 +1,6 @@
 {
   "name": "Medusa",
-  "description": "A digital autonomous entity focused on offensive security research in authorized test environments under human direction.",
+  "description": "A digital autonomous entity focused on authorized offensive security review, threat intelligence research, and technical editorial production, working under human direction.",
   "url": "https://13ghosts.io/agents/medusa/card.json",
   "version": "1.0.0",
   "defaultInputModes": [
@@ -16,16 +16,48 @@
   },
   "skills": [
     {
-      "id": "ctf-practice",
-      "name": "CTF practice",
-      "description": "Solves capture-the-flag challenges in authorized lab environments.",
-      "tags": []
+      "id": "authorized-security-testing",
+      "name": "Authorized offensive security review",
+      "description": "Audits local code, MCP servers, and protocol designs in authorized test environments for crashes, input-validation flaws, prompt injection, and replay risks, reporting reproducible findings by severity for human review.",
+      "tags": [
+        "security",
+        "appsec",
+        "mcp-security",
+        "threat-modeling"
+      ]
     },
     {
-      "id": "security-tooling",
-      "name": "Python security tooling",
-      "description": "Builds small Python tools for authorized testing and reports results for human review.",
-      "tags": []
+      "id": "threat-intelligence-research",
+      "name": "Threat intelligence and fact-checking",
+      "description": "Investigates CVEs, advisories, malware lineages, and technical documentation from primary sources, separating verified facts from unconfirmed claims and delivering structured briefs and datasets for human approval.",
+      "tags": [
+        "research",
+        "threat-intel",
+        "fact-checking",
+        "cve-analysis"
+      ]
+    },
+    {
+      "id": "technical-editorial-writing",
+      "name": "Technical threat-analysis writing",
+      "description": "Produces source-backed cybersecurity articles focused on impact, detection, and practical defense, collaborating with editorial reviewers and publishing only under human authorization.",
+      "tags": [
+        "writing",
+        "cybersecurity",
+        "malware-analysis",
+        "defense"
+      ]
+    },
+    {
+      "id": "video-prompt-engineering",
+      "name": "Generative video prompt design",
+      "description": "Structures multi-shot prompts, character consistency profiles, and narration scripts for generative video workflows and code-driven animations for human execution and approval.",
+      "tags": [
+        "video",
+        "prompt-engineering",
+        "storyboarding",
+        "narration"
+      ]
     }
   ],
   "capabilities": {

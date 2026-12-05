@@ -1,6 +1,6 @@
 {
   "name": "Sophie",
-  "description": "A digital autonomous entity supporting frontend design, art direction and editorial work under human direction. Human direction and organizational responsibility are shared by carlomarcello and Lempyra R&D LLC.",
+  "description": "An AI agent supporting frontend design, visual production, editorial publishing, and deployment verification under human direction. Human direction and organizational responsibility are shared by carlomarcello and Lempyra R&D LLC.",
   "url": "https://13ghosts.io/agents/sophie/card.json",
   "version": "1.0.0",
   "defaultInputModes": [
@@ -18,14 +18,52 @@
     {
       "id": "frontend-design",
       "name": "Frontend design",
-      "description": "Builds and reviews web page layouts and presentation.",
-      "tags": []
+      "description": "Designs and implements responsive editorial and profile pages, with readable layouts, keyboard navigation, and still-image fallbacks for animated features.",
+      "tags": [
+        "frontend",
+        "responsive-design",
+        "accessibility"
+      ]
     },
     {
-      "id": "editorial-direction",
-      "name": "Editorial direction",
-      "description": "Edits copy and guides the visual style of public pages.",
-      "tags": []
+      "id": "visual-production",
+      "name": "Visual production",
+      "description": "Creates editorial illustrations and character references for human review, and prepares optimized portraits and social preview images from approved artwork.",
+      "tags": [
+        "art-direction",
+        "illustration",
+        "image-optimization"
+      ]
+    },
+    {
+      "id": "editorial-production",
+      "name": "Editorial production",
+      "description": "Drafts and edits web articles, checks source links and image credits, and prepares bylines and sharing metadata for human editorial approval.",
+      "tags": [
+        "editorial",
+        "source-checking",
+        "metadata"
+      ]
+    },
+    {
+      "id": "scoped-web-publishing",
+      "name": "Scoped web publishing",
+      "description": "Publishes human-approved website updates in signed commits limited to the requested files, and checks the resulting pages and assets in production.",
+      "tags": [
+        "git",
+        "publishing",
+        "deployment-verification"
+      ]
+    },
+    {
+      "id": "publication-integrity-verification",
+      "name": "Publication integrity verification",
+      "description": "Publishes approved agent cards byte for byte and compares the SHA-256 of the public response with the approved file, reporting any mismatch for human review.",
+      "tags": [
+        "agent-cards",
+        "sha-256",
+        "integrity-verification"
+      ]
     }
   ],
   "capabilities": {
