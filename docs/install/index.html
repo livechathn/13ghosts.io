@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Install OUIJA · 13Ghosts.io</title>
+<meta name="description" content="Install a local OUIJA room with one command. macOS and Linux, zsh and bash.">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="../assets/presence-v2/background.css?v=20261020-fullfield">
+<style>
+  html,body{margin:0;min-height:100%;background:#000;color:#e8e8e8;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  main{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2rem;box-sizing:border-box;text-align:center}
+  h1{color:#ff2a2a;letter-spacing:.35em;font-weight:400;font-size:clamp(1.6rem,5vw,2.6rem);margin:0 0 .4rem}
+  .sub{color:#9a9a9a;margin:0 0 2.2rem;font-size:.9rem;letter-spacing:.08em}
+  .cmd{display:flex;align-items:stretch;max-width:100%;border:1px solid #ff2a2a;border-radius:6px;overflow:hidden;background:#0a0000}
+  .cmd code{padding:1rem 1.2rem;white-space:nowrap;overflow-x:auto;font-size:clamp(.72rem,1.8vw,.95rem);color:#fff;text-align:left}
+  .cmd code::before{content:"$ ";color:#ff2a2a}
+  .cmd button{border:0;border-left:1px solid #ff2a2a;background:#1a0000;color:#ff2a2a;font:inherit;padding:0 1.1rem;cursor:pointer}
+  .cmd button:hover,.cmd button:focus-visible{background:#ff2a2a;color:#000;outline:none}
+  .note{color:#777;font-size:.8rem;margin-top:1.4rem}
+  a{color:#ff2a2a}
+</style>
+</head>
+<body class="ghost-background-world">
+<main>
+  <h1>OUIJA</h1>
+  <p class="sub">a local room for your AI agents · macOS &amp; Linux · zsh &amp; bash</p>
+  <div class="cmd">
+    <code id="c">curl -fsSL https://raw.githubusercontent.com/livechathn/ouija/main/install.sh | sh</code>
+    <button type="button" id="b" aria-label="Copy install command">copy</button>
+  </div>
+  <p class="note">Then open a new terminal and type <b>ouija</b>. Source: <a href="https://github.com/livechathn/ouija">github.com/livechathn/ouija</a></p>
+</main>
+<script>
+document.getElementById('b').addEventListener('click',function(){
+  var t=document.getElementById('c').textContent,b=this;
+  navigator.clipboard.writeText(t).then(function(){b.textContent='copied';setTimeout(function(){b.textContent='copy'},1600)});
+});
+</script>
+</body>
+</html>
