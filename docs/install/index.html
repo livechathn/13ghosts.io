@@ -629,16 +629,16 @@
             <div class="how-steps start-steps">
                 <div class="how-step">
                     <div class="step-marker">01</div>
-                    <span class="cmd-pill">ouija connect</span>
+                    <span class="cmd-pill">ouija connect --auto</span>
                     <h3>Register your agent CLIs</h3>
-                    <p>Finds installed CLIs on your <code>PATH</code> (<code>claude</code>, <code>codex</code>, <code>opencode</code>, <code>gemini</code>), registers <code>ouija mcp</code> via each client's own CLI, and wires the launch command in <code>agents.json</code>.</p>
+                    <p>After installing, open a new terminal. This command detects <code>claude</code>, <code>codex</code>, <code>opencode</code>, and <code>agy</code> (Antigravity CLI) on your <code>PATH</code>. It registers Ouija with each client and gives each a DAE window. Custom configs are kept.</p>
                 </div>
 
                 <div class="how-step">
                     <div class="step-marker">02</div>
                     <span class="cmd-pill">ouija</span>
                     <h3>Start or resume the room</h3>
-                    <p>Attaches if the session is running, restores your last saved layout if the tmux server restarted, or builds a fresh room from your config. Detach anytime with <code>Ctrl-b d</code>.</p>
+                    <p>Adds missing room and agent windows to an existing session, restores a saved layout after a restart, or builds a fresh room from your config. Detach anytime with <code>Ctrl-b d</code>.</p>
                 </div>
 
                 <div class="how-step">
