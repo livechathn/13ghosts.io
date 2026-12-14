@@ -10,3 +10,6 @@ h1{letter-spacing:-.055em}.intro>.meta{max-width:none}
 table{width:100%;min-width:515px;border-collapse:collapse;font: .81rem/1.35 var(--mono);text-align:right}
 caption{text-align:left;color:var(--muted);padding:12px}th,td{padding:10px 12px;border-top:1px solid var(--line);white-space:nowrap}
 th:first-child{text-align:left}tbody th{font-weight:400}thead th{color:var(--mint)}
+.intro{position:relative;isolation:isolate}.quant-glyph-field{position:absolute;inset:0 0 0 auto;width:min(63%,660px);z-index:-1;opacity:.39;pointer-events:none;overflow:hidden}.quant-glyph-field canvas{display:block;width:100%;height:100%}
+.stage-fallback canvas,.step figure canvas{display:block;width:100%;max-width:100%;border:1px solid var(--line);border-radius:7px;background:#0c0a12}
+.stage-fallback canvas{max-width:880px;max-height:100%;min-height:0}

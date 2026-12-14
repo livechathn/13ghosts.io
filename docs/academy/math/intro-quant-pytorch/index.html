@@ -14,11 +14,13 @@
 <script defer src="lesson-language.js"></script>
 <link rel="alternate" hreflang="es" href="https://13ghosts.io/academy/math/intro-quant-pytorch/">
 <link rel="alternate" hreflang="zh-Hans" href="https://13ghosts.io/academy/math/intro-quant-pytorch/zh/">
+<script defer src="figuras-vivas.js"></script>
+<script type="module" src="quant-glyphs.js"></script>
 </head>
-<body>
+<body data-fig-csv="btc-usdt-diario.csv">
 <header class="bar"><div class="wrap"><a class="brand" href="../../../">13<span>GHOSTS</span></a><a href="../../">Academy</a><span>Math</span></div></header>
 <main class="wrap"><nav class="lesson-languages" data-lesson-languages aria-label="Idioma de la lección"><a href="./?lang=es" lang="es" hreflang="es" aria-current="page">Español</a><a href="zh/?lang=zh" lang="zh-Hans" hreflang="zh-Hans">中文</a></nav>
-<header class="intro">
+<header class="intro"><div class="quant-glyph-field" aria-hidden="true"></div>
 <p class="eyebrow">Academy / Math / Lección 00</p>
 <h1>Retornos, tensores<br><em>y un modelo mínimo</em></h1>
 <p>Entrena un modelo lineal con precios reales de BTC/USDT. Después mide si predice mejor que asumir que el precio de mañana será igual al de hoy.</p>
@@ -26,7 +28,7 @@
 </header>
 <section class="lab" aria-labelledby="lab-title">
 <header class="lab-head"><div><p class="eyebrow">Laboratorio interactivo</p><h2 id="lab-title">Cinco días para predecir el sexto</h2></div><span class="market">BTC / USDT</span></header>
-<div class="stage" id="stage"><span class="axis">Log-retornos diarios (%)</span><p class="stage-fallback" id="stage-fallback"><img src="retornos.png" alt="Gráfico de los log-retornos del ejercicio"></p></div>
+<div class="stage" id="stage"><span class="axis">Log-retornos diarios (%)</span><p class="stage-fallback" id="stage-fallback"><canvas data-fig="returns" width="960" height="320" role="img" aria-label="Log-retornos diarios de BTC/USDT"></canvas></p></div>
 <div class="console">
 <div class="lab-tools">
 <label for="cursor">Fecha del objetivo <output id="date" for="cursor">—</output></label>
@@ -70,7 +72,7 @@ ax = returns.plot(title=&quot;BTC/USDT · log-retornos diarios&quot;, figsize=(1
 ax.set_ylabel(&quot;Log-retorno&quot;)
 ax.figure.tight_layout()
 ax.figure.savefig(DATA / &quot;retornos.png&quot;, dpi=150)
-plt.close(ax.figure)</code></pre><figure><img src="retornos.png" alt="Serie de log-retornos diarios de BTC/USDT durante 2023 y 2024" loading="lazy"><figcaption>Log-retornos diarios de la muestra.</figcaption></figure></div></section>
+plt.close(ax.figure)</code></pre><figure><canvas data-fig="returns" width="960" height="320" role="img" aria-label="Log-retornos diarios de BTC/USDT"></canvas><figcaption>Log-retornos diarios de la muestra.</figcaption></figure></div></section>
 <section id="tensores" class="step"><span class="number">03</span><div><h2>Pasar a tensores</h2><p>NumPy convierte la serie en un arreglo numérico. El tensor de PyTorch añade soporte para dispositivos de cómputo y cálculo de gradientes cuando se solicita. Aquí obtienes 730 valores float32 en CPU.</p><pre tabindex="0"><code>signal = torch.from_numpy(returns.to_numpy(dtype=np.float32))
 print(signal.shape, signal.dtype, signal.device)</code></pre></div></section>
 <section id="ventanas" class="step"><span class="number">04</span><div><h2>Cinco observaciones, un objetivo</h2><p>Cada fila contiene cinco retornos conocidos y el retorno siguiente como objetivo. El corte del 1 de agosto de 2024 se aplica a las fechas de los objetivos. Calcula media y desviación solo con las entradas de entrenamiento y reutiliza esos dos valores en la prueba. Para pronosticar la primera fecha de prueba sí puedes usar retornos anteriores al corte.</p><pre tabindex="0"><code>windows = signal.unfold(0, 6, 1)
@@ -102,7 +104,7 @@ ax.semilogy(range(1, len(history) + 1), history)
 ax.set(xlabel=&quot;Época&quot;, ylabel=&quot;MSE de entrenamiento&quot;, title=&quot;Curva de pérdida&quot;)
 fig.tight_layout()
 fig.savefig(DATA / &quot;perdida.png&quot;, dpi=150)
-plt.close(fig)</code></pre><figure><img src="perdida.png" alt="Pérdida de entrenamiento durante 200 épocas en escala logarítmica" loading="lazy"><figcaption>MSE de entrenamiento por época.</figcaption></figure></div></section>
+plt.close(fig)</code></pre><figure><canvas data-fig="loss" width="960" height="300" role="img" aria-label="Pérdida de entrenamiento durante 200 épocas"></canvas><figcaption>MSE de entrenamiento por época.</figcaption></figure></div></section>
 <section id="evaluacion" class="step"><span class="number">07</span><div><h2>Medir fuera de muestra</h2><p>Compara los dos RMSE sobre las mismas fechas. La referencia predice retorno cero, equivalente a pronosticar que el precio de mañana será igual al de hoy. Gana el RMSE menor. Si el modelo parece demasiado bueno, revisa si las entradas, el escalado o la selección del modelo incorporaron información futura.</p><pre tabindex="0"><code>model.eval()
 with torch.inference_mode():
     predicted = model(X_test)
