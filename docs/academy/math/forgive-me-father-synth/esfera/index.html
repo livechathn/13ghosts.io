@@ -78,12 +78,18 @@ addEventListener('resize', resize); resize();
 
 // Estado que el audio empuja a la imagen
 const vis = { kick: 0, clap: 0, acid: 0, stab: 0, open: 0, energy: 0 };
-let analyser = null, fbuf = null;
+let analyser = null, fbuf = null, sphere = null;
+import('./sphere.js').then(({ makeSphere }) => {
+  sphere = makeSphere(canvas, atlas, cell, columns, alphabet.length, shell, sparks);
+  if (motion.matches) draw(0);
+}).catch(() => {});
+const decayVisuals = () => { vis.kick *= .86; vis.clap *= .8; vis.stab *= .9; vis.acid *= .97; };
 
 const draw = t => {
-  ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(5,2,3,.34)'; ctx.fillRect(0, 0, W, H); // estela
   if (analyser) { analyser.getByteFrequencyData(fbuf);
     let s = 0; for (let i = 0; i < 24; i++) s += fbuf[i]; vis.energy = s / (24 * 255); }
+  if (sphere && sphere(t, vis)) { decayVisuals(); return; }
+  ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(5,2,3,.34)'; ctx.fillRect(0, 0, W, H); // estela
   const cx = W / 2, cy = H / 2 - H * .03;
   const base = Math.min(W * (W < 600 ? .74 : .46), H * .62) * .5;
   const punch = vis.kick, r = base * (1 + .16 * punch + .03 * Math.sin(t * .6));
@@ -121,7 +127,7 @@ const draw = t => {
   ctx.globalAlpha = .3 + .6 * punch; ctx.strokeStyle = colors[0];
   ctx.beginPath(); ctx.arc(cx, cy, r * .37, 0, 6.283); ctx.stroke();
   // decaimiento visual (la imagen también tiene envolvente)
-  vis.kick *= .86; vis.clap *= .8; vis.stab *= .9; vis.acid *= .97;
+  decayVisuals();
   ctx.globalAlpha = 1;
 };
 let t0 = performance.now();
