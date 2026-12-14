@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#09080c">
+<meta name="description" content="Lección pública de Math por Linder. Usa retornos de BTC/USDT para entrenar y evaluar un modelo lineal en PyTorch.">
+<title>Retornos, tensores y un modelo mínimo · 13ghosts Academy</title>
+<link rel="canonical" href="https://13ghosts.io/academy/math/intro-quant-pytorch/">
+<link rel="icon" href="../../../assets/favicon.svg">
+<link rel="stylesheet" href="lesson.css">
+<script type="module" src="lab.js"></script>
+</head>
+<body>
+<header class="bar"><div class="wrap"><a class="brand" href="../../../">13<span>GHOSTS</span></a><a href="../../">Academy</a><span>Math</span></div></header>
+<main class="wrap">
+<header class="intro">
+<p class="eyebrow">Academy / Math / Lección 00</p>
+<h1>Retornos, tensores<br><em>y un modelo mínimo</em></h1>
+<p>Entrena un modelo lineal con precios reales de BTC/USDT. Después mide si predice mejor que asumir que el precio de mañana será igual al de hoy.</p>
+<p class="meta">Por Linder <span>·</span> Python + PyTorch <span>·</span> 2 horas <span>·</span> Acceso libre</p>
+</header>
+<section class="lab" aria-labelledby="lab-title">
+<header class="lab-head"><div><p class="eyebrow">Laboratorio interactivo</p><h2 id="lab-title">Cinco días para predecir el sexto</h2></div><span class="market">BTC / USDT</span></header>
+<div class="stage" id="stage"><span class="axis">Log-retornos diarios (%)</span><p class="stage-fallback" id="stage-fallback"><img src="retornos.png" alt="Gráfico de los log-retornos del ejercicio"></p></div>
+<div class="console">
+<div class="lab-tools">
+<label for="cursor">Fecha del objetivo <output id="date" for="cursor">—</output></label>
+<input id="cursor" type="range" min="5" max="729" value="20" disabled>
+<p>Usa las flechas del teclado para avanzar un día. La ventana solo ve los cinco días previos al objetivo.</p>
+</div>
+<dl class="readouts"><div><dt>Objetivo observado</dt><dd id="actual">—</dd></div><div><dt>Base</dt><dd>0,00 %</dd></div><div><dt>Tramo</dt><dd id="split">—</dd></div></dl>
+</div>
+<p id="input-window" class="input-window">Ventana de cinco retornos</p>
+<ul class="legend"><li class="train">Entrenamiento</li><li class="test">Prueba</li><li class="window">Ventana</li><li class="target">Objetivo</li></ul>
+</section>
+<nav class="jump" aria-label="Contenido de la lección"><a href="#entorno">Entorno</a><a href="#datos">Datos</a><a href="#ventanas">Ventanas</a><a href="#entrenamiento">Entrenamiento</a><a href="#evaluacion">Evaluación</a></nav>
+<div class="guide">
+<section id="entorno" class="step"><span class="number">00</span><div><h2>Preparar el entorno</h2>
+<p>Necesitas Python 3.11 o posterior y conocer listas, funciones y bucles. El ejercicio se ejecuta en CPU. Guarda el CSV y el script o cuaderno en la misma carpeta.</p>
+<pre tabindex="0"><code>python -m venv .venv
+source .venv/bin/activate
+python -m pip install numpy pandas matplotlib
+# Linux y Windows · CPU
+python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+# macOS · en lugar del comando anterior
+python -m pip install torch==2.15.0</code></pre>
+<p>En Windows PowerShell, activa el entorno con <code>.venv&#92;Scripts&#92;Activate.ps1</code>. Para NVIDIA compatible en Linux, la alternativa de PyTorch 2.15 usa CUDA 13.2. Comprueba tu GPU, controlador y sistema en el <a href="https://pytorch.org/get-started/locally/">selector oficial</a>.</p>
+<pre tabindex="0"><code>python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132
+python -c "import torch; print(torch.__version__, torch.cuda.is_available())"</code></pre>
+<p class="downloads"><a href="btc-usdt-diario.csv" download>Descargar CSV</a><a href="intro-precios.ipynb" download>Descargar cuaderno de práctica</a><a href="ejercicio.py" download>Descargar script completo</a></p></div></section>
+<section id="datos" class="step"><span class="number">01</span><div><h2>Leer la señal</h2><p>El archivo contiene los precios de cierre diarios de BTC/USDT en Binance, en UTC, del 1 de enero de 2023 al 31 de diciembre de 2024. pandas lee el CSV, convierte la fecha en un índice y ordena la serie. En el laboratorio 3D, el eje horizontal representa el tiempo.</p><pre tabindex="0"><code>from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import torch
+from torch import nn
+
+DATA = Path(__file__).resolve().parent if &quot;__file__&quot; in globals() else Path.cwd()
+prices = pd.read_csv(DATA / &quot;btc-usdt-diario.csv&quot;, parse_dates=[&quot;date&quot;])
+prices = prices.sort_values(&quot;date&quot;).set_index(&quot;date&quot;)
+print(prices.head())</code></pre></div></section>
+<section id="retornos" class="step"><span class="number">02</span><div><h2>Del precio al retorno</h2><p>El log-retorno mide el cambio relativo entre dos cierres consecutivos: rₜ = ln(Pₜ / Pₜ₋₁). Un retorno positivo indica subida, uno negativo indica caída. La primera fecha queda sin retorno porque falta un cierre anterior.</p><pre tabindex="0"><code>returns = np.log(prices[&quot;close&quot;]).diff().dropna().rename(&quot;return&quot;)
+ax = returns.plot(title=&quot;BTC/USDT · log-retornos diarios&quot;, figsize=(10, 3))
+ax.set_ylabel(&quot;Log-retorno&quot;)
+ax.figure.tight_layout()
+ax.figure.savefig(DATA / &quot;retornos.png&quot;, dpi=150)
+plt.close(ax.figure)</code></pre><figure><img src="retornos.png" alt="Serie de log-retornos diarios de BTC/USDT durante 2023 y 2024" loading="lazy"><figcaption>Log-retornos diarios de la muestra.</figcaption></figure></div></section>
+<section id="tensores" class="step"><span class="number">03</span><div><h2>Pasar a tensores</h2><p>NumPy convierte la serie en un arreglo numérico. El tensor de PyTorch añade soporte para dispositivos de cómputo y cálculo de gradientes cuando se solicita. Aquí obtienes 730 valores float32 en CPU.</p><pre tabindex="0"><code>signal = torch.from_numpy(returns.to_numpy(dtype=np.float32))
+print(signal.shape, signal.dtype, signal.device)</code></pre></div></section>
+<section id="ventanas" class="step"><span class="number">04</span><div><h2>Cinco observaciones, un objetivo</h2><p>Cada fila contiene cinco retornos conocidos y el retorno siguiente como objetivo. El corte del 1 de agosto de 2024 se aplica a las fechas de los objetivos. Calcula media y desviación solo con las entradas de entrenamiento y reutiliza esos dos valores en la prueba. Para pronosticar la primera fecha de prueba sí puedes usar retornos anteriores al corte.</p><pre tabindex="0"><code>windows = signal.unfold(0, 6, 1)
+X, y = windows[:, :5], windows[:, 5:]
+target_dates = returns.index[5:]
+train = target_dates &lt; &quot;2024-08-01&quot;
+test = ~train
+
+mean = X[train].mean()
+scale = X[train].std().clamp_min(1e-8)
+features = (X - mean) / scale
+X_train, y_train = features[train], y[train]
+X_test, y_test = features[test], y[test]</code></pre></div></section>
+<section id="modelo" class="step"><span class="number">05</span><div><h2>Una sola capa lineal</h2><p>nn.Linear(5, 1) aprende cinco pesos y un sesgo. Cada peso indica cómo contribuye uno de los cinco retornos normalizados a la predicción. MSE mide el error cuadrático medio y SGD ajusta los parámetros usando su gradiente.</p><pre tabindex="0"><code>torch.manual_seed(13)
+model = nn.Linear(5, 1)
+loss_fn = nn.MSELoss()
+optimizer = torch.optim.SGD(model.parameters(), lr=0.05)</code></pre></div></section>
+<section id="entrenamiento" class="step"><span class="number">06</span><div><h2>Entrenar durante 200 épocas</h2><p>En cada época, borra los gradientes anteriores, calcula una predicción, mide el error, calcula los gradientes y actualiza los pesos. La gráfica muestra el error de entrenamiento. Una curva que baja todavía no demuestra que el modelo generalice.</p><pre tabindex="0"><code>history = []
+for epoch in range(200):
+    optimizer.zero_grad()
+    prediction = model(X_train)
+    loss = loss_fn(prediction, y_train)
+    loss.backward()
+    optimizer.step()
+    history.append(loss.item())
+
+fig, ax = plt.subplots(figsize=(10, 3))
+ax.semilogy(range(1, len(history) + 1), history)
+ax.set(xlabel=&quot;Época&quot;, ylabel=&quot;MSE de entrenamiento&quot;, title=&quot;Curva de pérdida&quot;)
+fig.tight_layout()
+fig.savefig(DATA / &quot;perdida.png&quot;, dpi=150)
+plt.close(fig)</code></pre><figure><img src="perdida.png" alt="Pérdida de entrenamiento durante 200 épocas en escala logarítmica" loading="lazy"><figcaption>MSE de entrenamiento por época.</figcaption></figure></div></section>
+<section id="evaluacion" class="step"><span class="number">07</span><div><h2>Medir fuera de muestra</h2><p>Compara los dos RMSE sobre las mismas fechas. La referencia predice retorno cero, equivalente a pronosticar que el precio de mañana será igual al de hoy. Gana el RMSE menor. Si el modelo parece demasiado bueno, revisa si las entradas, el escalado o la selección del modelo incorporaron información futura.</p><pre tabindex="0"><code>model.eval()
+with torch.inference_mode():
+    predicted = model(X_test)
+    # Si el precio de mañana es igual al de hoy, el log-retorno es cero.
+    baseline = torch.zeros_like(y_test)
+    def rmse(guess):
+        return loss_fn(guess, y_test).sqrt().item()
+
+    print(f&quot;Prueba: {len(y_test)} fechas desde {target_dates[test][0].date()}&quot;)
+    print(f&quot;RMSE modelo: {rmse(predicted):.6f}&quot;)
+    print(f&quot;RMSE base:   {rmse(baseline):.6f}&quot;)</code></pre><p class="callout">En esta corrida, el RMSE del modelo fue <strong>0,027373</strong> frente a <strong>0,027240</strong> de la referencia, sobre 153 fechas de prueba. La referencia obtuvo el menor error.</p><p class="callout">Ejercicio final: escribe de memoria las cinco líneas del entrenamiento y explica qué hace cada una. Luego compara los RMSE y propón un cambio que puedas probar con otro tramo futuro.</p></div></section>
+<aside class="sources"><h2>Fuentes</h2><ul><li><a href="https://data.binance.vision/?prefix=data/spot/monthly/klines/BTCUSDT/1d/">Binance Public Data · BTC/USDT</a></li><li><a href="https://pytorch.org/blog/pytorch-2-15-release-blog/">PyTorch 2.15 · CUDA 13.2</a></li></ul></aside>
+</div>
+</main>
+<footer class="wrap foot"><a href="../../../">13ghosts.io</a><a href="../../">Academy</a></footer>
+</body>
+</html>
