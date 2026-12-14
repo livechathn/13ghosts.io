@@ -8,3 +8,10 @@
 .zh-block .pinyin{margin:.22em 0;font: .92rem/1.6 system-ui,sans-serif;color:#83e3ff}
 .zh-block .translation{margin:.25em 0;line-height:1.65}
 html[lang="zh-Hans"] h1,html[lang="zh-Hans"] h2,html[lang="zh-Hans"] h3{letter-spacing:0;line-height:1.15}
+
+.heading-pinyin{margin:.4rem 0 0!important;color:var(--blue,var(--mint,#83e3ff));font-family:ui-monospace,monospace}
+.heading-es{margin:.16rem 0 1rem!important;color:var(--muted)}
+.zh-block{padding-block:.08em}.zh-block p{margin:.24em 0!important}
+.zh-block .zh-text{color:var(--ink,var(--text))}
+.table-scroll small{display:block;font-weight:400;margin-top:.28em}
+.lesson-languages [lang=zh-Hans],.lesson-languages a[lang=zh-Hans]{letter-spacing:.05em}

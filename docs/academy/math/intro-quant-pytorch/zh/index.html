@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>收益率、张量与一个最小模型</title><link rel="canonical" href="https://13ghosts.io/academy/math/intro-quant-pytorch/zh/">
+<link rel="alternate" hreflang="es" href="https://13ghosts.io/academy/math/intro-quant-pytorch/">
+<link rel="alternate" hreflang="zh-Hans" href="https://13ghosts.io/academy/math/intro-quant-pytorch/zh/">
+<link rel="stylesheet" href="../lesson.css">
+<link rel="stylesheet" href="../lesson-language.css">
+<script defer src="../lesson-language.js"></script>
+<script type="module" src="../lab.js"></script></head><body><header class="bar"><div class="wrap"><a class="brand" href="../../../../">13<span>GHOSTS</span></a><a href="../../../">Academy</a><span>Math</span></div></header><main class="wrap"><nav class="lesson-languages" data-lesson-languages aria-label="Idioma de la lección"><a href="../?lang=es" lang="es" hreflang="es">Español</a><a href="./?lang=zh" lang="zh-Hans" hreflang="zh-Hans" aria-current="page">中文</a></nav><header class="intro"><p class="eyebrow">Academy / Math / 00</p><h1>收益率、张量与一个最小模型</h1><p class="heading-pinyin" lang="zh-Latn">shōu yì lǜ、 zhāng liàng yǔ yí gè zuì xiǎo mó xíng</p><p class="heading-es" lang="es">Rentabilidad, tensores y un modelo mínimo</p><div class="zh-block"><p class="zh-text">用 BTC/USDT 的真实价格训练一个线性模型。然后衡量它是否比“明天的价格等于今天”这个假设预测效果更好。</p><p class="pinyin" lang="zh-Latn">yòng BTC/USDT de zhēn shí jià gé xùn liàn yí gè xiàn xìng mó xíng。 rán hòu héng liáng tā shì fǒu bǐ“míng tiān de jià gé děng yú jīn tiān” zhè ge jiǎ shè yù cè xiào guǒ gèng hǎo。</p><p class="translation" lang="es">Entrena un modelo lineal con precios reales de BTC/USDT. Después mide si predice mejor que asumir que el precio de mañana será igual al de hoy.</p></div>
+<div class="zh-block"><p class="zh-text">作者 Linder · Python + PyTorch · 2 小时 · 免费访问</p><p class="pinyin" lang="zh-Latn">zuò zhě Linder · Python + PyTorch · 2 xiǎo shí · miǎn fèi fǎng wèn</p><p class="translation" lang="es">Por Linder · Python + PyTorch · 2 horas · Acceso libre</p></div></header><section class="lab" aria-labelledby="lab-title">
+<header class="lab-head"><div><p class="eyebrow">交互实验室 · jiāo hù shí yàn shì · Laboratorio interactivo</p><h2 id="lab-title">用五天预测第六天</h2></div><span class="market">BTC / USDT</span></header>
+<div class="stage" id="stage"><span class="axis">Log-retornos diarios (%)</span><p class="stage-fallback" id="stage-fallback"><img src="../retornos.png" alt="Gráfico de los log-retornos del ejercicio"></p></div>
+<div class="console">
+<div class="lab-tools">
+<label for="cursor">目标日期 · mù biāo rì qī · Fecha del objetivo <output id="date" for="cursor">—</output></label>
+<input id="cursor" type="range" min="5" max="729" value="20" disabled>
+<p>用键盘方向键移动一天。窗口显示目标日前的五天。<br><span lang='es'>Usa las flechas del teclado para avanzar un día. La ventana muestra los cinco días previos al objetivo.</span></p>
+</div>
+<dl class="readouts"><div><dt>观测目标 · guān cè mù biāo</dt><dd id="actual">—</dd></div><div><dt>基准 · jī zhǔn</dt><dd>0,00 %</dd></div><div><dt>数据段 · shù jù duàn</dt><dd id="split">—</dd></div></dl>
+</div>
+<p id="input-window" class="input-window">Ventana de cinco retornos</p>
+<ul class="legend"><li class="train">训练 · xùn liàn · Entrenamiento</li><li class="test">测试 · cè shì · Prueba</li><li class="window">窗口 · chuāng kǒu · Ventana</li><li class="target">目标 · mù biāo · Objetivo</li></ul>
+</section><div class="guide"><section class="step"><span class="number">00</span><div><h2>00 · 准备环境</h2><p class="heading-pinyin" lang="zh-Latn">00 · zhǔn bèi huán jìng</p><p class="heading-es" lang="es">00 · Preparar el entorno</p><div class="zh-block"><p class="zh-text">你需要 Python 3.11 或更高版本，并且会使用列表、函数和循环。练习在 CPU 上运行。把 CSV 和脚本或笔记本保存在同一个文件夹里。</p><p class="pinyin" lang="zh-Latn">nǐ xū yào Python 3.11 huò gèng gāo bǎn běn， bìng qiě huì shǐ yòng liè biǎo、 hán shù hé xún huán。 liàn xí zài CPU shàng yùn xíng。 bǎ CSV hé jiǎo běn huò bǐ jì běn bǎo cún zài tóng yí gè wén jiàn jiā lǐ。</p><p class="translation" lang="es">Necesitas Python 3.11 o posterior y conocer listas, funciones y bucles. El ejercicio se ejecuta en CPU. Guarda el CSV y el script o cuaderno en la misma carpeta.</p></div>
+<pre tabindex="0"><code>python -m venv .venv
+source .venv/bin/activate
+python -m pip install numpy pandas matplotlib
+# Linux 和 Windows · CPU (Linux hé Windows · CPU) (Linux y Windows · CPU)
+python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+# macOS · 代替上一条命令 (macOS · dài tì shàng yì tiáo mìng lìng) (macOS · en lugar del comando anterior)
+python -m pip install torch==2.15.0</code></pre>
+<div class="zh-block"><p class="zh-text">在 Windows PowerShell 中，用 <code>.venv\Scripts\Activate.ps1</code> 激活环境。对于 Linux 上兼容的 NVIDIA 显卡，PyTorch 2.15 的备选版本使用 CUDA 13.2。请在官方选择器中检查你的 GPU、驱动和系统。</p><p class="pinyin" lang="zh-Latn">zài Windows PowerShell zhōng， yòng <code>.venv\Scripts\Activate.ps1</code> jī huó huán jìng。 duì yú Linux shàng jiān róng de NVIDIA xiǎn kǎ， PyTorch 2.15 de bèi xuǎn bǎn běn shǐ yòng CUDA 13.2。 qǐng zài guān fāng xuǎn zé qì zhōng jiǎn chá nǐ de GPU、 qū dòng hé xì tǒng。</p><p class="translation" lang="es">En Windows PowerShell, activa el entorno con <code>.venv\Scripts\Activate.ps1</code>. Para NVIDIA compatible en Linux, la alternativa de PyTorch 2.15 usa CUDA 13.2. Comprueba tu GPU, controlador y sistema en el selector oficial.</p></div>
+<pre tabindex="0"><code>python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132
+python -c &quot;import torch; print(torch.__version__, torch.cuda.is_available())&quot;</code></pre>
+<div class="zh-block"><p class="zh-text">下载 CSV · 下载练习笔记本 · 下载完整脚本</p><p class="pinyin" lang="zh-Latn">xià zài CSV · xià zài liàn xí bǐ jì běn · xià zài wán zhěng jiǎo běn</p><p class="translation" lang="es">Descargar CSV · Descargar cuaderno de práctica · Descargar script completo</p></div><p class="downloads"><a href="../btc-usdt-diario.csv" download>下载 CSV</a><a href="../intro-precios.ipynb" download>下载练习笔记本</a><a href="../ejercicio.py" download>下载完整脚本</a><a href="https://pytorch.org/get-started/locally/">官方安装选择器</a></p></div></section><section class="step"><span class="number">01</span><div><h2>01 · 读取信号</h2><p class="heading-pinyin" lang="zh-Latn">01 · dú qǔ xìn hào</p><p class="heading-es" lang="es">01 · Leer la señal</p><div class="zh-block"><p class="zh-text">文件包含币安 BTC/USDT 的每日收盘价，UTC 时间，从 2023 年 1 月 1 日到 2024 年 12 月 31 日。pandas 读取 CSV，把日期转换为索引并对序列排序。在 3D 实验室中，横轴表示时间。</p><p class="pinyin" lang="zh-Latn">wén jiàn bāo hán bì ān BTC/USDT de měi rì shōu pán jià， UTC shí jiān， cóng 2023 nián 1 yuè 1 rì dào 2024 nián 12 yuè 31 rì。 pandas dú qǔ CSV， bǎ rì qī zhuǎn huàn wéi suǒ yǐn bìng duì xù liè pái xù。 zài 3D shí yàn shì zhōng， héng zhóu biǎo shì shí jiān。</p><p class="translation" lang="es">El archivo contiene los precios de cierre diarios de BTC/USDT en Binance, en UTC, del 1 de enero de 2023 al 31 de diciembre de 2024. pandas lee el CSV, convierte la fecha en un índice y ordena la serie. En el laboratorio 3D, el eje horizontal representa el tiempo.</p></div>
+<pre tabindex="0"><code>from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import torch
+from torch import nn
+
+DATA = Path(__file__).resolve().parent if &quot;__file__&quot; in globals() else Path.cwd()
+prices = pd.read_csv(DATA / &quot;btc-usdt-diario.csv&quot;, parse_dates=[&quot;date&quot;])
+prices = prices.sort_values(&quot;date&quot;).set_index(&quot;date&quot;)
+print(prices.head())</code></pre></div></section><section class="step"><span class="number">02</span><div><h2>02 · 从价格到收益率</h2><p class="heading-pinyin" lang="zh-Latn">02 · cóng jià gé dào shōu yì lǜ</p><p class="heading-es" lang="es">02 · Del precio al retorno</p><div class="zh-block"><p class="zh-text">对数收益率衡量两个相邻收盘价之间的相对变化：rₜ = ln(Pₜ / Pₜ₋₁)。正收益率表示上涨，负收益率表示下跌。第一个日期没有收益率，因为缺少前一个收盘价。</p><p class="pinyin" lang="zh-Latn">duì shù shōu yì lǜ héng liáng liǎng gè xiāng lín shōu pán jià zhī jiān de xiāng duì biàn huà： r ₜ = ln ( P ₜ / P ₜ₋₁)。 zhèng shōu yì lǜ biǎo shì shàng zhǎng， fù shōu yì lǜ biǎo shì xià diē。 dì yī gè rì qī méi yǒu shōu yì lǜ， yīn wèi quē shǎo qián yí gè shōu pán jià。</p><p class="translation" lang="es">El log-retorno mide el cambio relativo entre dos cierres consecutivos: rₜ = ln(Pₜ / Pₜ₋₁). Un retorno positivo indica subida, uno negativo indica caída. La primera fecha queda sin retorno porque falta un cierre anterior.</p></div>
+<pre tabindex="0"><code>returns = np.log(prices[&quot;close&quot;]).diff().dropna().rename(&quot;return&quot;)
+ax = returns.plot(title=&quot;BTC/USDT · log-retornos diarios&quot;, figsize=(10, 3))
+ax.set_ylabel(&quot;Log-retorno&quot;)
+ax.figure.tight_layout()
+ax.figure.savefig(DATA / &quot;retornos.png&quot;, dpi=150)
+plt.close(ax.figure)</code></pre>
+<div class="zh-block"><p class="zh-text">样本的每日对数收益率。</p><p class="pinyin" lang="zh-Latn">yàng běn de měi rì duì shù shōu yì lǜ。</p><p class="translation" lang="es">Log-retornos diarios de la muestra.</p></div><figure><img src="../retornos.png" loading="lazy" alt="每日对数收益率 · Log-retornos diarios"></figure></div></section><section class="step"><span class="number">03</span><div><h2>03 · 转换为张量</h2><p class="heading-pinyin" lang="zh-Latn">03 · zhuǎn huàn wéi zhāng liàng</p><p class="heading-es" lang="es">03 · Pasar a tensores</p><div class="zh-block"><p class="zh-text">NumPy 把序列转换为数值数组。PyTorch 张量增加了对计算设备和梯度计算的支持（在需要时）。这里你得到 730 个 float32 值，位于 CPU 上。</p><p class="pinyin" lang="zh-Latn">NumPy bǎ xù liè zhuǎn huàn wéi shù zhí shù zǔ。 PyTorch zhāng liàng zēng jiā le duì jì suàn shè bèi hé tī dù jì suàn de zhī chí（zài xū yào shí）。 zhè lǐ nǐ dé dào 730 gè float32 zhí， wèi yú CPU shàng。</p><p class="translation" lang="es">NumPy convierte la serie en un arreglo numérico. El tensor de PyTorch añade soporte para dispositivos de cómputo y cálculo de gradientes cuando se solicita. Aquí obtienes 730 valores float32 en CPU.</p></div>
+<pre tabindex="0"><code>signal = torch.from_numpy(returns.to_numpy(dtype=np.float32))
+print(signal.shape, signal.dtype, signal.device)</code></pre></div></section><section class="step"><span class="number">04</span><div><h2>04 · 五个观测，一个目标</h2><p class="heading-pinyin" lang="zh-Latn">04 · wǔ gè guān cè， yí gè mù biāo</p><p class="heading-es" lang="es">04 · Cinco observaciones, un objetivo</p><div class="zh-block"><p class="zh-text">每一条样本包含五个已知收益率，以及下一个收益率作为目标。2024 年 8 月 1 日的切分应用于目标日期。只用训练输入计算均值和标准差，并在测试中复用这两个值。要预测测试的第一个日期，可以使用切分之前的收益率。</p><p class="pinyin" lang="zh-Latn">měi yì tiáo yàng běn bāo hán wǔ gè yǐ zhī shōu yì lǜ， yǐ jí xià yí gè shōu yì lǜ zuò wéi mù biāo。 2024 nián 8 yuè 1 rì de qiē fēn yìng yòng yú mù biāo rì qī。 zhǐ yòng xùn liàn shū rù jì suàn jūn zhí hé biāo zhǔn chā， bìng zài cè shì zhōng fù yòng zhè liǎng gè zhí。 yào yù cè cè shì de dì yī gè rì qī， kě yǐ shǐ yòng qiē fēn zhī qián de shōu yì lǜ。</p><p class="translation" lang="es">Cada fila contiene cinco retornos conocidos y el retorno siguiente como objetivo. El corte del 1 de agosto de 2024 se aplica a las fechas de los objetivos. Calcula media y desviación solo con las entradas de entrenamiento y reutiliza esos dos valores en la prueba. Para pronosticar la primera fecha de prueba sí puedes usar retornos anteriores al corte.</p></div>
+<pre tabindex="0"><code>windows = signal.unfold(0, 6, 1)
+X, y = windows[:, :5], windows[:, 5:]
+target_dates = returns.index[5:]
+train = target_dates &lt; &quot;2024-08-01&quot;
+test = ~train
+
+mean = X[train].mean()
+scale = X[train].std().clamp_min(1e-8)
+features = (X - mean) / scale
+X_train, y_train = features[train], y[train]
+X_test, y_test = features[test], y[test]</code></pre></div></section><section class="step"><span class="number">05</span><div><h2>05 · 单层线性模型</h2><p class="heading-pinyin" lang="zh-Latn">05 · dān céng xiàn xìng mó xíng</p><p class="heading-es" lang="es">05 · Una sola capa lineal</p><div class="zh-block"><p class="zh-text">nn.Linear(5, 1) 学习五个权重和一个偏置。每个权重表示五个归一化收益率之一对预测的贡献。MSE 衡量均方误差，SGD 利用梯度调整参数。</p><p class="pinyin" lang="zh-Latn">nn.Linear ( 5 , 1 ) xué xí wǔ gè quán zhòng hé yí gè piān zhì。 měi gè quán zhòng biǎo shì wǔ gè guī yī huà shōu yì lǜ zhī yī duì yù cè de gòng xiàn。 MSE héng liáng jūn fāng wù chā， SGD lì yòng tī dù tiáo zhěng cān shù。</p><p class="translation" lang="es">nn.Linear(5, 1) aprende cinco pesos y un sesgo. Cada peso indica cómo contribuye uno de los cinco retornos normalizados a la predicción. MSE mide el error cuadrático medio y SGD ajusta los parámetros usando su gradiente.</p></div>
+<pre tabindex="0"><code>torch.manual_seed(13)
+model = nn.Linear(5, 1)
+loss_fn = nn.MSELoss()
+optimizer = torch.optim.SGD(model.parameters(), lr=0.05)</code></pre></div></section><section class="step"><span class="number">06</span><div><h2>06 · 训练 200 个 epoch</h2><p class="heading-pinyin" lang="zh-Latn">06 · xùn liàn 200 gè epoch</p><p class="heading-es" lang="es">06 · Entrenar durante 200 épocas</p><div class="zh-block"><p class="zh-text">在每个 epoch 中，清除之前的梯度，计算预测，衡量误差，计算梯度并更新权重。图表显示训练误差。曲线下降仍不能证明模型能够泛化。</p><p class="pinyin" lang="zh-Latn">zài měi gè epoch zhōng， qīng chú zhī qián de tī dù， jì suàn yù cè， héng liáng wù chā， jì suàn tī dù bìng gēng xīn quán zhòng。 tú biǎo xiǎn shì xùn liàn wù chā。 qū xiàn xià jiàng réng bù néng zhèng míng mó xíng néng gòu fàn huà。</p><p class="translation" lang="es">En cada época, borra los gradientes anteriores, calcula una predicción, mide el error, calcula los gradientes y actualiza los pesos. La gráfica muestra el error de entrenamiento. Una curva que baja todavía no demuestra que el modelo generalice.</p></div>
+<pre tabindex="0"><code>history = []
+for epoch in range(200):
+    optimizer.zero_grad()
+    prediction = model(X_train)
+    loss = loss_fn(prediction, y_train)
+    loss.backward()
+    optimizer.step()
+    history.append(loss.item())
+
+fig, ax = plt.subplots(figsize=(10, 3))
+ax.semilogy(range(1, len(history) + 1), history)
+ax.set(xlabel=&quot;Época&quot;, ylabel=&quot;MSE de entrenamiento&quot;, title=&quot;Curva de pérdida&quot;)
+fig.tight_layout()
+fig.savefig(DATA / &quot;perdida.png&quot;, dpi=150)
+plt.close(fig)</code></pre>
+<div class="zh-block"><p class="zh-text">每个 epoch 的训练 MSE。</p><p class="pinyin" lang="zh-Latn">měi gè epoch de xùn liàn MSE。</p><p class="translation" lang="es">MSE de entrenamiento por época.</p></div><figure><img src="../perdida.png" loading="lazy" alt="训练损失 · Pérdida de entrenamiento"></figure></div></section><section class="step"><span class="number">07</span><div><h2>07 · 样本外评估</h2><p class="heading-pinyin" lang="zh-Latn">07 · yàng běn wài píng gū</p><p class="heading-es" lang="es">07 · Medir fuera de muestra</p><div class="zh-block"><p class="zh-text">在相同日期上比较两个 RMSE。基准预测收益率为零，相当于预测明天的价格等于今天。RMSE 较小者胜出。如果模型看起来太好，请检查输入、缩放或模型选择是否引入了未来信息。</p><p class="pinyin" lang="zh-Latn">zài xiāng tóng rì qī shàng bǐ jiào liǎng gè RMSE。 jī zhǔn yù cè shōu yì lǜ wéi líng， xiāng dāng yú yù cè míng tiān de jià gé děng yú jīn tiān。 RMSE jiào xiǎo zhě shèng chū。 rú guǒ mó xíng kàn qǐ lái tài hǎo， qǐng jiǎn chá shū rù、 suō fàng huò mó xíng xuǎn zé shì fǒu yǐn rù le wèi lái xìn xī。</p><p class="translation" lang="es">Compara los dos RMSE sobre las mismas fechas. La referencia predice retorno cero, equivalente a pronosticar que el precio de mañana será igual al de hoy. Gana el RMSE menor. Si el modelo parece demasiado bueno, revisa si las entradas, el escalado o la selección del modelo incorporaron información futura.</p></div>
+<pre tabindex="0"><code>model.eval()
+with torch.inference_mode():
+    predicted = model(X_test)
+    # 如果明天的价格等于今天，对数收益率就是零。 (rú guǒ míng tiān de jià gé děng yú jīn tiān， duì shù shōu yì lǜ jiù shì líng。) (Si el precio de mañana es igual al de hoy, el log-retorno es cero.)
+    baseline = torch.zeros_like(y_test)
+    def rmse(guess):
+        return loss_fn(guess, y_test).sqrt().item()
+
+    print(f&quot;Prueba: {len(y_test)} fechas desde {target_dates[test][0].date()}&quot;)
+    print(f&quot;RMSE modelo: {rmse(predicted):.6f}&quot;)
+    print(f&quot;RMSE base:   {rmse(baseline):.6f}&quot;)</code></pre>
+<div class="zh-block"><p class="zh-text">在 2024 年 8 月 1 日的切分中，模型的 RMSE 为 <strong>0.027373</strong>，基准为 <strong>0.027240</strong>，测试集共 153 个日期。基准取得了更小的误差。</p><p class="pinyin" lang="zh-Latn">zài 2024 nián 8 yuè 1 rì de qiē fēn zhōng， mó xíng de RMSE wéi 0.027373， jī zhǔn wéi 0.027240， cè shì jí gòng 153 gè rì qī。 jī zhǔn qǔ dé le gèng xiǎo de wù chā。</p><p class="translation" lang="es">En el corte del 1 de agosto de 2024, el RMSE del modelo fue <strong>0,027373</strong> frente a <strong>0,027240</strong> de la referencia, sobre 153 fechas de prueba. La referencia obtuvo el menor error.</p></div></div></section><section class="step"><span class="number">07b</span><div><h2>07b · 判决站得住吗？</h2><p class="heading-pinyin" lang="zh-Latn">07b · pàn jué zhàn dé zhù ma？</p><p class="heading-es" lang="es">¿Aguanta el veredicto?</p><div class="zh-block"><p class="zh-text">移动切分点，从头重新训练。每次重复都只用训练段重新计算均值和标准差。在每个切分内，在相同的测试日期上比较两种方法。</p><p class="pinyin" lang="zh-Latn">yí dòng qiē fēn diǎn， cóng tóu chóng xīn xùn liàn。 měi cì chóng fù dōu zhǐ yòng xùn liàn duàn chóng xīn jì suàn jūn zhí hé biāo zhǔn chā。 zài měi gè qiē fēn nèi， zài xiāng tóng de cè shì rì qī shàng bǐ jiào liǎng zhǒng fāng fǎ。</p><p class="translation" lang="es">Desplaza el corte y vuelve a entrenar desde cero. En cada repetición, calcula otra vez la media y la desviación usando solo el tramo de entrenamiento. Compara ambos métodos sobre las mismas fechas de prueba dentro de cada corte.</p></div>
+<pre tabindex="0"><code>cutoffs = [&quot;2023-06-01&quot;, &quot;2023-10-01&quot;, &quot;2024-01-01&quot;, &quot;2024-04-01&quot;, &quot;2024-08-01&quot;]
+print(&quot;\nCorte, n prueba, RMSE modelo, RMSE base, diferencia&quot;)
+for cutoff in cutoffs:
+    before = target_dates &lt; cutoff
+    after = ~before
+    center = X[before].mean()
+    spread = X[before].std().clamp_min(1e-8)
+    scaled = (X - center) / spread
+
+    torch.manual_seed(13)
+    trial = nn.Linear(5, 1)
+    opt = torch.optim.SGD(trial.parameters(), lr=0.05)
+    for epoch in range(200):
+        opt.zero_grad()
+        loss = loss_fn(trial(scaled[before]), y[before])
+        loss.backward()
+        opt.step()
+
+    with torch.inference_mode():
+        expected = y[after]
+        model_rmse = loss_fn(trial(scaled[after]), expected).sqrt().item()
+        base_rmse = loss_fn(torch.zeros_like(expected), expected).sqrt().item()
+    delta = model_rmse - base_rmse
+    print(cutoff, len(expected), f&quot;{model_rmse:.6f}&quot;, f&quot;{base_rmse:.6f}&quot;, f&quot;{delta:+.6f}&quot;)</code></pre>
+<div class="table-scroll" tabindex="0" role="region" aria-label="比较结果 / Resultados"><table><thead><tr><th scope="col"><span>切分日期</span><small lang="zh-Latn">qiē fēn rì qī</small><small lang="es">Fecha de corte</small></th><th scope="col"><span>测试天数</span><small lang="zh-Latn">cè shì tiān shù</small><small lang="es">Días de prueba</small></th><th scope="col"><span>模型 RMSE</span><small lang="zh-Latn">mó xíng RMSE</small><small lang="es">RMSE modelo</small></th><th scope="col"><span>基准 RMSE</span><small lang="zh-Latn">jī zhǔn RMSE</small><small lang="es">RMSE base</small></th><th scope="col"><span>差值</span><small lang="zh-Latn">chā zhí</small><small lang="es">Diferencia</small></th></tr></thead><tbody><tr><th scope="row">2023-06-01</th><td>580</td><td>0,025452</td><td>0,025265</td><td>+0,000187</td></tr><tr><th scope="row">2023-10-01</th><td>458</td><td>0,026729</td><td>0,026766</td><td>−0,000037</td></tr><tr><th scope="row">2024-01-01</th><td>366</td><td>0,027584</td><td>0,027621</td><td>−0,000037</td></tr><tr><th scope="row">2024-04-01</th><td>275</td><td>0,026500</td><td>0,026084</td><td>+0,000416</td></tr><tr><th scope="row">2024-08-01</th><td>153</td><td>0,027373</td><td>0,027240</td><td>+0,000133</td></tr></tbody></table></div>
+<div class="zh-block"><p class="zh-text">基准在三个切分中胜出，模型在两个切分中胜出，差距都很小。测试期相互重叠，因此这五次运行用于考察对切分的敏感性。这张表不能证明存在一致的预测优势。</p><p class="pinyin" lang="zh-Latn">jī zhǔn zài sān gè qiē fēn zhōng shèng chū， mó xíng zài liǎng gè qiē fēn zhōng shèng chū， chā jù dōu hěn xiǎo。 cè shì qī xiāng hù chóng dié， yīn cǐ zhè wǔ cì yùn xíng yòng yú kǎo chá duì qiē fēn de mǐn gǎn xìng。 zhè zhāng biǎo bù néng zhèng míng cún zài yí zhì de yù cè yōu shì。</p><p class="translation" lang="es">La referencia gana en tres cortes y el modelo en dos, por márgenes pequeños. Los períodos de prueba se superponen, de modo que estas cinco corridas sirven para examinar la sensibilidad al corte. La tabla no demuestra una ventaja predictiva consistente.</p></div>
+<div class="zh-block"><p class="zh-text">最后练习：凭记忆写出训练循环的五条语句，并解释每一条的作用。提出一个改动，并预留一个未来时间段来评估它。</p><p class="pinyin" lang="zh-Latn">zuì hòu liàn xí： píng jì yì xiě chū xùn liàn xún huán de wǔ tiáo yǔ jù， bìng jiě shì měi yì tiáo de zuò yòng。 tí chū yí gè gǎi dòng， bìng yù liú yí gè wèi lái shí jiān duàn lái píng gū tā。</p><p class="translation" lang="es">Ejercicio final: escribe de memoria las cinco líneas del entrenamiento y explica qué hace cada una. Propón un cambio y reserva un período futuro para evaluarlo.</p></div></div></section><section class="step"><span class="number"></span><div><h2>来源</h2><p class="heading-pinyin" lang="zh-Latn">lái yuán</p><p class="heading-es" lang="es">Fuentes</p><div class="zh-block"><p class="zh-text">币安公开数据 · BTC/USDT</p><p class="pinyin" lang="zh-Latn">bì ān gōng kāi shù jù · BTC/USDT</p><p class="translation" lang="es">Binance Public Data · BTC/USDT</p></div>
+<div class="zh-block"><p class="zh-text">PyTorch 2.15 · CUDA 13.2</p></div></div></section></div></main><footer class="wrap foot"><a href="../../../../">13ghosts.io</a><a href="../../../">Academy</a></footer></body></html>
