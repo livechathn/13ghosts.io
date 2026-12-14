@@ -4,6 +4,7 @@ import {
 } from "./vendor/three.module.min.js";
 
 const stage = document.querySelector("#stage");
+const chinese = document.documentElement.lang === "zh-Hans";
 const cursor = document.querySelector("#cursor");
 const cutoff = "2024-08-01";
 const percent = new Intl.NumberFormat("es", { style: "percent", maximumFractionDigits: 2 });
@@ -117,9 +118,11 @@ async function start() {
     dateLabel.value = sample.date;
     cursor.setAttribute("aria-valuetext", sample.date);
     actual.textContent = percent.format(sample.value);
-    split.textContent = sample.date < cutoff ? "Entrenamiento" : "Prueba";
+    split.textContent = sample.date < cutoff
+      ? (chinese ? "训练 · xùn liàn" : "Entrenamiento")
+      : (chinese ? "测试 · cè shì" : "Prueba");
     const inputs = returns.slice(index - 5, index).map(({ value }) => percent.format(value));
-    window.textContent = "Ventana de cinco retornos · " + inputs.join(" / ");
+    window.textContent = (chinese ? "五个收益率 · wǔ gè shōu yì lǜ · " : "Ventana de cinco retornos · ") + inputs.join(" / ");
     chart?.(returns, index);
   }
   cursor.addEventListener("input", update);
@@ -128,5 +131,7 @@ async function start() {
 }
 
 start().catch(() => {
-  document.querySelector("#input-window").textContent = "Controles no disponibles. El CSV y la gráfica se pueden consultar abajo.";
+  document.querySelector("#input-window").textContent = chinese
+    ? "控件不可用。下方仍可下载 CSV 并查看图表。"
+    : "Controles no disponibles. El CSV y la gráfica se pueden consultar abajo.";
 });
