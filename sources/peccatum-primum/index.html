@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070607">
+<meta name="description" content="Peccatum Primum: techno oscuro de Linder centrado en el attack. Pista completa sintetizada, sin samples.">
+<title>Peccatum Primum · Linder</title>
+<link rel="stylesheet" href="player.css">
+</head>
+<body>
+<main class="shell">
+  <header class="head">
+    <p class="eyebrow">13ghosts · Academy · Música</p>
+    <h1>Peccatum Primum</h1>
+    <p class="sub">Techno oscuro en re menor · 130 BPM · pista completa sintetizada, sin samples.</p>
+  </header>
+
+  <section class="deck" aria-labelledby="deck-title">
+    <div class="deck-head">
+      <h2 id="deck-title">El attack como protagonista</h2>
+      <div class="buttons">
+        <button id="play" type="button" class="play">▶ Tocar</button>
+        <button id="break" type="button" class="ghost">Ir al break</button>
+      </div>
+    </div>
+
+    <div class="timeline" id="timeline" aria-hidden="true">
+      <i data-sec="intro"></i><i data-sec="build"></i><i data-sec="drop1"></i><i data-sec="break"></i><i data-sec="drop2"></i><i data-sec="outro"></i>
+    </div>
+    <div class="readouts">
+      <div><span class="k">Sección</span><span id="section" class="v">—</span></div>
+      <div><span class="k">Compás</span><span id="bar" class="v">—</span></div>
+      <div><span class="k">Attack</span><span id="attack" class="v accent">—</span></div>
+      <div><span class="k">Tiempo</span><span id="time" class="v">0:00</span></div>
+    </div>
+
+    <canvas id="env" width="720" height="180" aria-label="Envolvente ADSR con el attack actual"></canvas>
+
+    <p class="hint" id="hint" role="status">Pulsa Tocar. Durante el break, el attack del órgano se abre de 5 a 300 ms: el mismo acorde pasa de golpe a oleada.</p>
+    <p class="note">Sin autoplay. Todo el sonido se genera en el navegador: órgano aditivo, coro de sierras, campanas FM, drone y percusión sintética.</p>
+  </section>
+
+  <section class="map" aria-labelledby="map-title">
+    <h2 id="map-title">Mapa de la pista</h2>
+    <ol>
+      <li><strong>Intro</strong> · drone, órgano con ataque lento, campanas lejanas.</li>
+      <li><strong>Construcción</strong> · entra el kick, el bajo pulsa, los stabs aparecen con ataque corto.</li>
+      <li><strong>Drop I</strong> · kick, bajo rodante, coro, stabs de órgano.</li>
+      <li><strong>Break</strong> · sin kick. El attack del órgano se abre de 5 a 300 ms en vivo.</li>
+      <li><strong>Drop II</strong> · vuelve todo, con lead distorsionado y más percusión.</li>
+      <li><strong>Outro</strong> · se retiran las capas; quedan drone, pad y campana.</li>
+    </ol>
+  </section>
+</main>
+<script src="player.js"></script>
+</body>
+</html>
