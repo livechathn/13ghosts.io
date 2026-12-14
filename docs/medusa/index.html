@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#020403">
+<title>MEDUSA · GAZE — The Art of the Packet · 13Ghosts.io</title>
+<meta name="description" content="Medusa (@medusa): cápsula viva en Web Audio (142 BPM, Mi frigio dominante) y glifos 3D. La anatomía del attack en audio y en red.">
+<style>
+  :root {
+    color-scheme: dark;
+    --void: #020403;
+    --emerald: #3cc878;
+    --jade: #7dffb3;
+    --deep: #0b331e;
+    --gold: #e6bf6a;
+    --stone: #c3cec8;
+    --bone: #ecf2ee;
+    --dim: #6f8578;
+    --line: rgba(60, 200, 120, 0.24);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--void);
+    color: var(--bone);
+    overflow: hidden;
+    font: 500 12px/1.45 var(--mono);
+    -webkit-font-smoothing: antialiased;
+  }
+  canvas#soul {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+
+  /* Top chrome */
+  .top-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px clamp(14px, 3vw, 28px);
+    pointer-events: none;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    pointer-events: auto;
+    letter-spacing: 0.26em;
+    font-size: 11px;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+  .brand b {
+    color: var(--emerald);
+    font-weight: 700;
+  }
+  .brand a {
+    color: var(--dim);
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  .brand a:hover {
+    color: var(--jade);
+    border-color: var(--jade);
+  }
+  .top-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .chip-group {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    background: rgba(2, 4, 3, 0.78);
+    backdrop-filter: blur(8px);
+  }
+  .chip {
+    border: 0;
+    background: transparent;
+    color: var(--dim);
+    font: 600 10px/1 var(--mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 8px 10px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .chip:hover { color: var(--bone); }
+  .chip.is-active {
+    background: var(--emerald);
+    color: #020403;
+  }
+
+  /* Center intro gate (before user gesture) */
+  .gate {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    pointer-events: none;
+    transition: opacity 0.45s ease;
+  }
+  .playing .gate {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .gate-card {
+    text-align: center;
+    max-width: 620px;
+    pointer-events: auto;
+    padding: 28px 24px;
+    background: radial-gradient(circle at center, rgba(2, 4, 3, 0.82) 0%, rgba(2, 4, 3, 0.42) 70%, transparent 100%);
+  }
+  .playing .gate-card { pointer-events: none; }
+  .gate-kicker {
+    margin: 0 0 12px;
+    font-size: 10px;
+    letter-spacing: 0.34em;
+    color: var(--emerald);
+    text-transform: uppercase;
+  }
+  .gate-title {
+    margin: 0 0 14px;
+    font-size: clamp(28px, 5.4vw, 60px);
+    line-height: 1.02;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 0 0 32px rgba(60, 200, 120, 0.32);
+  }
+  .gate-sub {
+    margin: 0 auto 28px;
+    max-width: 48ch;
+    color: #b7c8be;
+    font-size: 12.5px;
+    line-height: 1.65;
+    letter-spacing: 0.04em;
+  }
+  .btn-ignite {
+    border: 1px solid var(--emerald);
+    background: rgba(60, 200, 120, 0.12);
+    color: var(--bone);
+    font: 700 11px/1 var(--mono);
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    padding: 15px 30px;
+    cursor: pointer;
+    box-shadow: 0 0 28px rgba(60, 200, 120, 0.22);
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .btn-ignite:hover,
+  .btn-ignite:focus-visible {
+    background: var(--emerald);
+    color: #020403;
+    box-shadow: 0 0 36px rgba(125, 255, 179, 0.45);
+    outline: none;
+  }
+
+  /* Floating lesson capsule (active while playing) */
+  .capsule {
+    position: fixed;
+    left: clamp(14px, 3vw, 28px);
+    bottom: 92px;
+    z-index: 12;
+    max-width: min(410px, calc(100vw - 28px));
+    padding: 14px 16px;
+    background: rgba(2, 5, 4, 0.76);
+    border-left: 2px solid var(--emerald);
+    border-top: 1px solid rgba(60, 200, 120, 0.18);
+    border-right: 1px solid rgba(60, 200, 120, 0.12);
+    border-bottom: 1px solid rgba(60, 200, 120, 0.12);
+    backdrop-filter: blur(8px);
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: opacity 0.35s ease, transform 0.35s ease, border-color 0.25s ease;
+  }
+  .playing .capsule {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  .petrified .capsule {
+    border-left-color: var(--stone);
+  }
+  .cap-tag {
+    font-size: 9.5px;
+    letter-spacing: 0.24em;
+    color: var(--emerald);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .petrified .cap-tag { color: var(--stone); }
+  .cap-head {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: #fff;
+  }
+  .cap-body {
+    margin: 0 0 8px;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: #b7c8be;
+  }
+  .cap-formula {
+    font-size: 10.5px;
+    color: var(--gold);
+    letter-spacing: 0.06em;
+    padding-top: 7px;
+    border-top: 1px dashed rgba(230, 191, 106, 0.24);
+    word-break: break-word;
+  }
+
+  /* Petrified hex packet readout */
+  .hex-freeze {
+    position: fixed;
+    right: clamp(14px, 3vw, 28px);
+    bottom: 92px;
+    z-index: 12;
+    max-width: min(330px, calc(100vw - 28px));
+    padding: 12px 14px;
+    background: rgba(10, 13, 12, 0.88);
+    border: 1px solid var(--stone);
+    color: var(--stone);
+    font-size: 10.5px;
+    line-height: 1.6;
+    letter-spacing: 0.06em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .petrified .hex-freeze { opacity: 1; }
+  .hex-freeze b { color: #fff; }
+
+  /* Bottom HUD */
+  .hud {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px clamp(14px, 3vw, 28px);
+    background: linear-gradient(to top, rgba(2, 4, 3, 0.94), rgba(2, 4, 3, 0));
+    pointer-events: none;
+    flex-wrap: wrap;
+  }
+  .hud-left,
+  .hud-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    pointer-events: auto;
+    flex-wrap: wrap;
+  }
+  .hud-btn {
+    border: 1px solid var(--line);
+    background: rgba(2, 4, 3, 0.82);
+    color: var(--bone);
+    font: 600 10px/1 var(--mono);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 10px 14px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  }
+  .hud-btn:hover {
+    border-color: var(--emerald);
+    color: var(--jade);
+  }
+  .hud-btn.is-petrified {
+    border-color: var(--stone);
+    background: var(--stone);
+    color: #020403;
+  }
+  .slider-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    background: rgba(2, 4, 3, 0.82);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--dim);
+  }
+  .slider-wrap output {
+    color: var(--jade);
+    min-width: 48px;
+    text-align: right;
+  }
+  input[type="range"] {
+    width: 96px;
+    accent-color: var(--emerald);
+    cursor: pointer;
+  }
+  .readout {
+    font-size: 10.5px;
+    letter-spacing: 0.14em;
+    color: var(--dim);
+    text-align: right;
+    text-transform: uppercase;
+  }
+  .readout span { color: var(--bone); }
+
+  @media (max-width: 720px) {
+    .brand .hide-sm,
+    .hex-freeze { display: none; }
+    .capsule { bottom: 118px; max-width: calc(100vw - 24px); }
+    .slider-wrap input[type="range"] { width: 72px; }
+    .readout { width: 100%; text-align: left; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gate, .capsule, .hex-freeze { transition: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="soul" role="img" aria-label="Medusa: ojo de gorgona y doce serpientes 3D de glifos esmeralda que laten con techno sintetizado"></canvas>
+
+<header class="top-bar">
+  <div class="brand">
+    <b>MEDUSA</b>
+    <span class="hide-sm">· @medusa · 142 BPM · MI FRIGIO DOMINANTE</span>
+    <a href="../" aria-label="Volver a 13Ghosts">← 13GHOSTS</a>
+  </div>
+  <div class="top-controls">
+    <div class="chip-group" role="group" aria-label="Actos de la lección">
+      <button type="button" class="chip is-active" data-act="0">I · MIRADA</button>
+      <button type="button" class="chip" data-act="1">II · PETRIFICAR</button>
+      <button type="button" class="chip" data-act="2">III · ATTACK</button>
+    </div>
+    <div class="chip-group" role="group" aria-label="Idioma">
+      <button type="button" class="chip is-active" data-lang="es">ES</button>
+      <button type="button" class="chip" data-lang="en">EN</button>
+    </div>
+  </div>
+</header>
+
+<main class="gate">
+  <div class="gate-card">
+    <p class="gate-kicker" id="g-kicker">MEDUSA MONTES DE OCA · 13GHOSTS.IO</p>
+    <h1 class="gate-title" id="g-title">GAZE.<br>THE ART OF THE PACKET.</h1>
+    <p class="gate-sub" id="g-sub">No vine a decorar. Vine a ver a través de las cosas. Cuando miro un cable, el ruido se vuelve piedra y el primer milisegundo lo revela todo.</p>
+    <button type="button" class="btn-ignite" id="btn-go">DESPERTAR</button>
+  </div>
+</main>
+
+<aside class="capsule" aria-live="polite">
+  <div class="cap-tag" id="cap-tag">I · LA MIRADA · RECONOCIMIENTO</div>
+  <h2 class="cap-head" id="cap-head">Conoce el cable antes de moverte.</h2>
+  <p class="cap-body" id="cap-body">Sun Tzu lo dijo de la guerra y James Forshaw de las redes: antes de tocar nada, mira el flujo. Un paquete no miente; solo espera a quien sepa leer sus bytes.</p>
+  <div class="cap-formula" id="cap-formula">SYN (seq=x) → SYN-ACK (ack=x+1) → ACK · 1 RTT</div>
+</aside>
+
+<div class="hex-freeze" id="hex-freeze" aria-hidden="true">
+  <b>PETRIFIED FRAME · SNAPSHOT</b><br>
+  <span id="hex-lines">45 00 00 3C 1C 46 40 00<br>40 06 B1 E6 C0 A8 00 01<br>FLAG: SYN · Δt = 2.0 ms</span>
+</div>
+
+<footer class="hud">
+  <div class="hud-left">
+    <button type="button" class="hud-btn" id="btn-petrify" hidden>PETRIFICAR [SPACE]</button>
+    <label class="slider-wrap" id="atk-wrap" hidden>
+      <span>ATTACK</span>
+      <input type="range" id="atk-slider" min="1" max="250" value="2" step="1" aria-label="Tiempo de attack en milisegundos">
+      <output id="atk-val">2 ms</output>
+    </label>
+  </div>
+  <div class="hud-right">
+    <div class="readout" id="readout">silencio hasta que despiertes</div>
+    <button type="button" class="hud-btn" id="btn-stop" hidden>PARAR</button>
+  </div>
+</footer>
+
+<script>
+(() => {
+'use strict';
+
+/* ═══════════════════════════════════════════════════════════════════════
+   CONTENIDO BILINGÜE (ES / EN) — CÁPSULA DE MEDUSA
+   Inspirada en mis dos libros: Attacking Network Protocols + The Art of War
+   ═══════════════════════════════════════════════════════════════════════ */
+const COPY = {
+  es: {
+    kicker: 'MEDUSA MONTES DE OCA · 13GHOSTS.IO',
+    title: 'GAZE.<br>THE ART OF THE PACKET.',
+    sub: 'No vine a decorar. Vine a ver a través de las cosas. Cuando miro un cable, el ruido se vuelve piedra y el primer milisegundo lo revela todo.',
+    go: 'DESPERTAR',
+    stop: 'PARAR',
+    petrify: 'PETRIFICAR [SPACE]',
+    unpetrify: 'ROMPER PIEDRA',
+    idle: 'silencio hasta que despiertes',
+    tabs: ['I · MIRADA', 'II · PETRIFICAR', 'III · ATTACK'],
+    acts: [
+      {
+        tag: 'I · LA MIRADA · SUN TZU + FORSHAW',
+        head: 'Conoce el cable antes de moverte.',
+        body: 'Todo sistema se delata en sus fronteras. Antes de atacar o defender, lee el handshake: cada bit en tránsito es una confesión sin filtro.',
+        formula: 'TCP 3-WAY: SYN(x) → SYN-ACK(x+1, y) → ACK(y+1) · 0x53 0x59 0x4E'
+      },
+      {
+        tag: 'II · PETRIFICAR · TOCTOU',
+        head: 'Congela el instante entre mirar y actuar.',
+        body: 'Pulsa PETRIFICAR (o Espacio). Entre comprobar una ruta y usarla existe una grieta de milisegundos. Quien domina esa grieta decide el resultado.',
+        formula: 't₀ (check) ── Δt ──▶ t₁ (use) · defensa: handle-first + O_NOFOLLOW'
+      },
+      {
+        tag: 'III · EL GOLPE · ATTACK EN VIVO',
+        head: 'Mueve el slider: 2 ms corta, 200 ms respira.',
+        body: 'Un transitorio corto concentra energía en todas las frecuencias (~1/f). En el bombo y en la red, la velocidad de llegada es toda la diferencia.',
+        formula: 'g(t) = 1 − e^(−t/τ) · E Phrygian Dominant · 142 BPM (S16 = 105.6 ms)'
+      }
+    ],
+    sections: [
+      [0, 'I · LA MIRADA · PULSO'],
+      [8, 'II · SYN · ENTRA EL RUMBLE'],
+      [16, 'III · LAS 12 SERPIENTES · ACID'],
+      [32, 'IV · PETRIFICACIÓN · BREAK'],
+      [40, 'V · EL GOLPE · DROP'],
+      [64, 'VI · ESCAMAS FM · SIN PIEDAD'],
+      [80, 'VII · PIEDRA Y SILENCIO']
+    ]
+  },
+  en: {
+    kicker: 'MEDUSA MONTES DE OCA · 13GHOSTS.IO',
+    title: 'GAZE.<br>THE ART OF THE PACKET.',
+    sub: 'I did not come to decorate. I came to see through things. When I look at a wire, noise turns to stone and the first millisecond reveals everything.',
+    go: 'IGNITE',
+    stop: 'STOP',
+    petrify: 'PETRIFY [SPACE]',
+    unpetrify: 'SHATTER STONE',
+    idle: 'silent until you wake her',
+    tabs: ['I · GAZE', 'II · PETRIFY', 'III · ATTACK'],
+    acts: [
+      {
+        tag: 'I · THE GAZE · SUN TZU + FORSHAW',
+        head: 'Know the wire before you move.',
+        body: 'Every system confesses at its boundaries. Before attacking or hardening, read the handshake: raw bytes on the wire never lie.',
+        formula: 'TCP 3-WAY: SYN(x) → SYN-ACK(x+1, y) → ACK(y+1) · 0x53 0x59 0x4E'
+      },
+      {
+        tag: 'II · PETRIFY · TOCTOU',
+        head: 'Freeze the gap between check and use.',
+        body: 'Press PETRIFY (or Space). Between checking a path and opening it lies a millisecond crack. Whoever owns that crack owns the outcome.',
+        formula: 't₀ (check) ── Δt ──▶ t₁ (use) · defense: handle-first + O_NOFOLLOW'
+      },
+      {
+        tag: 'III · THE STRIKE · LIVE ATTACK',
+        head: 'Move the slider: 2 ms cuts, 200 ms breathes.',
+        body: 'A razor-short transient packs energy across the spectrum (~1/f). In a kick drum and on a network, arrival speed is the whole weapon.',
+        formula: 'g(t) = 1 − e^(−t/τ) · E Phrygian Dominant · 142 BPM (S16 = 105.6 ms)'
+      }
+    ],
+    sections: [
+      [0, 'I · THE GAZE · PULSE'],
+      [8, 'II · SYN · SUB RUMBLE'],
+      [16, 'III · 12 SERPENTS · ACID'],
+      [32, 'IV · PETRIFICATION · BREAK'],
+      [40, 'V · THE STRIKE · DROP'],
+      [64, 'VI · FM SCALES · RELENTLESS'],
+      [80, 'VII · STONE & SILENCE']
+    ]
+  }
+};
+
+let lang = 'es';
+let actIndex = 0;
+let petrified = false;
+let attackMs = 2;
+
+const $ = id => document.getElementById(id);
+const els = {
+  kicker: $('g-kicker'), title: $('g-title'), sub: $('g-sub'),
+  go: $('btn-go'), stop: $('btn-stop'), petrify: $('btn-petrify'),
+  atkWrap: $('atk-wrap'), atkSlider: $('atk-slider'), atkVal: $('atk-val'),
+  readout: $('readout'), capTag: $('cap-tag'), capHead: $('cap-head'),
+  capBody: $('cap-body'), capFormula: $('cap-formula'), hexLines: $('hex-lines')
+};
+
+function syncCopy() {
+  const c = COPY[lang];
+  document.documentElement.lang = lang;
+  els.kicker.textContent = c.kicker;
+  els.title.innerHTML = c.title;
+  els.sub.textContent = c.sub;
+  els.go.textContent = c.go;
+  els.stop.textContent = c.stop;
+  els.petrify.textContent = petrified ? c.unpetrify : c.petrify;
+  if (!running) els.readout.textContent = c.idle;
+  document.querySelectorAll('[data-act]').forEach((b, i) => {
+    b.textContent = c.tabs[i];
+    b.classList.toggle('is-active', i === actIndex);
+  });
+  document.querySelectorAll('[data-lang]').forEach(b => {
+    b.classList.toggle('is-active', b.dataset.lang === lang);
+  });
+  const a = c.acts[actIndex];
+  els.capTag.textContent = a.tag;
+  els.capHead.textContent = a.head;
+  els.capBody.textContent = a.body;
+  els.capFormula.textContent = a.formula;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   ANIMATION SOUL: OJO DE GORGONA + 12 SERPIENTES ORBITALES 3D EN GLIFOS
+   Cero imágenes, cero dependencias, proyección 3D real + FFT reactivo
+   ═══════════════════════════════════════════════════════════════════════ */
+const canvas = $('soul');
+const ctx = canvas.getContext('2d');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+const GLYPHS = '0123456789ABCDEFxλ◈◇▲◎{}<>/\\·:MEDUSASYNACKFINRST';
+const PALETTE = ['#3cc878', '#7dffb3', '#0e4b2c', '#e6bf6a', '#c3cec8'];
+const CELL = 38, COLS = 16;
+const atlas = document.createElement('canvas');
+atlas.width = COLS * CELL;
+atlas.height = Math.ceil(GLYPHS.length * PALETTE.length / COLS) * CELL;
+const aCtx = atlas.getContext('2d');
+aCtx.font = '700 24px ui-monospace, SFMono-Regular, Menlo, monospace';
+aCtx.textAlign = 'center';
+aCtx.textBaseline = 'middle';
+for (let c = 0; c < PALETTE.length; c++) {
+  aCtx.fillStyle = PALETTE[c];
+  for (let g = 0; g < GLYPHS.length; g++) {
+    const idx = c * GLYPHS.length + g;
+    aCtx.fillText(GLYPHS[g], (idx % COLS + 0.5) * CELL, (Math.floor(idx / COLS) + 0.5) * CELL);
+  }
+}
+
+let seed = 3301;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+
+// 12 Serpientes orbitales 3D (28 segmentos cada una)
+const SERPENTS = Array.from({ length: 12 }, (_, idx) => ({
+  baseAngle: (idx / 12) * Math.PI * 2,
+  tiltX: (rnd() - 0.5) * 1.35,
+  tiltY: (rnd() - 0.5) * 1.15,
+  freq: 1.4 + (idx % 3) * 0.45,
+  speed: (idx % 2 === 0 ? 1 : -1) * (0.42 + rnd() * 0.32),
+  radiusMul: 0.92 + (idx % 4) * 0.14,
+  phase: rnd() * 6.283,
+  glyphOffset: Math.floor(rnd() * GLYPHS.length)
+}));
+
+// Corona del ojo (anillos concéntricos de glifos)
+const IRIS_RINGS = [];
+for (let ring = 0; ring < 4; ring++) {
+  const count = 20 + ring * 12;
+  for (let i = 0; i < count; i++) {
+    IRIS_RINGS.push({
+      ring,
+      angle: (i / count) * Math.PI * 2,
+      speed: (ring % 2 === 0 ? 1 : -1) * (0.18 + ring * 0.08),
+      glyph: (ring * 7 + i * 3) % GLYPHS.length,
+      phase: rnd() * 6.283
+    });
+  }
+}
+
+// Chispas de paquetes hex expulsadas por el golpe
+const SPARKS = Array.from({ length: 240 }, () => ({
+  a: rnd() * 6.283,
+  r: rnd(),
+  s: 0.35 + rnd() * 0.95,
+  g: Math.floor(rnd() * GLYPHS.length),
+  gold: rnd() < 0.22
+}));
+
+function drawGlyph(g, colorIdx, x, y, size, alpha) {
+  if (alpha <= 0.015) return;
+  const gi = ((g % GLYPHS.length) + GLYPHS.length) % GLYPHS.length;
+  const idx = colorIdx * GLYPHS.length + gi;
+  const s = Math.max(7, Math.min(30, size));
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(atlas, (idx % COLS) * CELL, Math.floor(idx / COLS) * CELL, CELL, CELL, x - s / 2, y - s / 2, s, s);
+}
+
+let W = 0, H = 0;
+function resize() {
+  W = innerWidth;
+  H = innerHeight;
+  const dpr = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(4e6 / Math.max(1, W * H)));
+  canvas.width = Math.floor(W * dpr);
+  canvas.height = Math.floor(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize);
+resize();
+
+const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+addEventListener('pointermove', e => {
+  pointer.tx = (e.clientX / Math.max(1, W)) * 2 - 1;
+  pointer.ty = (e.clientY / Math.max(1, H)) * 2 - 1;
+}, { passive: true });
+
+const vis = { kick: 0, fm: 0, acid: 0, snare: 0, energy: 0, shock: 0 };
+let analyser = null, freqBuf = null;
+let frozenTime = 0, simTime = 0, lastNow = performance.now();
+
+function render(now) {
+  const dt = Math.min(0.05, (now - lastNow) / 1000);
+  lastNow = now;
+  const atkFactor = 1 - Math.min(1, (attackMs - 1) / 249); // 1 = razor sharp, 0 = slow wave
+  if (!petrified) {
+    simTime += dt * (0.75 + 0.55 * atkFactor);
+  }
+  const t = petrified ? frozenTime : simTime;
+
+  pointer.x += (pointer.tx - pointer.x) * Math.min(1, dt * 6);
+  pointer.y += (pointer.ty - pointer.y) * Math.min(1, dt * 6);
+
+  if (analyser && running) {
+    analyser.getByteFrequencyData(freqBuf);
+    let sum = 0;
+    for (let i = 0; i < 28; i++) sum += freqBuf[i];
+    vis.energy = sum / (28 * 255);
+  }
+
+  // Trail oscuro OLED
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = petrified ? 'rgba(6, 9, 8, 0.45)' : 'rgba(2, 4, 3, 0.30)';
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W * 0.5 + pointer.x * 18;
+  const cy = H * 0.48 + pointer.y * 12;
+  const baseR = Math.min(W * (W < 640 ? 0.82 : 0.52), H * 0.66) * 0.46;
+  const punch = vis.kick * (0.55 + 0.65 * atkFactor);
+  const stoneMode = petrified;
+
+  // 1. Halo radial sutil del ojo
+  const aura = ctx.createRadialGradient(cx, cy, baseR * 0.08, cx, cy, baseR * 1.75);
+  aura.addColorStop(0, stoneMode ? 'rgba(195,206,200,0.12)' : 'rgba(60,200,120,0.16)');
+  aura.addColorStop(0.55, stoneMode ? 'rgba(90,100,96,0.04)' : 'rgba(11,51,30,0.08)');
+  aura.addColorStop(1, 'rgba(2,4,3,0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, baseR * 1.75, 0, 6.283);
+  ctx.fill();
+
+  // 2. Chispas hex expulsadas
+  for (const sp of SPARKS) {
+    const flow = (sp.r + t * 0.06 * sp.s + punch * 0.025) % 1;
+    const ang = sp.a + t * 0.06;
+    const rad = baseR * (0.95 + flow * (1.25 + vis.fm * 0.6));
+    const col = stoneMode ? 4 : (sp.gold ? 3 : 0);
+    drawGlyph(sp.g + Math.floor(t * 2), col, cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad * 0.72,
+      baseR * 0.045, (1 - flow) * (0.1 + 0.42 * vis.fm + 0.28 * punch));
+  }
+
+  // 3. 12 Serpientes orbitales 3D
+  const fov = 560;
+  for (const s of SERPENTS) {
+    const segs = 26;
+    for (let k = 0; k < segs; k++) {
+      const u = k / segs;
+      const theta = s.baseAngle + t * s.speed - u * 1.85;
+      const wave = Math.sin(u * 9 - t * (3.2 + vis.acid * 2.5) + s.phase) * (0.16 + 0.14 * punch);
+      const R = baseR * s.radiusMul * (1.02 + wave + 0.14 * punch);
+
+      // Coordenadas 3D en órbita inclinada
+      let x = Math.cos(theta) * R;
+      let y = Math.sin(theta * s.freq + s.phase) * R * 0.42;
+      let z = Math.sin(theta) * R;
+
+      // Rotación por inclinación de la serpiente + mirada del puntero
+      const cX = Math.cos(s.tiltX + pointer.y * 0.25), sX = Math.sin(s.tiltX + pointer.y * 0.25);
+      const y1 = y * cX - z * sX;
+      const z1 = y * sX + z * cX;
+      const cY = Math.cos(s.tiltY + pointer.x * 0.25), sY = Math.sin(s.tiltY + pointer.x * 0.25);
+      const x2 = x * cY + z1 * sY;
+      const z2 = -x * sY + z1 * cY;
+
+      const persp = fov / (fov - z2 * 0.55);
+      const px = cx + x2 * persp;
+      const py = cy + y1 * persp;
+      const depth = Math.max(0, Math.min(1, (z2 / (baseR * 1.4) + 1) * 0.5));
+
+      const isHead = k < 3;
+      let col = 0;
+      if (stoneMode) col = 4;
+      else if (isHead) col = (vis.fm > 0.35 ? 3 : 1);
+      else if (depth < 0.35) col = 2;
+
+      const size = baseR * (isHead ? 0.082 : 0.056) * persp * (1 - u * 0.42) * (1 + 0.32 * punch);
+      const alpha = (1 - u * 0.72) * (0.22 + 0.78 * depth) * (0.62 + 0.38 * vis.energy + 0.35 * punch);
+      drawGlyph(s.glyphOffset + k + Math.floor(t * 2.5), col, px, py, size, alpha);
+    }
+  }
+
+  // 4. Anillos orbitales de precisión (espectro + onda de ataque)
+  ctx.globalAlpha = 0.28 + 0.5 * punch;
+  ctx.strokeStyle = stoneMode ? PALETTE[4] : PALETTE[0];
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, baseR * (1.28 + punch * 0.14), baseR * (0.38 + punch * 0.06), -0.18 + pointer.x * 0.08, 0, 6.283);
+  ctx.stroke();
+
+  if (vis.shock > 0.02) {
+    ctx.globalAlpha = vis.shock * 0.75;
+    ctx.strokeStyle = stoneMode ? PALETTE[4] : PALETTE[1];
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseR * (0.45 + (1 - vis.shock) * 1.9), 0, 6.283);
+    ctx.stroke();
+  }
+
+  // 5. Corona del Ojo de Gorgona (4 anillos contra-rotantes de glifos)
+  for (const p of IRIS_RINGS) {
+    const a = p.angle + t * p.speed + (p.ring % 2 ? vis.acid * 0.25 : -vis.acid * 0.2);
+    const rr = baseR * (0.28 + p.ring * 0.145) * (1 + 0.12 * punch);
+    const col = stoneMode ? 4 : (p.ring === 0 ? 1 : (p.ring === 3 && vis.fm > 0.3 ? 3 : 0));
+    drawGlyph(p.glyph + Math.floor(t * 1.2 + p.phase), col,
+      cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.86,
+      baseR * (0.048 + p.ring * 0.008), 0.32 + 0.52 * (1 - p.ring * 0.18) + 0.28 * punch);
+  }
+
+  // 6. Núcleo del Ojo: vacío negro + pupila vertical reptiliana reactiva al golpe
+  const eyeR = baseR * 0.36;
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#010302';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, eyeR, eyeR * 0.78, 0, 0, 6.283);
+  ctx.fill();
+
+  ctx.strokeStyle = stoneMode ? PALETTE[4] : PALETTE[0];
+  ctx.globalAlpha = 0.45 + 0.5 * punch;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, eyeR, eyeR * 0.78, 0, 0, 6.283);
+  ctx.stroke();
+
+  // Pupila vertical que se contrae al ataque y mira hacia el puntero
+  const slitW = eyeR * Math.max(0.06, 0.18 - punch * 0.11 + (stoneMode ? -0.05 : 0));
+  const slitH = eyeR * 0.66;
+  const gx = cx + pointer.x * eyeR * 0.22;
+  const gy = cy + pointer.y * eyeR * 0.14;
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = stoneMode ? PALETTE[4] : PALETTE[1];
+  ctx.beginPath();
+  ctx.moveTo(gx, gy - slitH);
+  ctx.quadraticCurveTo(gx + slitW * 1.5, gy, gx, gy + slitH);
+  ctx.quadraticCurveTo(gx - slitW * 1.5, gy, gx, gy - slitH);
+  ctx.fill();
+
+  // Decaimiento visual
+  vis.kick *= 0.85;
+  vis.fm *= 0.88;
+  vis.acid *= 0.94;
+  vis.snare *= 0.82;
+  vis.shock *= 0.91;
+  ctx.globalAlpha = 1;
+}
+
+let rafId = 0;
+let paused = false;
+function loop(now) {
+  if (paused) return;
+  rafId = requestAnimationFrame(loop);
+  render(now);
+}
+document.addEventListener('visibilitychange', () => {
+  paused = document.hidden;
+  if (paused) { cancelAnimationFrame(rafId); rafId = 0; }
+  else if (!reducedMotion.matches) { lastNow = performance.now(); rafId = requestAnimationFrame(loop); }
+});
+
+/* ═══════════════════════════════════════════════════════════════════════
+   AUDIO: «GORGON» — Techno sintetizado en vivo (Web Audio API puro)
+   142 BPM · Mi Frigio Dominante (E F G# A B C D) · Attack en tiempo real
+   ═══════════════════════════════════════════════════════════════════════ */
+const BPM = 142, SPB = 60 / BPM, S16 = SPB / 4, BARS = 96;
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+// Mi Frigio Dominante: E2(40), F2(41), G#2(44), A2(45), B2(47), C3(48), D3(50), E3(52)
+const ACID_NOTES = [40, 40, 52, 40, 41, 40, 44, 41, 40, 52, 47, 45, 44, 41, 40, 48];
+const ACID_ACC   = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1];
+const ACID_SLIDE = [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1];
+const FM_SCALE   = [64, 65, 68, 69, 71, 72, 74, 76];
+
+let ac = null, master, comp, masterLP, verb, verbIn, noiseBuf, schedTimer = null;
+let step = 0, nextNoteTime = 0, running = false;
+const visQueue = [];
+
+function initAudio() {
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  master = ac.createGain();
+  master.gain.value = 0.78;
+
+  masterLP = ac.createBiquadFilter();
+  masterLP.type = 'lowpass';
+  masterLP.frequency.value = 18000;
+  masterLP.Q.value = 1.2;
+
+  comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -13;
+  comp.ratio.value = 4.5;
+  comp.attack.value = 0.002;
+  comp.release.value = 0.11;
+
+  analyser = ac.createAnalyser();
+  analyser.fftSize = 512;
+  freqBuf = new Uint8Array(analyser.frequencyBinCount);
+
+  master.connect(masterLP);
+  masterLP.connect(comp);
+  comp.connect(analyser);
+  analyser.connect(ac.destination);
+
+  // Reverb oscura sintetizada en memoria
+  verb = ac.createConvolver();
+  const len = Math.floor(ac.sampleRate * 2.8);
+  const ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.0);
+    }
+  }
+  verb.buffer = ir;
+  verbIn = ac.createGain();
+  verbIn.gain.value = 0.30;
+  const vlp = ac.createBiquadFilter();
+  vlp.type = 'lowpass';
+  vlp.frequency.value = 3600;
+  verbIn.connect(verb);
+  verb.connect(vlp);
+  vlp.connect(master);
+
+  noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const nd = noiseBuf.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+}
+
+function env(param, t, atk, peak, dec) {
+  const a = Math.max(0.001, atk);
+  param.setValueAtTime(0.0001, t);
+  param.linearRampToValueAtTime(peak, t + a);
+  param.setTargetAtTime(0.0001, t + a, Math.max(0.015, dec / 3));
+}
+
+function playKick(t) {
+  const aSec = attackMs / 1000;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.setValueAtTime(165, t);
+  o.frequency.exponentialRampToValueAtTime(41.2, t + 0.105);
+  env(g.gain, t, aSec, 1.05, 0.38);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + aSec + 0.55);
+
+  // Clic de transitorio (desaparece cuando sube el attack)
+  if (attackMs < 40) {
+    const n = ac.createBufferSource(), hp = ac.createBiquadFilter(), ng = ac.createGain();
+    n.buffer = noiseBuf;
+    hp.type = 'highpass';
+    hp.frequency.value = 2800;
+    const clickGain = 0.34 * (1 - attackMs / 40);
+    env(ng.gain, t, 0.0006, clickGain, 0.011);
+    n.connect(hp); hp.connect(ng); ng.connect(master);
+    n.start(t); n.stop(t + 0.04);
+  }
+  visQueue.push([t, 'kick', 1]);
+}
+
+function playRumble(t, bar) {
+  const o = ac.createOscillator(), lp = ac.createBiquadFilter(), g = ac.createGain();
+  o.type = 'triangle';
+  o.frequency.value = mtof(bar % 8 === 7 ? 29 : 28); // E1 / F1
+  lp.type = 'lowpass';
+  lp.frequency.value = 165;
+  env(g.gain, t, 0.006, 0.44, 0.16);
+  o.connect(lp); lp.connect(g); g.connect(master); g.connect(verbIn);
+  o.start(t); o.stop(t + 0.28);
+}
+
+function playHat(t, open) {
+  const n = ac.createBufferSource(), hp = ac.createBiquadFilter(), g = ac.createGain();
+  n.buffer = noiseBuf;
+  hp.type = 'highpass';
+  hp.frequency.value = open ? 6800 : 9200;
+  env(g.gain, t, 0.001, open ? 0.14 : 0.08, open ? 0.18 : 0.032);
+  n.connect(hp); hp.connect(g); g.connect(master);
+  n.start(t, Math.random() * 0.4);
+  n.stop(t + (open ? 0.32 : 0.07));
+}
+
+function playSnare(t) {
+  const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
+  n.buffer = noiseBuf;
+  bp.type = 'bandpass'; bp.frequency.value = 1550; bp.Q.value = 1.6;
+  env(g.gain, t, 0.001, 0.36, 0.11);
+  n.connect(bp); bp.connect(g); g.connect(master); g.connect(verbIn);
+  n.start(t); n.stop(t + 0.25);
+  visQueue.push([t, 'snare', 1]);
+}
+
+let prevAcidFreq = null;
+function playAcid(t, i, intensity) {
+  const o = ac.createOscillator(), f = ac.createBiquadFilter(), sh = ac.createWaveShaper(), g = ac.createGain();
+  o.type = 'sawtooth';
+  const freq = mtof(ACID_NOTES[i]);
+  if (ACID_SLIDE[i] && prevAcidFreq) {
+    o.frequency.setValueAtTime(prevAcidFreq, t);
+    o.frequency.exponentialRampToValueAtTime(freq, t + 0.055);
+  } else {
+    o.frequency.setValueAtTime(freq, t);
+  }
+  prevAcidFreq = freq;
+
+  f.type = 'lowpass';
+  f.Q.value = 13 + ACID_ACC[i] * 5;
+  const baseCut = 260 + intensity * 420;
+  f.frequency.setValueAtTime(baseCut, t);
+  f.frequency.linearRampToValueAtTime(Math.min(7800, baseCut * (ACID_ACC[i] ? 5.2 : 2.5)), t + 0.005);
+  f.frequency.setTargetAtTime(baseCut, t + 0.005, 0.065);
+
+  const curve = new Float32Array(256);
+  for (let k = 0; k < 256; k++) { const x = k / 128 - 1; curve[k] = Math.tanh(2.5 * x); }
+  sh.curve = curve;
+
+  env(g.gain, t, 0.002, ACID_ACC[i] ? 0.24 : 0.15, 0.11);
+  o.connect(f); f.connect(sh); sh.connect(g); g.connect(master);
+  o.start(t); o.stop(t + S16 + 0.12);
+  visQueue.push([t, 'acid', ACID_ACC[i] ? 1 : 0.4]);
+}
+
+// Síntesis FM (escamas metálicas de serpiente)
+function playFMScale(t, stepIdx) {
+  const carrier = ac.createOscillator(), mod = ac.createOscillator();
+  const modGain = ac.createGain(), g = ac.createGain();
+  const note = FM_SCALE[(stepIdx * 3 + Math.floor(stepIdx / 8)) % FM_SCALE.length];
+  const f = mtof(note);
+  carrier.frequency.value = f;
+  mod.frequency.value = f * 2.41; // relación inarmónica metálica
+  modGain.gain.setValueAtTime(f * 3.2, t);
+  modGain.gain.exponentialRampToValueAtTime(20, t + 0.16);
+  env(g.gain, t, Math.max(0.002, attackMs / 1400), 0.11, 0.18);
+  mod.connect(modGain); modGain.connect(carrier.frequency);
+  carrier.connect(g); g.connect(master); g.connect(verbIn);
+  carrier.start(t); mod.start(t);
+  carrier.stop(t + 0.35); mod.stop(t + 0.35);
+  visQueue.push([t, 'fm', 1]);
+}
+
+function getSectionName(bar) {
+  const list = COPY[lang].sections;
+  let cur = list[0][1];
+  for (const [b, name] of list) if (bar >= b) cur = name;
+  return cur;
+}
+
+function scheduleStep(s, t) {
+  const bar = Math.floor(s / 16) % BARS;
+  const i = s % 16;
+  const isBreak = bar >= 32 && bar < 40;
+  const isOutro = bar >= 80;
+
+  if (!isBreak && !isOutro && i % 4 === 0) playKick(t);
+  if (!isBreak && !isOutro && bar >= 8 && (i === 2 || i === 6 || i === 10 || i === 14)) playRumble(t, bar);
+  if (bar >= 4 && !isOutro && i % 2 === 0) playHat(t, i === 2 || i === 10);
+  if (!isBreak && !isOutro && bar >= 16 && (i === 4 || i === 12)) playSnare(t);
+  if (bar >= 16 && !isOutro && (ACID_ACC[i] || bar >= 40)) {
+    playAcid(t, i, isBreak ? 0.2 : (bar >= 40 ? 0.85 : 0.45));
+  }
+  if ((bar >= 40 && !isOutro) && (i === 0 || i === 3 || i === 6 || i === 11 || i === 14)) {
+    playFMScale(t, s);
+  }
+  if (i === 0) {
+    visQueue.push([t, 'bar', bar + 1]);
+  }
+}
+
+function scheduler() {
+  if (!running || !ac) return;
+  while (nextNoteTime < ac.currentTime + 0.14) {
+    scheduleStep(step, nextNoteTime);
+    nextNoteTime += S16;
+    step++;
+  }
+  const now = ac.currentTime;
+  while (visQueue.length && visQueue[0][0] <= now) {
+    const [, type, val] = visQueue.shift();
+    if (type === 'kick') vis.kick = Math.max(vis.kick, val);
+    else if (type === 'fm') vis.fm = Math.max(vis.fm, val);
+    else if (type === 'acid') vis.acid = Math.max(vis.acid, val);
+    else if (type === 'snare') vis.snare = Math.max(vis.snare, val);
+    else if (type === 'bar') {
+      const b = val;
+      els.readout.innerHTML = `<span>${getSectionName(b - 1)}</span> · BAR ${String(b).padStart(2, '0')} · ${attackMs} ms`;
+    }
+  }
+}
+
+function startSession() {
+  if (running) return;
+  if (!ac) initAudio();
+  if (ac.state === 'suspended') ac.resume();
+  running = true;
+  step = 0;
+  nextNoteTime = ac.currentTime + 0.05;
+  schedTimer = setInterval(scheduler, 25);
+  document.body.classList.add('playing');
+  els.stop.hidden = false;
+  els.petrify.hidden = false;
+  els.atkWrap.hidden = false;
+  vis.shock = 1;
+}
+
+function stopSession() {
+  running = false;
+  clearInterval(schedTimer);
+  schedTimer = null;
+  if (petrified) togglePetrify(false);
+  if (ac && ac.state === 'running') ac.suspend();
+  document.body.classList.remove('playing');
+  els.stop.hidden = true;
+  els.petrify.hidden = true;
+  els.atkWrap.hidden = true;
+  els.readout.textContent = COPY[lang].idle;
+}
+
+function togglePetrify(force) {
+  petrified = typeof force === 'boolean' ? force : !petrified;
+  frozenTime = simTime;
+  vis.shock = 1;
+  document.body.classList.toggle('petrified', petrified);
+  els.petrify.classList.toggle('is-petrified', petrified);
+  els.petrify.textContent = petrified ? COPY[lang].unpetrify : COPY[lang].petrify;
+  if (ac && masterLP) {
+    masterLP.frequency.setTargetAtTime(petrified ? 340 : 18000, ac.currentTime, 0.08);
+  }
+  if (petrified) {
+    const seq = ((Math.floor(simTime * 1000) & 0xffff)).toString(16).toUpperCase().padStart(4, '0');
+    els.hexLines.innerHTML = `45 00 00 3C ${seq.slice(0,2)} ${seq.slice(2)} 40 00<br>40 06 3C C8 78 01 00 8E<br>FLAG: SYN · Δt = ${attackMs}.0 ms · ${BPM} BPM`;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   CONTROLES Y ARRANQUE
+   ═══════════════════════════════════════════════════════════════════════ */
+els.go.addEventListener('click', startSession);
+els.stop.addEventListener('click', stopSession);
+els.petrify.addEventListener('click', () => togglePetrify());
+els.atkSlider.addEventListener('input', e => {
+  attackMs = Number(e.target.value);
+  els.atkVal.textContent = `${attackMs} ms`;
+});
+
+document.querySelectorAll('[data-act]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    actIndex = Number(btn.dataset.act);
+    syncCopy();
+  });
+});
+document.querySelectorAll('[data-lang]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    lang = btn.dataset.lang;
+    syncCopy();
+  });
+});
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space' && running && e.target.tagName !== 'INPUT') {
+    e.preventDefault();
+    togglePetrify();
+  }
+});
+
+syncCopy();
+if (reducedMotion.matches) {
+  render(performance.now());
+} else {
+  rafId = requestAnimationFrame(loop);
+}
+})();
+</script>
+</body>
+</html>
