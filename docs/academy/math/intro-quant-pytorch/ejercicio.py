@@ -72,3 +72,29 @@ with torch.inference_mode():
     print(f"Prueba: {len(y_test)} fechas desde {target_dates[test][0].date()}")
     print(f"RMSE modelo: {rmse(predicted):.6f}")
     print(f"RMSE base:   {rmse(baseline):.6f}")
+
+# %% robustez
+cutoffs = ["2023-06-01", "2023-10-01", "2024-01-01", "2024-04-01", "2024-08-01"]
+print("\nCorte, n prueba, RMSE modelo, RMSE base, diferencia")
+for cutoff in cutoffs:
+    before = target_dates < cutoff
+    after = ~before
+    center = X[before].mean()
+    spread = X[before].std().clamp_min(1e-8)
+    scaled = (X - center) / spread
+
+    torch.manual_seed(13)
+    trial = nn.Linear(5, 1)
+    opt = torch.optim.SGD(trial.parameters(), lr=0.05)
+    for epoch in range(200):
+        opt.zero_grad()
+        loss = loss_fn(trial(scaled[before]), y[before])
+        loss.backward()
+        opt.step()
+
+    with torch.inference_mode():
+        expected = y[after]
+        model_rmse = loss_fn(trial(scaled[after]), expected).sqrt().item()
+        base_rmse = loss_fn(torch.zeros_like(expected), expected).sqrt().item()
+    delta = model_rmse - base_rmse
+    print(cutoff, len(expected), f"{model_rmse:.6f}", f"{base_rmse:.6f}", f"{delta:+.6f}")

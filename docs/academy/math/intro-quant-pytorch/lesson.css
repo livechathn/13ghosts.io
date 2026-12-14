@@ -5,3 +5,8 @@
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 
 .stage canvas[hidden]{display:none}
+h1{letter-spacing:-.055em}.intro>.meta{max-width:none}
+.table-scroll{overflow:auto;margin-top:18px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.table-scroll:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
+table{width:100%;min-width:515px;border-collapse:collapse;font: .81rem/1.35 var(--mono);text-align:right}
+caption{text-align:left;color:var(--muted);padding:12px}th,td{padding:10px 12px;border-top:1px solid var(--line);white-space:nowrap}
+th:first-child{text-align:left}tbody th{font-weight:400}thead th{color:var(--mint)}

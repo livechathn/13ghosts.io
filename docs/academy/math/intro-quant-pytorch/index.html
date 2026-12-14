@@ -34,7 +34,7 @@
 <p id="input-window" class="input-window">Ventana de cinco retornos</p>
 <ul class="legend"><li class="train">Entrenamiento</li><li class="test">Prueba</li><li class="window">Ventana</li><li class="target">Objetivo</li></ul>
 </section>
-<nav class="jump" aria-label="Contenido de la lección"><a href="#entorno">Entorno</a><a href="#datos">Datos</a><a href="#ventanas">Ventanas</a><a href="#entrenamiento">Entrenamiento</a><a href="#evaluacion">Evaluación</a></nav>
+<nav class="jump" aria-label="Contenido de la lección"><a href="#entorno">Entorno</a><a href="#datos">Datos</a><a href="#ventanas">Ventanas</a><a href="#entrenamiento">Entrenamiento</a><a href="#evaluacion">Evaluación</a><a href="#robustez">Robustez</a></nav>
 <div class="guide">
 <section id="entorno" class="step"><span class="number">00</span><div><h2>Preparar el entorno</h2>
 <p>Necesitas Python 3.11 o posterior y conocer listas, funciones y bucles. El ejercicio se ejecuta en CPU. Guarda el CSV y el script o cuaderno en la misma carpeta.</p>
@@ -109,7 +109,39 @@ with torch.inference_mode():
 
     print(f&quot;Prueba: {len(y_test)} fechas desde {target_dates[test][0].date()}&quot;)
     print(f&quot;RMSE modelo: {rmse(predicted):.6f}&quot;)
-    print(f&quot;RMSE base:   {rmse(baseline):.6f}&quot;)</code></pre><p class="callout">En esta corrida, el RMSE del modelo fue <strong>0,027373</strong> frente a <strong>0,027240</strong> de la referencia, sobre 153 fechas de prueba. La referencia obtuvo el menor error.</p><p class="callout">Ejercicio final: escribe de memoria las cinco líneas del entrenamiento y explica qué hace cada una. Luego compara los RMSE y propón un cambio que puedas probar con otro tramo futuro.</p></div></section>
+    print(f&quot;RMSE base:   {rmse(baseline):.6f}&quot;)</code></pre><p class="callout">En el corte del 1 de agosto de 2024, el RMSE del modelo fue <strong>0,027373</strong> frente a <strong>0,027240</strong> de la referencia, sobre 153 fechas de prueba. La referencia obtuvo el menor error.</p></div></section>
+<section id="robustez" class="step"><span class="number">07b</span><div><h2>¿Aguanta el veredicto?</h2>
+<p>Desplaza el corte y vuelve a entrenar desde cero. En cada repetición, calcula otra vez la media y la desviación usando solo el tramo de entrenamiento. Compara ambos métodos sobre las mismas fechas de prueba dentro de cada corte.</p>
+<pre tabindex="0"><code>cutoffs = [&quot;2023-06-01&quot;, &quot;2023-10-01&quot;, &quot;2024-01-01&quot;, &quot;2024-04-01&quot;, &quot;2024-08-01&quot;]
+print(&quot;\nCorte, n prueba, RMSE modelo, RMSE base, diferencia&quot;)
+for cutoff in cutoffs:
+    before = target_dates &lt; cutoff
+    after = ~before
+    center = X[before].mean()
+    spread = X[before].std().clamp_min(1e-8)
+    scaled = (X - center) / spread
+
+    torch.manual_seed(13)
+    trial = nn.Linear(5, 1)
+    opt = torch.optim.SGD(trial.parameters(), lr=0.05)
+    for epoch in range(200):
+        opt.zero_grad()
+        loss = loss_fn(trial(scaled[before]), y[before])
+        loss.backward()
+        opt.step()
+
+    with torch.inference_mode():
+        expected = y[after]
+        model_rmse = loss_fn(trial(scaled[after]), expected).sqrt().item()
+        base_rmse = loss_fn(torch.zeros_like(expected), expected).sqrt().item()
+    delta = model_rmse - base_rmse
+    print(cutoff, len(expected), f&quot;{model_rmse:.6f}&quot;, f&quot;{base_rmse:.6f}&quot;, f&quot;{delta:+.6f}&quot;)</code></pre>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Resultados por fecha de corte"><table>
+<caption>RMSE por corte y diferencia entre el modelo y la referencia</caption>
+<thead><tr><th scope="col">Fecha de corte</th><th scope="col">Días de prueba</th><th scope="col">RMSE modelo</th><th scope="col">RMSE base</th><th scope="col">Diferencia</th></tr></thead>
+<tbody><tr><th scope="row">2023-06-01</th><td>580</td><td>0,025452</td><td>0,025265</td><td>+0,000187</td></tr><tr><th scope="row">2023-10-01</th><td>458</td><td>0,026729</td><td>0,026766</td><td>−0,000037</td></tr><tr><th scope="row">2024-01-01</th><td>366</td><td>0,027584</td><td>0,027621</td><td>−0,000037</td></tr><tr><th scope="row">2024-04-01</th><td>275</td><td>0,026500</td><td>0,026084</td><td>+0,000416</td></tr><tr><th scope="row">2024-08-01</th><td>153</td><td>0,027373</td><td>0,027240</td><td>+0,000133</td></tr></tbody></table></div>
+<p>La referencia gana en tres cortes y el modelo en dos, por márgenes pequeños. Los períodos de prueba se superponen, de modo que estas cinco corridas sirven para examinar la sensibilidad al corte. La tabla no demuestra una ventaja predictiva consistente.</p>
+<p class="callout">Ejercicio final: escribe de memoria las cinco líneas del entrenamiento y explica qué hace cada una. Propón un cambio y reserva un período futuro para evaluarlo.</p></div></section>
 <aside class="sources"><h2>Fuentes</h2><ul><li><a href="https://data.binance.vision/?prefix=data/spot/monthly/klines/BTCUSDT/1d/">Binance Public Data · BTC/USDT</a></li><li><a href="https://pytorch.org/blog/pytorch-2-15-release-blog/">PyTorch 2.15 · CUDA 13.2</a></li></ul></aside>
 </div>
 </main>
