@@ -200,7 +200,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) release();
 });
 update();
-import("./booth.js").then(({ drawBooth }) => {
+if (booth) import("./booth.js").then(({ drawBooth }) => {
   animateBooth = drawBooth(booth);
   repaint(0);
 }).catch(() => {});
