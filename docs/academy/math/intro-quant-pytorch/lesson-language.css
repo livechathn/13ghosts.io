@@ -1,0 +1,10 @@
+.lesson-languages{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:17px;font: .82rem/1.4 ui-monospace,monospace}
+.lesson-languages a,.lesson-languages [aria-disabled]{display:inline-block;padding:6px 10px;border:1px solid currentColor;text-decoration:none;border-radius:20px}
+.lesson-languages [aria-current]{background:#60c9f019;font-weight:700}
+.lesson-languages [aria-disabled]{opacity:.72}
+.lesson-languages [aria-disabled] small{margin-left:.25em}
+.zh-block{margin:1em 0;border-left:1px solid #61c7ec70;padding-left:1em}
+.zh-block .zh-text{font: 500 clamp(1.1rem,2vw,1.32rem)/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.018em}
+.zh-block .pinyin{margin:.22em 0;font: .92rem/1.6 system-ui,sans-serif;color:#83e3ff}
+.zh-block .translation{margin:.25em 0;line-height:1.65}
+html[lang="zh-Hans"] h1,html[lang="zh-Hans"] h2,html[lang="zh-Hans"] h3{letter-spacing:0;line-height:1.15}
