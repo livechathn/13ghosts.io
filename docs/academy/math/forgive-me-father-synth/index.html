@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#100708">
+<meta name="description" content="Confesionario de síntesis: siete pecados, siete parámetros y una serie de Fourier.">
+<title>Forgive me father, for I have synthed · 13ghosts Academy</title>
+<link rel="canonical" href="https://13ghosts.io/academy/math/forgive-me-father-synth/"><link rel="icon" href="../../../assets/favicon.svg">
+<link rel="alternate" hreflang="es" href="https://13ghosts.io/academy/math/forgive-me-father-synth/"><link rel="alternate" hreflang="it" href="https://13ghosts.io/academy/math/forgive-me-father-synth/it/"><link rel="alternate" hreflang="la" href="https://13ghosts.io/academy/math/forgive-me-father-synth/la/">
+<link rel="stylesheet" href="synth.css"><link rel="stylesheet" href="player.css">
+<script defer src="synth-languages.js"></script><script defer src="player.js"></script><script defer src="track-link.js"></script><script type="module" src="instrument.js"></script></head>
+<body><header class="mast"><div class="wrap"><a class="mark" href="../../../">13<span>GHOSTS</span></a><a href="../../">Academy / Math</a></div></header><main class="wrap">
+<nav class="languages" data-synth-languages aria-label="Language"><a href="./?lang=es" hreflang="es" lang="es" aria-current="page">Español</a><a href="it/?lang=it" hreflang="it" lang="it">Italiano</a><a href="la/?lang=la" hreflang="la" lang="la">Latina</a></nav>
+<header class="hero"><div><p class="label">Academy / Math / 02</p><h1 lang="en">Forgive me father,<br><em>for I have synthed.</em></h1><p>Confesionario de síntesis: siete pecados, siete parámetros y una serie de Fourier.</p><p class="meta">Lilith / Peccatum Primum · Linder</p></div>
+<figure class="cabinet"><div id="booth" class="booth" aria-hidden="true"><span class="booth-mark">∿</span></div><figcaption>Rejilla del confesionario · forma de onda</figcaption></figure></header>
+<section id="synth-lab" class="controls"><div class="controls-head"><h2>Confesionario de síntesis</h2><button id="confess" type="button" aria-pressed="false">Mantén pulsado para tocar</button></div>
+<div class="controls-grid"><div class="control"><label for="ctl-harmonics">Armónicos<output for="ctl-harmonics">16 </output></label><input id="ctl-harmonics" data-param="harmonics" data-unit="" type="range" min="1" max="64" step="1" value="16"></div><div class="control"><label for="ctl-shape">Onda</label><select id="ctl-shape" data-param="shape"><option value="saw">Sierra</option><option value="square">Cuadrada</option></select></div><div class="control"><label for="ctl-cutoff">Corte<output for="ctl-cutoff">1900 Hz</output></label><input id="ctl-cutoff" data-param="cutoff" data-unit="Hz" type="range" min="120" max="6500" step="1" value="1900"></div><div class="control"><label for="ctl-resonance">Resonancia<output for="ctl-resonance">1 dB</output></label><input id="ctl-resonance" data-param="resonance" data-unit="dB" type="range" min="0" max="22" step="0.1" value="1"></div><div class="control"><label for="ctl-attack">Ataque<output for="ctl-attack">8 ms</output></label><input id="ctl-attack" data-param="attack" data-unit="ms" type="range" min="0" max="300" step="1" value="8"></div><div class="control"><label for="ctl-drive">Saturación<output for="ctl-drive">1 ×</output></label><input id="ctl-drive" data-param="drive" data-unit="×" type="range" min="0.25" max="12" step="0.05" value="1"></div><div class="control"><label for="ctl-detune">Desafinado<output for="ctl-detune">5 ¢</output></label><input id="ctl-detune" data-param="detune" data-unit="¢" type="range" min="-50" max="50" step="1" value="5"></div><div class="control"><label for="ctl-release">Release<output for="ctl-release">340 ms</output></label><input id="ctl-release" data-param="release" data-unit="ms" type="range" min="35" max="1800" step="5" value="340"></div></div>
+<p id="synth-status" class="status" role="status" data-ready="En silencio. Mantén pulsado el botón, Espacio o Enter con el botón enfocado." data-playing="Nota activa. Suelta para escuchar el release." data-error="Este navegador no pudo iniciar Web Audio.">En silencio. Mantén pulsado el botón, Espacio o Enter con el botón enfocado.</p><figure><canvas id="spectrum" class="spectrum" width="960" height="100" aria-label="Espectro. Antes de tocar, se muestran los armónicos de partida; durante la nota, la salida medida."></canvas><figcaption>Espectro. Antes de tocar, se muestran los armónicos de partida; durante la nota, la salida medida.</figcaption></figure></section>
+<article class="article"><section><h2>Introito</h2><blockquote class="quote">Perdóneme, padre, porque he sintetizado.<br>Hace siete compases que no me confieso.<br>Construí un sonido de la nada: con una onda, un filtro y una envolvente.</blockquote><p>Todo sonido periódico puede representarse como una suma de senos. Sintetizar es elegir qué armónicos existen y cuándo se oyen.</p></section><section><h2>Los siete pecados</h2><nav aria-label="Los siete pecados"><a href="#superbia">I</a> · <a href="#avaritia">II</a> · <a href="#luxuria">III</a> · <a href="#ira">IV</a> · <a href="#gula">V</a> · <a href="#invidia">VI</a> · <a href="#acedia">VII</a></nav></section>
+<section id="superbia" tabindex="-1"><p class="label">I</p><h3>Soberbia · El oscilador</h3><p>Un seno contiene un solo armónico. La sierra suma todos con amplitudes proporcionales a 1/n; la cuadrada usa solo los impares. Aumenta N y escucha cómo cambia el brillo. Cerca de un salto, la sobreoscilación de Gibbs se aproxima al 9 % de la altura del salto.</p><p><code>x(t) = sin(2πft) · Saw: (2/π) Σₙ (−1)ⁿ⁺¹ sin(2πnft)/n · Square: (4/π) Σₙ impar sin(2πnft)/n</code></p><blockquote class="quote">La soberbia es una sola onda creyéndose música.</blockquote><a class="back-lab" href="#synth-lab">Volver al sintetizador ↑</a></section><section id="avaritia" tabindex="-1"><p class="label">II</p><h3>Avaricia · El filtro paso bajo</h3><p>Un paso bajo conserva las frecuencias bajas y atenúa los agudos. Un polo cae unos 6 dB por octava lejos del corte. Cuatro polos iguales dan 24 dB por octava y unos −12 dB en el corte; un Butterworth de orden cuatro da −3 dB en ese punto. La demo usa un biquad de dos polos.</p><p><code>|H₁(f)| = 1 / √(1 + (f/f꜀)²) · |H₄(f)| = |H₁(f)|⁴</code></p><a class="back-lab" href="#synth-lab">Volver al sintetizador ↑</a></section><section id="luxuria" tabindex="-1"><p class="label">III</p><h3>Lujuria · La resonancia</h3><p>Al subir Q se realza una zona alrededor de la frecuencia de corte. Ciertos filtros analógicos con realimentación pueden autooscilar. El biquad estable de esta demo muestra el realce sin intentar generar una autooscilación. Empieza con el volumen bajo.</p><p><code>Q = f₀ / Δf</code></p><a class="back-lab" href="#synth-lab">Volver al sintetizador ↑</a></section><section id="ira" tabindex="-1"><p class="label">IV</p><h3>Ira · El attack</h3><p>El ataque lleva la amplitud del silencio al pico. Un cambio casi instantáneo aporta energía a un rango amplio de frecuencias: por eso un ataque de 1 ms puede sonar a clic y uno de 50 ms deja oír la subida. Para una rampa exponencial, se aproxima A con 3 a 5 constantes de tiempo.</p><p><code>g(t) = t/A, 0 ≤ t &lt; A · g(t) = 1 − e^(−t/τ) · A ∈ [3τ, 5τ]</code></p><blockquote class="quote">La ira no es el volumen: es la velocidad con que llega.</blockquote><button type="button" class="jump-break" data-play-break>Ir al break · 5 a 300 ms</button><a class="back-lab" href="#synth-lab">Volver al sintetizador ↑</a></section><section id="gula" tabindex="-1"><p class="label">V</p><h3>Gula · La saturación</h3><p>La saturación redondea la señal cuando aumenta la entrada. Una curva tanh simétrica aplicada a un seno puro genera armónicos impares. Mueve el drive y observa el espectro durante una nota.</p><p><code>y = tanh(k · x)</code></p><a class="back-lab" href="#synth-lab">Volver al sintetizador ↑</a></section><section id="invidia" tabindex="-1"><p class="label">VI</p><h3>Envidia · Desafinado y batido</h3><p>Dos osciladores cercanos producen batidos. Para una diferencia pequeña, el resultado se percibe como un coro. El control usa cents, de modo que 1200 cents equivalen a una octava.</p><p><code>sin(2πf₁t) + sin(2πf₂t) = 2 cos(π(f₁−f₂)t) sin(π(f₁+f₂)t) · f₂ = f₁·2^(c/1200)</code></p><a class="back-lab" href="#synth-lab">Volver al sintetizador ↑</a></section><section id="acedia" tabindex="-1"><p class="label">VII</p><h3>Pereza · El release</h3><p>Al soltar, la envolvente desciende de forma exponencial. El control expresa el tiempo aproximado hasta −60 dB. Un release largo deja colas que se superponen.</p><p><code>g(t) = g₀e^(−t/τᵣ) · t₆₀ = τᵣ ln(1000) ≈ 6,9τᵣ</code></p><a class="back-lab" href="#synth-lab">Volver al sintetizador ↑</a></section></article>
+<section id="peccatum" lang="es" class="peccatum shell" aria-label="Peccatum Primum · Linder">
+  <header class="head">
+    <p class="eyebrow">13ghosts · Academy · Música</p>
+    <h2 class="track-title">Peccatum Primum</h2>
+    <p class="sub">Techno oscuro en re menor · 130 BPM · pista completa sintetizada, sin samples.</p>
+  </header>
+
+  <section class="deck" aria-labelledby="deck-title">
+    <div class="deck-head">
+      <h2 id="deck-title">El attack como protagonista</h2>
+      <div class="buttons">
+        <button id="play" type="button" aria-pressed="false" class="play">▶ Tocar</button>
+        <button id="break" type="button" class="ghost">Ir al break</button>
+      </div>
+    </div>
+
+    <div class="timeline" id="timeline" aria-hidden="true">
+      <i data-sec="intro"></i><i data-sec="build"></i><i data-sec="drop1"></i><i data-sec="break"></i><i data-sec="drop2"></i><i data-sec="outro"></i>
+    </div>
+    <div class="readouts">
+      <div><span class="k">Sección</span><span id="section" class="v">—</span></div>
+      <div><span class="k">Compás</span><span id="bar" class="v">—</span></div>
+      <div><span class="k">Attack</span><span id="attack" class="v accent">—</span></div>
+      <div><span class="k">Tiempo</span><span id="time" class="v">0:00</span></div>
+    </div>
+
+    <canvas id="env" width="720" height="180" aria-label="Envolvente ADSR con el attack actual"></canvas>
+
+    <p class="hint" id="hint" role="status">Pulsa Tocar. Durante el break, el attack del órgano se abre de 5 a 300 ms: el mismo acorde pasa de golpe a oleada.</p>
+    <p class="note">Sin autoplay. Todo el sonido se genera en el navegador: órgano aditivo, coro de sierras, campanas FM, drone y percusión sintética.</p>
+  </section>
+
+  <section class="map" aria-labelledby="map-title">
+    <h2 id="map-title">Mapa de la pista</h2>
+    <ol>
+      <li><strong>Intro</strong> · drone, órgano con ataque lento, campanas lejanas.</li>
+      <li><strong>Construcción</strong> · entra el kick, el bajo pulsa, los stabs aparecen con ataque corto.</li>
+      <li><strong>Drop I</strong> · kick, bajo rodante, coro, stabs de órgano.</li>
+      <li><strong>Break</strong> · sin kick. El attack del órgano se abre de 5 a 300 ms en vivo.</li>
+      <li><strong>Drop II</strong> · vuelve todo, con lead distorsionado y más percusión.</li>
+      <li><strong>Outro</strong> · se retiran las capas; quedan drone, pad y campana.</li>
+    </ol>
+  </section>
+</section>
+<article class="article"><section><h2>Penitencia</h2><blockquote class="quote">Tu penitencia: siete sliders y una demostración.</blockquote><ol><li>Reconstruye una sierra con senos y anota cuántos armónicos necesitas.</li><li>Baja el corte y sube la resonancia hasta oír el realce.</li><li>En el break de Peccatum Primum, busca el punto en que el ataque conserva el golpe sin producir un clic.</li><li>Activa la saturación y explica cuáles armónicos aparecen.</li><li>Integra por partes el coeficiente de Fourier de una sierra y comprueba por qué la cuadrada solo conserva los impares.</li></ol></section>
+<section><h2>Absolución</h2><p>Explica por qué un ataque corto aporta energía a muchas frecuencias y por qué la sierra suele sonar más brillante que la cuadrada.</p><blockquote class="quote">Ve en paz, y que tu filtro nunca auto-oscile sin querer.</blockquote><p><a href="https://mividacomoluna.com/musica/attack-techno-chino/">Lección de Linder sobre el attack</a> · <a href="../intro-quant-pytorch/">Retornos, tensores y un modelo mínimo</a></p></section></article>
+</main><footer class="wrap footer"><a href="../../../">13ghosts.io</a><a href="../../">Academy</a></footer></body></html>

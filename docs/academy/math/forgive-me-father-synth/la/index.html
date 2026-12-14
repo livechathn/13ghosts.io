@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="la" class='latin'><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#100708">
+<meta name="description" content="Confessionale synthesis: septem peccata, septem parametra et series Fourieriana.">
+<title>Forgive me father, for I have synthed · 13ghosts Academy</title>
+<link rel="canonical" href="https://13ghosts.io/academy/math/forgive-me-father-synth/la/"><link rel="icon" href="../../../../assets/favicon.svg">
+<link rel="alternate" hreflang="es" href="https://13ghosts.io/academy/math/forgive-me-father-synth/"><link rel="alternate" hreflang="it" href="https://13ghosts.io/academy/math/forgive-me-father-synth/it/"><link rel="alternate" hreflang="la" href="https://13ghosts.io/academy/math/forgive-me-father-synth/la/">
+<link rel="stylesheet" href="../synth.css"><link rel="stylesheet" href="../player.css">
+<script defer src="../synth-languages.js"></script><script defer src="../player.js"></script><script defer src="../track-link.js"></script><script type="module" src="../instrument.js"></script></head>
+<body><header class="mast"><div class="wrap"><a class="mark" href="../../../../">13<span>GHOSTS</span></a><a href="../../../">Academy / Math</a></div></header><main class="wrap">
+<nav class="languages" data-synth-languages aria-label="Language"><a href=".././?lang=es" hreflang="es" lang="es">Español</a><a href="../it/?lang=it" hreflang="it" lang="it">Italiano</a><a href="../la/?lang=la" hreflang="la" lang="la" aria-current="page">Latina</a></nav>
+<header class="hero"><div><p class="label">Academy / Math / 02</p><h1 lang="en">Forgive me father,<br><em>for I have synthed.</em></h1><p>Confessionale synthesis: septem peccata, septem parametra et series Fourieriana.</p><p class="meta">Lilith / Peccatum Primum · Linder</p></div>
+<figure class="cabinet"><div id="booth" class="booth" aria-hidden="true"><span class="booth-mark">∿</span></div><figcaption>Crates confessionalis · forma undae</figcaption></figure></header>
+<section id="synth-lab" class="controls"><div class="controls-head"><h2>Confessionale synthesis</h2><button id="confess" type="button" aria-pressed="false">Preme et tene ut sonet</button></div>
+<div class="controls-grid"><div class="control"><label for="ctl-harmonics">Harmonica<output for="ctl-harmonics">16 </output></label><input id="ctl-harmonics" data-param="harmonics" data-unit="" type="range" min="1" max="64" step="1" value="16"></div><div class="control"><label for="ctl-shape">Unda</label><select id="ctl-shape" data-param="shape"><option value="saw">Dentata</option><option value="square">Quadrata</option></select></div><div class="control"><label for="ctl-cutoff">Frequentia termini<output for="ctl-cutoff">1900 Hz</output></label><input id="ctl-cutoff" data-param="cutoff" data-unit="Hz" type="range" min="120" max="6500" step="1" value="1900"></div><div class="control"><label for="ctl-resonance">Resonantia<output for="ctl-resonance">1 dB</output></label><input id="ctl-resonance" data-param="resonance" data-unit="dB" type="range" min="0" max="22" step="0.1" value="1"></div><div class="control"><label for="ctl-attack">Impetus<output for="ctl-attack">8 ms</output></label><input id="ctl-attack" data-param="attack" data-unit="ms" type="range" min="0" max="300" step="1" value="8"></div><div class="control"><label for="ctl-drive">Saturatio<output for="ctl-drive">1 ×</output></label><input id="ctl-drive" data-param="drive" data-unit="×" type="range" min="0.25" max="12" step="0.05" value="1"></div><div class="control"><label for="ctl-detune">Discrepantia<output for="ctl-detune">5 ¢</output></label><input id="ctl-detune" data-param="detune" data-unit="¢" type="range" min="-50" max="50" step="1" value="5"></div><div class="control"><label for="ctl-release">Remissio<output for="ctl-release">340 ms</output></label><input id="ctl-release" data-param="release" data-unit="ms" type="range" min="35" max="1800" step="5" value="340"></div></div>
+<p id="synth-status" class="status" role="status" data-ready="Silentium. Preme et tene aut clavem spatium aut clavem Enter, dum puga electa est." data-playing="Nota sonat. Dimitte ut remissionem audias." data-error="Navigator Web Audio incipere non potuit.">Silentium. Preme et tene aut clavem spatium aut clavem Enter, dum puga electa est.</p><figure><canvas id="spectrum" class="spectrum" width="960" height="100" aria-label="Spectrum. Ante notam harmonica initialia; dum nota sonat, spectrum mensuratum."></canvas><figcaption>Spectrum. Ante notam harmonica initialia; dum nota sonat, spectrum mensuratum.</figcaption></figure></section>
+<article class="article"><section><h2>Introitus</h2><blockquote class="quote">Ignosce mihi, pater, quia synthetizavi.<br>Septem mensurae sunt ex quo non confessus sum.<br>Sonum ex nihilo construxi: unda, colo et involucro.</blockquote><p>Sonus periodicus summa undarum sinuosarum repraesentari potest. In synthesi eligimus quae harmonica adsint et quando audiantur.</p></section><section><h2>Septem peccata</h2><nav aria-label="Septem peccata"><a href="#superbia">I</a> · <a href="#avaritia">II</a> · <a href="#luxuria">III</a> · <a href="#ira">IV</a> · <a href="#gula">V</a> · <a href="#invidia">VI</a> · <a href="#acedia">VII</a></nav></section>
+<section id="superbia" tabindex="-1"><p class="label">I</p><h3>Superbia · Oscillator</h3><p>Unda sinuosa unum harmonicum habet. Unda dentata omnia harmonica continet, amplitudine secundum 1/n; quadrata tantum imparia. Auge N et claritatem audi. Prope saltum excessus Gibbsianus ad circiter 9% altitudinis saltus accedit.</p><p><code>x(t) = sin(2πft) · Saw: (2/π) Σₙ (−1)ⁿ⁺¹ sin(2πnft)/n · Square: (4/π) Σₙ impar sin(2πnft)/n</code></p><blockquote class="quote">Superbia est unda sola quae se musicam putat.</blockquote><a class="back-lab" href="#synth-lab">Redi ad instrumentum ↑</a></section><section id="avaritia" tabindex="-1"><p class="label">II</p><h3>Avaritia · Colum frequentiarum humilium</h3><p>Colum frequentias altas minuit. Unus polus circiter 6 dB per octavam procul a termino minuit. Quattuor poli pares 24 dB per octavam et circiter −12 dB in termino dant; colum Butterworthianum ordinis quarti ibi −3 dB dat. Hic colum biquadraticum duorum polorum adhibetur.</p><p><code>|H₁(f)| = 1 / √(1 + (f/f꜀)²) · |H₄(f)| = |H₁(f)|⁴</code></p><a class="back-lab" href="#synth-lab">Redi ad instrumentum ↑</a></section><section id="luxuria" tabindex="-1"><p class="label">III</p><h3>Luxuria · Resonantia</h3><p>Q aucto, sonus circa frequentiam termini augetur. Quaedam cola analogica sponte oscillare possunt. Colum stabile huius instrumenti amplificationem sine oscillatione spontanea ostendit. A sono humili incipe.</p><p><code>Q = f₀ / Δf</code></p><a class="back-lab" href="#synth-lab">Redi ad instrumentum ↑</a></section><section id="ira" tabindex="-1"><p class="label">IV</p><h3>Ira · Impetus</h3><p>Impetus amplitudinem e silentio ad summum ducit. Mutatio paene instantanea energiam in multas frequentias distribuit: 1 ms ictum brevem, 50 ms ascensum audibilem dare potest. In ascensu exponentiali A circiter tres ad quinque constantes temporis valet.</p><p><code>g(t) = t/A, 0 ≤ t &lt; A · g(t) = 1 − e^(−t/τ) · A ∈ [3τ, 5τ]</code></p><blockquote class="quote">Ira non est magnitudo soni, sed celeritas qua advenit.</blockquote><button type="button" class="jump-break" data-play-break>Ad intervallum · a 5 ad 300 ms</button><a class="back-lab" href="#synth-lab">Redi ad instrumentum ↑</a></section><section id="gula" tabindex="-1"><p class="label">V</p><h3>Gula · Saturatio</h3><p>Saturatio signum inflexum temperat. Functio symmetrica tanh, undae sinuosae purae applicata, harmonica imparia gignit. Auge vim et spectrum dum sonat inspice.</p><p><code>y = tanh(k · x)</code></p><a class="back-lab" href="#synth-lab">Redi ad instrumentum ↑</a></section><section id="invidia" tabindex="-1"><p class="label">VI</p><h3>Invidia · Discrepantia et pulsatio</h3><p>Duo oscillatores frequentia propinqui pulsationem efficiunt. Discrepantia parva quasi chorus auditur. Mille ducentae partes centesimae semitonii unam octavam efficiunt.</p><p><code>sin(2πf₁t) + sin(2πf₂t) = 2 cos(π(f₁−f₂)t) sin(π(f₁+f₂)t) · f₂ = f₁·2^(c/1200)</code></p><a class="back-lab" href="#synth-lab">Redi ad instrumentum ↑</a></section><section id="acedia" tabindex="-1"><p class="label">VII</p><h3>Acedia · Remissio</h3><p>Clavi dimissa, involucrum exponentialiter descendit. Cursor tempus ad −60 dB fere ostendit. Remissio longa efficit ut caudae notarum inter se concurrant.</p><p><code>g(t) = g₀e^(−t/τᵣ) · t₆₀ = τᵣ ln(1000) ≈ 6,9τᵣ</code></p><a class="back-lab" href="#synth-lab">Redi ad instrumentum ↑</a></section></article>
+<section id="peccatum" lang="es" class="peccatum shell" aria-label="Peccatum Primum · Linder">
+  <header class="head">
+    <p class="eyebrow">13ghosts · Academy · Música</p>
+    <h2 class="track-title">Peccatum Primum</h2>
+    <p class="sub">Techno oscuro en re menor · 130 BPM · pista completa sintetizada, sin samples.</p>
+  </header>
+
+  <section class="deck" aria-labelledby="deck-title">
+    <div class="deck-head">
+      <h2 id="deck-title">El attack como protagonista</h2>
+      <div class="buttons">
+        <button id="play" type="button" aria-pressed="false" class="play">▶ Tocar</button>
+        <button id="break" type="button" class="ghost">Ir al break</button>
+      </div>
+    </div>
+
+    <div class="timeline" id="timeline" aria-hidden="true">
+      <i data-sec="intro"></i><i data-sec="build"></i><i data-sec="drop1"></i><i data-sec="break"></i><i data-sec="drop2"></i><i data-sec="outro"></i>
+    </div>
+    <div class="readouts">
+      <div><span class="k">Sección</span><span id="section" class="v">—</span></div>
+      <div><span class="k">Compás</span><span id="bar" class="v">—</span></div>
+      <div><span class="k">Attack</span><span id="attack" class="v accent">—</span></div>
+      <div><span class="k">Tiempo</span><span id="time" class="v">0:00</span></div>
+    </div>
+
+    <canvas id="env" width="720" height="180" aria-label="Envolvente ADSR con el attack actual"></canvas>
+
+    <p class="hint" id="hint" role="status">Pulsa Tocar. Durante el break, el attack del órgano se abre de 5 a 300 ms: el mismo acorde pasa de golpe a oleada.</p>
+    <p class="note">Sin autoplay. Todo el sonido se genera en el navegador: órgano aditivo, coro de sierras, campanas FM, drone y percusión sintética.</p>
+  </section>
+
+  <section class="map" aria-labelledby="map-title">
+    <h2 id="map-title">Mapa de la pista</h2>
+    <ol>
+      <li><strong>Intro</strong> · drone, órgano con ataque lento, campanas lejanas.</li>
+      <li><strong>Construcción</strong> · entra el kick, el bajo pulsa, los stabs aparecen con ataque corto.</li>
+      <li><strong>Drop I</strong> · kick, bajo rodante, coro, stabs de órgano.</li>
+      <li><strong>Break</strong> · sin kick. El attack del órgano se abre de 5 a 300 ms en vivo.</li>
+      <li><strong>Drop II</strong> · vuelve todo, con lead distorsionado y más percusión.</li>
+      <li><strong>Outro</strong> · se retiran las capas; quedan drone, pad y campana.</li>
+    </ol>
+  </section>
+</section>
+<article class="article"><section><h2>Paenitentia</h2><blockquote class="quote">Paenitentia tua: septem cursores et una demonstratio.</blockquote><ol><li>Undam dentatam ex sinusibus construe et numerum harmonicorum nota.</li><li>Terminum deprime et resonantiam auge, donec amplificationem audias.</li><li>In intervallo Peccatum Primum impetum quaere qui feriat sine sono brevi acuto.</li><li>Saturationem adhibe et harmonica nova explica.</li><li>Coefficientem Fourierianum per partes integra et ostende cur unda quadrata tantum harmonica imparia retineat.</li></ol></section>
+<section><h2>Absolutio</h2><p>Explica cur impetus brevis energiam per multas frequentias distribuat et cur unda dentata plerumque clarior quam quadrata audiatur.</p><blockquote class="quote">Vade in pace, et ne colum tuum te invito umquam sponte oscillet.</blockquote><p><a href="https://mividacomoluna.com/musica/attack-techno-chino/">Lectio Linder de impetu</a> · <a href="../../intro-quant-pytorch/">Reditus, tensores et exemplar minimum</a></p></section></article>
+</main><footer class="wrap footer"><a href="../../../../">13ghosts.io</a><a href="../../../">Academy</a></footer></body></html>
