@@ -29,11 +29,13 @@ test('ouija-pill.js has zero external URLs, zero autoplay, and zero window globa
   assert.equal(/https?:\/\//i.test(src), false, 'Must not contain external URLs');
   assert.equal(/autoplay/i.test(src), false, 'Must not use autoplay');
   assert.equal(/window\.\w+\s*=(?!=)/.test(src), false, 'Must not pollute window globals');
+  assert.equal(/webglcontextlost/.test(src), true, 'Must handle webglcontextlost');
 });
 
 test('mount(null, opts) returns clean API and preserves verbatim text', () => {
   const api = mount(null, { skin: '13ghosts', text: K_TEXT, reducedMotion: true });
   assert.equal(typeof api.select, 'function');
+  assert.equal(typeof api.ignite, 'function');
   assert.equal(typeof api.setMotion, 'function');
   assert.equal(typeof api.destroy, 'function');
   assert.equal(api.getText(), K_TEXT);
@@ -42,6 +44,26 @@ test('mount(null, opts) returns clean API and preserves verbatim text', () => {
   api.select(9);
   api.setMotion(false);
   api.destroy();
+});
+
+test('ignite(stage) advances fire stages with motion and locks to full under reducedMotion/pause', () => {
+  const live = mount(null, { skin: '13ghosts', text: K_TEXT, reducedMotion: false });
+  assert.equal(live.getStage(), 'embers');
+  assert.equal(live.ignite('ouija'), 'ouija');
+  assert.equal(live.getStage(), 'ouija');
+  assert.equal(live.ignite('full'), 'full');
+  assert.equal(live.ignite(0), 'embers');
+  assert.equal(live.ignite(1), 'ouija');
+  assert.equal(live.ignite(2), 'full');
+  live.setMotion(false);
+  assert.equal(live.getStage(), 'full');
+  assert.equal(live.ignite('embers'), 'full');
+  live.destroy();
+
+  const reduced = mount(null, { skin: 'lempyra', text: K_TEXT, reducedMotion: true });
+  assert.equal(reduced.getStage(), 'full');
+  assert.equal(reduced.ignite('ouija'), 'full');
+  reduced.destroy();
 });
 
 test('local Three.js vendor module exists and imports cleanly in ESM', async () => {

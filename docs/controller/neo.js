@@ -5,6 +5,18 @@ const kText = message.textContent;
 const control = document.querySelector('#text-control');
 let frame;
 let typed;
+let boardScene;
+let boardPaused = false;
+let ignition = 'full';
+
+const revealCue = 'Let me introduce: ouija';
+const cueStart = kText.indexOf(revealCue);
+const revealOffset = cueStart < 0 ? Infinity : cueStart + revealCue.length;
+
+function ignite(stage) {
+  ignition = stage;
+  boardScene?.ignite(stage);
+}
 
 const lettersPerMs = 0.145;
 const hotLetterLimit = 80;
@@ -12,6 +24,7 @@ const sentencePauseMs = 120;
 
 function showFullText() {
   cancelAnimationFrame(frame);
+  ignite('full');
   typed?.remove();
   typed = undefined;
   quote.classList.remove('is-typing');
@@ -20,7 +33,8 @@ function showFullText() {
 }
 
 function typeText() {
-  if (motion.matches) return;
+  if (motion.matches || boardPaused) return;
+  ignite('embers');
   control.hidden = false;
   control.textContent = 'Stop typing';
   quote.dataset.measure = kText;
@@ -64,6 +78,7 @@ function typeText() {
             }
           }
 
+          if (offset === revealOffset) ignite('ouija');
           const next = kText[offset];
           const previous = kText[offset - 2];
           const period = char === '.' && previous !== '.' && next !== '.';
@@ -118,6 +133,8 @@ function mountController(el, mount) {
 
   const skin = document.body.classList.contains('lempyra') ? 'lempyra' : '13ghosts';
   const scene = mount(canvas, { skin, text: kText, reducedMotion: motion.matches });
+  boardScene = scene;
+  scene.ignite(ignition);
 
   const controls = document.createElement('div');
   controls.className = 'board-controls';
@@ -161,20 +178,20 @@ function mountController(el, mount) {
     });
     buttons.append(button);
   }
-  let paused = false;
   const pause = document.createElement('button');
   pause.type = 'button';
   pause.className = 'action board-pause';
   pause.textContent = 'Pause animation';
   const syncMotion = () => {
-    const stopped = motion.matches || paused;
+    const stopped = motion.matches || boardPaused;
     pause.disabled = motion.matches;
+    control.disabled = boardPaused;
     pause.setAttribute('aria-pressed', String(stopped));
     scene.setMotion(!stopped);
   };
   pause.addEventListener('click', () => {
-    paused = !paused;
-    if (paused && typed) showFullText();
+    boardPaused = !boardPaused;
+    if (boardPaused) showFullText();
     syncMotion();
   });
 
