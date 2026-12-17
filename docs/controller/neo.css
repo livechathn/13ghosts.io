@@ -91,7 +91,7 @@ h2 { font-size: clamp(2.8rem, 7vw, 6rem); letter-spacing: -.055em; }
 .board-actions :disabled { color: var(--soft); border-color: var(--rule); cursor: default; }
 
 .ember-letter {
-  display: inline-block;
+  display: inline;
   animation: ember-cools 520ms ease-out both;
 }
 .typing::after {
@@ -107,10 +107,10 @@ h2 { font-size: clamp(2.8rem, 7vw, 6rem); letter-spacing: -.055em; }
   animation: flame-flicker 680ms linear infinite;
 }
 @keyframes ember-cools {
-  0% { color: #fff3c4; text-shadow: 0 0 .2em #ffb257, 0 0 .5em #ff631f, 0 0 .85em #e02b0e; filter: blur(.45px); transform: scale(1.15); }
-  20% { color: #ff9b4c; text-shadow: 0 0 .24em #ff641f, 0 0 .6em #f73d17; filter: blur(.2px); transform: scale(1.06); }
-  37% { color: #f45b41; text-shadow: 0 0 .24em #dd3518; filter: none; transform: none; }
-  62%, 100% { color: inherit; text-shadow: none; filter: none; transform: none; }
+  0% { color: #fff3c4; text-shadow: 0 0 .2em #ffb257, 0 0 .5em #ff631f, 0 0 .85em #e02b0e; filter: blur(.45px); }
+  20% { color: #ff9b4c; text-shadow: 0 0 .24em #ff641f, 0 0 .6em #f73d17; filter: blur(.2px); }
+  37% { color: #f45b41; text-shadow: 0 0 .24em #dd3518; filter: none; }
+  62%, 100% { color: inherit; text-shadow: none; filter: none; }
 }
 @keyframes flame-flicker {
   0%, 100% { opacity: .94; transform: rotate(-9deg) scaleY(1); }

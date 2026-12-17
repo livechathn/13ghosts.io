@@ -7,7 +7,7 @@ let frame;
 let typed;
 
 const lettersPerMs = 0.145;
-const hotLetterLimit = 40;
+const hotLetterLimit = 80;
 const sentencePauseMs = 120;
 
 function showFullText() {
@@ -32,6 +32,7 @@ function typeText() {
   const settled = document.createTextNode('');
   typed.append(settled);
   let offset = 0;
+  let hotLetters = 0;
   let previousTime;
   let characterBudget = 0;
   let resumeAt = 0;
@@ -45,15 +46,22 @@ function typeText() {
       if (batch >= 2) {
         characterBudget -= batch;
         for (let i = 0; i < batch && offset < kText.length; i++) {
-          const letter = document.createElement('span');
-          letter.className = 'ember-letter';
           const char = kText[offset++];
-          letter.textContent = char;
-          typed.append(letter);
-          if (typed.childNodes.length > hotLetterLimit + 1) {
-            const cooled = settled.nextSibling;
-            settled.appendData(cooled.textContent);
-            cooled.remove();
+          if (/\s/.test(char)) {
+            typed.append(char);
+          } else {
+            const letter = document.createElement('span');
+            letter.className = 'ember-letter';
+            letter.textContent = char;
+            typed.append(letter);
+            hotLetters++;
+
+            while (hotLetters > hotLetterLimit) {
+              const cooled = settled.nextSibling;
+              settled.appendData(cooled.textContent);
+              if (cooled.nodeType === Node.ELEMENT_NODE) hotLetters--;
+              cooled.remove();
+            }
           }
 
           const next = kText[offset];
