@@ -1,219 +1,228 @@
+/* Ouija Scroll Experience — Native Scroll Driver + Monotonic Fire Typing + 1-9,0 Controls */
+import { NODE_ORDER, mount } from './ouija-pill.js';
+
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const runway = document.querySelector('#scroll-runway');
+const stage = document.querySelector('#ouija-board');
+const canvas = stage.querySelector('[data-ouija-canvas]');
+const layerIntro = document.querySelector('#layer-intro');
+const layerManifesto = document.querySelector('#layer-manifesto');
+const layerControls = document.querySelector('#layer-controls');
+const phasePill = document.querySelector('#phase-pill');
+const progressFill = document.querySelector('#progress-fill');
+const btnPause = document.querySelector('#btn-pause');
+const btnSound = document.querySelector('#btn-sound');
+const positionsEl = document.querySelector('#board-positions');
+const statusEl = document.querySelector('#board-selection');
+
 const message = document.querySelector('#k-text');
 const quote = message.parentElement;
 const kText = message.textContent;
-const control = document.querySelector('#text-control');
-let frame;
-let typed;
-let boardScene;
-let boardPaused = false;
-let ignition = 'full';
+const textControl = document.querySelector('#text-control');
 
-const revealCue = 'Let me introduce: ouija';
-const cueStart = kText.indexOf(revealCue);
-const revealOffset = cueStart < 0 ? Infinity : cueStart + revealCue.length;
+const PHASE_LABELS = {
+  box: '01 · THE BOX',
+  unfold: '02 · THE MANIFESTO',
+  ignite: '03 · THE PATHS',
+  io: '04 · CHANNEL IO',
+};
 
-function ignite(stage) {
-  ignition = stage;
-  boardScene?.ignite(stage);
+function positionLabel(id) {
+  if (id === 0) return '0 · Channel IO';
+  if (id === 9) return '9 · Operator terminal';
+  return `${id} · Agent terminal ${id}`;
 }
 
-const lettersPerMs = 0.145;
-const hotLetterLimit = 80;
-const sentencePauseMs = 120;
+let boardPaused = false;
+let soundEnabled = false;
+let fullTextForced = false;
+
+/* ── Monotonic Fire Typing driven by setProgress(t).textProgress ── */
+const hotLetterLimit = 72;
+let typed = null;
+let settled = null;
+let revealedOffset = 0;
+let hotLetters = 0;
 
 function showFullText() {
-  cancelAnimationFrame(frame);
-  ignite('full');
+  fullTextForced = true;
+  revealedOffset = kText.length;
   typed?.remove();
-  typed = undefined;
+  typed = null;
+  settled = null;
+  hotLetters = 0;
   quote.classList.remove('is-typing');
-  control.textContent = 'Replay typing';
-  control.hidden = false;
+  textControl.hidden = true;
 }
 
-function typeText() {
-  if (motion.matches || boardPaused) return;
-  ignite('embers');
-  control.hidden = false;
-  control.textContent = 'Stop typing';
+function ensureTypingLayer() {
+  if (typed || fullTextForced) return;
   quote.dataset.measure = kText;
   quote.classList.add('is-typing');
   typed = document.createElement('span');
   typed.className = 'typing';
   typed.setAttribute('aria-hidden', 'true');
-  quote.append(typed);
-  const settled = document.createTextNode('');
+  settled = document.createTextNode('');
   typed.append(settled);
-  let offset = 0;
-  let hotLetters = 0;
-  let previousTime;
-  let characterBudget = 0;
-  let resumeAt = 0;
+  quote.append(typed);
+  textControl.hidden = false;
+  textControl.textContent = 'Show full text';
+}
 
-  function paint(now) {
-    const elapsed = previousTime === undefined ? 0 : Math.min(32, now - previousTime);
-    previousTime = now;
-    if (now >= resumeAt) {
-      characterBudget += elapsed * lettersPerMs;
-      const batch = Math.min(4, Math.floor(characterBudget));
-      if (batch >= 2) {
-        characterBudget -= batch;
-        for (let i = 0; i < batch && offset < kText.length; i++) {
-          const char = kText[offset++];
-          if (/\s/.test(char)) {
-            typed.append(char);
-          } else {
-            const letter = document.createElement('span');
-            letter.className = 'ember-letter';
-            letter.textContent = char;
-            typed.append(letter);
-            hotLetters++;
+function advanceTypedText(textProgress) {
+  if (fullTextForced || motion.matches || boardPaused) {
+    showFullText();
+    return;
+  }
+  const targetOffset = Math.min(kText.length, Math.floor(textProgress * kText.length));
+  if (targetOffset <= revealedOffset) return;
+  ensureTypingLayer();
+  if (!typed) return;
 
-            while (hotLetters > hotLetterLimit) {
-              const cooled = settled.nextSibling;
-              settled.appendData(cooled.textContent);
-              if (cooled.nodeType === Node.ELEMENT_NODE) hotLetters--;
-              cooled.remove();
-            }
-          }
-
-          if (offset === revealOffset) ignite('ouija');
-          const next = kText[offset];
-          const previous = kText[offset - 2];
-          const period = char === '.' && previous !== '.' && next !== '.';
-          if ((period || char === '!' || char === '?') && (!next || /\s/.test(next))) {
-            resumeAt = now + sentencePauseMs;
-            characterBudget = 0;
-            break;
-          }
-        }
+  // Monotonic forward append: never untypes when scrolling back up
+  const maxBatch = Math.min(targetOffset, revealedOffset + 24);
+  while (revealedOffset < maxBatch) {
+    const ch = kText[revealedOffset++];
+    if (/\s/.test(ch)) {
+      typed.append(ch);
+    } else {
+      const span = document.createElement('span');
+      span.className = 'ember-letter';
+      span.textContent = ch;
+      typed.append(span);
+      hotLetters++;
+      while (hotLetters > hotLetterLimit && settled.nextSibling) {
+        const cooled = settled.nextSibling;
+        settled.appendData(cooled.textContent);
+        if (cooled.nodeType === Node.ELEMENT_NODE) hotLetters--;
+        cooled.remove();
       }
     }
-
-    if (offset === kText.length) {
-      showFullText();
-      return;
-    }
-    frame = requestAnimationFrame(paint);
   }
-
-  frame = requestAnimationFrame(paint);
+  if (revealedOffset >= kText.length) showFullText();
 }
 
-control.addEventListener('click', () => {
-  if (typed) showFullText();
-  else typeText();
+textControl.addEventListener('click', showFullText);
+
+/* ── Mount Three.js Scroll Engine ── */
+const skin = document.body.classList.contains('lempyra') ? 'lempyra' : '13ghosts';
+const scene = mount(canvas, { skin, text: kText, reducedMotion: motion.matches });
+
+/* ── Build 1-9, 0 Interactive Buttons (strictly K's order: 1..9 then 0) ── */
+const buttonMap = new Map();
+let activeButton = null;
+
+function selectNode(id, playTone = false) {
+  const btn = buttonMap.get(id);
+  if (activeButton) activeButton.setAttribute('aria-pressed', 'false');
+  activeButton = btn || null;
+  if (activeButton) activeButton.setAttribute('aria-pressed', 'true');
+  statusEl.textContent = positionLabel(id);
+  scene.select(id);
+  if (playTone && soundEnabled) scene.pulseTone(id);
+}
+
+for (const id of NODE_ORDER) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.dataset.node = String(id);
+  btn.textContent = String(id);
+  btn.setAttribute('aria-label', positionLabel(id));
+  btn.setAttribute('aria-pressed', 'false');
+  btn.addEventListener('click', () => selectNode(id, true));
+  positionsEl.append(btn);
+  buttonMap.set(id, btn);
+}
+
+// Keyboard shortcuts 1-9 and 0 when not inside an input
+window.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = e.target?.tagName?.toLowerCase();
+  if (tag === 'input' || tag === 'textarea') return;
+  if (/^[0-9]$/.test(e.key)) {
+    selectNode(Number(e.key), true);
+  }
 });
-function syncMotion() {
-  if (motion.matches) {
+
+/* ── Native Scroll -> setProgress(t) ── */
+function computeScrollProgress() {
+  const rect = runway.getBoundingClientRect();
+  const scrollable = Math.max(1, rect.height - window.innerHeight);
+  return Math.max(0, Math.min(1, -rect.top / scrollable));
+}
+
+function updateUIForState(snap) {
+  stage.dataset.phase = snap.phase;
+  phasePill.textContent = PHASE_LABELS[snap.phase] || '04 · CHANNEL IO';
+  progressFill.style.width = `${(snap.progress * 100).toFixed(1)}%`;
+
+  const staticMode = motion.matches || boardPaused;
+  if (staticMode) {
+    layerIntro.style.opacity = '1';
+    layerManifesto.classList.add('is-visible');
+    layerControls.classList.add('is-visible');
     showFullText();
-    control.hidden = true;
-  } else {
-    control.textContent = 'Replay typing';
-    control.hidden = false;
-  }
-}
-motion.addEventListener('change', syncMotion);
-if (!motion.matches) typeText();
-
-function positionLabel(id) {
-  if (id === 0) return 'Channel IO';
-  if (id === 9) return 'Operator terminal';
-  return 'Agent terminal ' + id;
-}
-
-function mountController(el, mount) {
-  const canvas = document.createElement('canvas');
-  canvas.className = 'board-canvas';
-  canvas.width = 1;
-  canvas.height = 1;
-  canvas.setAttribute('aria-hidden', 'true');
-  el.prepend(canvas);
-
-  const skin = document.body.classList.contains('lempyra') ? 'lempyra' : '13ghosts';
-  const scene = mount(canvas, { skin, text: kText, reducedMotion: motion.matches });
-  boardScene = scene;
-  scene.ignite(ignition);
-
-  const controls = document.createElement('div');
-  controls.className = 'board-controls';
-  const buttons = document.createElement('div');
-  buttons.className = 'board-positions';
-  buttons.setAttribute('role', 'group');
-  buttons.setAttribute('aria-label', 'Select a position on the board');
-  const status = document.createElement('p');
-  status.className = 'board-selection mono';
-  status.setAttribute('role', 'status');
-
-  const sound = document.createElement('button');
-  sound.type = 'button';
-  sound.className = 'action board-sound';
-  sound.textContent = 'Sound';
-  sound.setAttribute('aria-pressed', 'false');
-  sound.addEventListener('click', () => {
-    const enabled = sound.getAttribute('aria-pressed') === 'false';
-    sound.setAttribute('aria-pressed', String(enabled));
-  });
-
-  let active;
-  function select(id, button) {
-    active?.setAttribute('aria-pressed', 'false');
-    active = button;
-    active.setAttribute('aria-pressed', 'true');
-    status.textContent = positionLabel(id);
-    scene.select(id);
+    return;
   }
 
-  const positions = Array.from({ length: 10 }, (_, id) => id);
-  for (const id of positions) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = String(id);
-    button.setAttribute('aria-label', id + ' · ' + positionLabel(id));
-    button.setAttribute('aria-pressed', 'false');
-    button.addEventListener('click', () => {
-      select(id, button);
-      if (sound.getAttribute('aria-pressed') === 'true') scene.pulseTone(id);
-    });
-    buttons.append(button);
-  }
-  const pause = document.createElement('button');
-  pause.type = 'button';
-  pause.className = 'action board-pause';
-  pause.textContent = 'Pause animation';
-  const syncMotion = () => {
-    const stopped = motion.matches || boardPaused;
-    pause.disabled = motion.matches;
-    control.disabled = boardPaused;
-    pause.setAttribute('aria-pressed', String(stopped));
-    scene.setMotion(!stopped);
-  };
-  pause.addEventListener('click', () => {
-    boardPaused = !boardPaused;
-    if (boardPaused) showFullText();
-    syncMotion();
-  });
+  // Act 1: intro fades out smoothly as arcane doors open (0.12 -> 0.22)
+  const introAlpha = Math.max(0, Math.min(1, 1 - (snap.progress - 0.10) / 0.12));
+  layerIntro.style.opacity = String(introAlpha.toFixed(3));
+  layerIntro.style.transform = `translateY(${((1 - introAlpha) * -20).toFixed(1)}px)`;
 
-  const actions = document.createElement('div');
-  actions.className = 'board-actions';
-  actions.append(pause, sound);
-  controls.append(buttons, status, actions);
-  canvas.after(controls);
-  select(0, buttons.firstElementChild);
+  // Act 2 & 3: manifesto visible in [0.16 .. 0.80]
+  const showManifesto = snap.progress >= 0.16 && snap.progress < 0.81;
+  layerManifesto.classList.toggle('is-visible', showManifesto);
+  if (snap.textProgress > 0) advanceTypedText(snap.textProgress);
 
-  syncMotion();
-  motion.addEventListener('change', syncMotion);
-  window.addEventListener('pagehide', (event) => {
-    if (event.persisted) return;
-    motion.removeEventListener('change', syncMotion);
-    scene.destroy();
-  });
+  // Act 4: controls emerge at interactive climax (t >= 0.78)
+  layerControls.classList.toggle('is-visible', snap.interactive);
 }
 
-try {
-  const { mount } = await import('./ouija-pill.js');
-  mountController(document.querySelector('#ouija-board'), mount);
-} catch (error) {
-  console.warn('Ouija board could not initialize.', error);
+let scrollRaf = 0;
+function syncScroll() {
+  scrollRaf = 0;
+  const t = (motion.matches || boardPaused) ? 1 : computeScrollProgress();
+  const snap = scene.setProgress(t);
+  updateUIForState(snap);
 }
+
+function onScroll() {
+  if (!scrollRaf) scrollRaf = requestAnimationFrame(syncScroll);
+}
+
+window.addEventListener('scroll', onScroll, { passive: true });
+window.addEventListener('resize', onScroll, { passive: true });
+
+/* ── Pause & Sound Controls ── */
+function syncMotionMode() {
+  const stopped = motion.matches || boardPaused;
+  document.body.classList.toggle('is-static', stopped);
+  btnPause.disabled = motion.matches;
+  btnPause.setAttribute('aria-pressed', String(stopped));
+  btnPause.textContent = stopped ? 'Resume' : 'Pause';
+  scene.setMotion(!stopped);
+  if (stopped) showFullText();
+  syncScroll();
+}
+
+btnPause.addEventListener('click', () => {
+  boardPaused = !boardPaused;
+  syncMotionMode();
+});
+
+btnSound.addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  btnSound.setAttribute('aria-pressed', String(soundEnabled));
+});
+
+motion.addEventListener('change', syncMotionMode);
+window.addEventListener('pagehide', event => {
+  if (event.persisted) return;
+  window.removeEventListener('scroll', onScroll);
+  window.removeEventListener('resize', onScroll);
+  motion.removeEventListener('change', syncMotionMode);
+  scene.destroy();
+});
+
+syncMotionMode();
