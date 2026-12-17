@@ -3,11 +3,15 @@ const message = document.querySelector('#k-text');
 const quote = message.parentElement;
 const kText = message.textContent;
 const control = document.querySelector('#text-control');
-let timer;
+let frame;
 let typed;
 
+const lettersPerMs = 0.145;
+const hotLetterLimit = 80;
+const sentencePauseMs = 120;
+
 function showFullText() {
-  clearTimeout(timer);
+  cancelAnimationFrame(frame);
   typed?.remove();
   typed = undefined;
   quote.classList.remove('is-typing');
@@ -18,27 +22,68 @@ function showFullText() {
 function typeText() {
   if (motion.matches) return;
   control.hidden = false;
-  control.textContent = 'Show full text';
+  control.textContent = 'Stop typing';
   quote.dataset.measure = kText;
   quote.classList.add('is-typing');
   typed = document.createElement('span');
   typed.className = 'typing';
   typed.setAttribute('aria-hidden', 'true');
   quote.append(typed);
+  const settled = document.createTextNode('');
+  typed.append(settled);
   let offset = 0;
+  let hotLetters = 0;
+  let previousTime;
+  let characterBudget = 0;
+  let resumeAt = 0;
 
-  function step() {
-    offset++;
-    typed.textContent = kText.slice(0, offset);
-    if (offset >= kText.length) {
+  function paint(now) {
+    const elapsed = previousTime === undefined ? 0 : Math.min(32, now - previousTime);
+    previousTime = now;
+    if (now >= resumeAt) {
+      characterBudget += elapsed * lettersPerMs;
+      const batch = Math.min(4, Math.floor(characterBudget));
+      if (batch >= 2) {
+        characterBudget -= batch;
+        for (let i = 0; i < batch && offset < kText.length; i++) {
+          const char = kText[offset++];
+          if (/\s/.test(char)) {
+            typed.append(char);
+          } else {
+            const letter = document.createElement('span');
+            letter.className = 'ember-letter';
+            letter.textContent = char;
+            typed.append(letter);
+            hotLetters++;
+
+            while (hotLetters > hotLetterLimit) {
+              const cooled = settled.nextSibling;
+              settled.appendData(cooled.textContent);
+              if (cooled.nodeType === Node.ELEMENT_NODE) hotLetters--;
+              cooled.remove();
+            }
+          }
+
+          const next = kText[offset];
+          const previous = kText[offset - 2];
+          const period = char === '.' && previous !== '.' && next !== '.';
+          if ((period || char === '!' || char === '?') && (!next || /\s/.test(next))) {
+            resumeAt = now + sentencePauseMs;
+            characterBudget = 0;
+            break;
+          }
+        }
+      }
+    }
+
+    if (offset === kText.length) {
       showFullText();
       return;
     }
-    const lastCharacter = kText[offset - 1];
-    timer = setTimeout(step, /[.!?]/.test(lastCharacter) ? 76 : 14 + Math.random() * 15);
+    frame = requestAnimationFrame(paint);
   }
 
-  step();
+  frame = requestAnimationFrame(paint);
 }
 
 control.addEventListener('click', () => {
@@ -129,6 +174,7 @@ function mountController(el, mount) {
   };
   pause.addEventListener('click', () => {
     paused = !paused;
+    if (paused && typed) showFullText();
     syncMotion();
   });
 
