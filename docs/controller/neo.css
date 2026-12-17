@@ -85,5 +85,7 @@ h2 { font-size: clamp(2.8rem, 7vw, 6rem); letter-spacing: -.055em; }
 }
 
 .board .board-canvas[width="1"] { position: absolute; inset: 0 auto auto 0; opacity: 0; pointer-events: none; }
-.board-sound { margin-inline-start: auto; }
-.board-sound[aria-pressed="true"] { color: var(--signal); border-color: var(--signal); }
+.board .board-canvas[width="1"] + .board-controls { display: none; }
+.board-actions { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: .35rem; }
+.board-actions [aria-pressed="true"] { color: var(--signal); border-color: var(--signal); }
+.board-actions :disabled { color: var(--soft); border-color: var(--rule); cursor: default; }

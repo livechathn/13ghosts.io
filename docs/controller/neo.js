@@ -116,11 +116,30 @@ function mountController(el, mount) {
     });
     buttons.append(button);
   }
-  controls.append(buttons, status, sound);
+  let paused = false;
+  const pause = document.createElement('button');
+  pause.type = 'button';
+  pause.className = 'action board-pause';
+  pause.textContent = 'Pause animation';
+  const syncMotion = () => {
+    const stopped = motion.matches || paused;
+    pause.disabled = motion.matches;
+    pause.setAttribute('aria-pressed', String(stopped));
+    scene.setMotion(!stopped);
+  };
+  pause.addEventListener('click', () => {
+    paused = !paused;
+    syncMotion();
+  });
+
+  const actions = document.createElement('div');
+  actions.className = 'board-actions';
+  actions.append(pause, sound);
+  controls.append(buttons, status, actions);
   canvas.after(controls);
   select(0, buttons.firstElementChild);
 
-  const syncMotion = () => scene.setMotion(!motion.matches);
+  syncMotion();
   motion.addEventListener('change', syncMotion);
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
