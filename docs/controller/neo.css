@@ -89,3 +89,39 @@ h2 { font-size: clamp(2.8rem, 7vw, 6rem); letter-spacing: -.055em; }
 .board-actions { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: .35rem; }
 .board-actions [aria-pressed="true"] { color: var(--signal); border-color: var(--signal); }
 .board-actions :disabled { color: var(--soft); border-color: var(--rule); cursor: default; }
+
+.ember-letter {
+  display: inline-block;
+  animation: ember-cools 520ms ease-out both;
+}
+.typing::after {
+  content: '';
+  display: inline-block;
+  width: .38em;
+  height: .7em;
+  margin-inline-start: .14em;
+  border-radius: 65% 35% 60% 45% / 85% 70% 40% 35%;
+  background: radial-gradient(ellipse at 60% 72%, #fff3c4 8%, #ff8729 46%, #db310e 73%, transparent 80%);
+  box-shadow: 0 0 .4em #ff542c, 0 0 .7em #dc270b;
+  transform-origin: center bottom;
+  animation: flame-flicker 680ms linear infinite;
+}
+@keyframes ember-cools {
+  0% { color: #fff3c4; text-shadow: 0 0 .2em #ffb257, 0 0 .5em #ff631f, 0 0 .85em #e02b0e; filter: blur(.45px); transform: scale(1.15); }
+  20% { color: #ff9b4c; text-shadow: 0 0 .24em #ff641f, 0 0 .6em #f73d17; filter: blur(.2px); transform: scale(1.06); }
+  37% { color: #f45b41; text-shadow: 0 0 .24em #dd3518; filter: none; transform: none; }
+  62%, 100% { color: inherit; text-shadow: none; filter: none; transform: none; }
+}
+@keyframes flame-flicker {
+  0%, 100% { opacity: .94; transform: rotate(-9deg) scaleY(1); }
+  13% { opacity: .64; transform: rotate(8deg) scaleY(.64); }
+  24% { opacity: 1; transform: rotate(-4deg) scaleY(1.16); }
+  51% { opacity: .71; transform: rotate(12deg) scaleY(.8); }
+  58% { opacity: .96; transform: rotate(2deg) scaleY(1.07); }
+  82% { opacity: .55; transform: rotate(-13deg) scaleY(.57); }
+  91% { opacity: .9; transform: rotate(5deg) scaleY(.95); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ember-letter, .typing::after { animation: none; }
+  .typing::after { display: none; }
+}
