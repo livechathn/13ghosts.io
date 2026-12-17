@@ -1,0 +1,24 @@
+:root {
+  --paper: #09070a;
+  --panel: #130c11;
+  --ink: #fff4f5;
+  --signal: #ff737f;
+  --soft: #d4aeb8;
+  --rule: #5e313c;
+  --display: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --display-weight: 770;
+  --atmosphere: radial-gradient(ellipse at 84% 1%, #941e3a55, transparent 40%), repeating-linear-gradient(0deg, transparent 0 23px, #ff536710 24px 25px);
+}
+
+.hero h1 { text-transform: uppercase; }
+.hero h1 span { text-transform: none; letter-spacing: -.08em; }
+.bar { border-color: #a43a4e; }
+.board { border-top-color: var(--signal); }
+.board-canvas {
+  --ouija-bg: #09070a;
+  --ouija-primary: #ff334d;
+  --ouija-accent: #ff8397;
+  --ouija-gold: #ffd2da;
+  --ouija-edge: #79223f;
+  --ouija-matrix: #452037;
+}
