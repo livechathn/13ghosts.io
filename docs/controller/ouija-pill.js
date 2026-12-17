@@ -32,31 +32,34 @@ const SKINS = {
   },
 };
 
-// 3-plane Z depth Sephirothic layout:
-// 0 = Channel IO (forward central hearth)
+// Canonical Ouija number order (K's rule: 1-9 first, 0 Channel IO at the end as climax)
+export const NODE_ORDER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
+
+// 3-plane Z depth Sephirothic layout ordered strictly 1-8 -> 9 -> 0 (climax last):
 // 1-8 = Agentic terminals staggered across 3 pillars
 // 9 = Operator's multi-dimensional terminal (forward crown)
+// 0 = Channel IO (central hearth, awakens last at climax)
 const NODE_SPECS = [
-  { id: 0, pos: [0.0, 0.58, 1.25], role: 'io', order: 0.0 },
-  { id: 1, pos: [-2.25, 1.95, 0.35], role: 'agent', order: 0.22 },
-  { id: 2, pos: [2.25, 1.95, -0.35], role: 'agent', order: 0.28 },
-  { id: 3, pos: [-2.45, 0.12, -0.65], role: 'agent', order: 0.38 },
-  { id: 4, pos: [2.45, 0.12, 0.45], role: 'agent', order: 0.44 },
-  { id: 5, pos: [0.0, -0.92, 0.65], role: 'agent', order: 0.52 },
-  { id: 6, pos: [-1.95, -1.85, 0.2], role: 'agent', order: 0.64 },
-  { id: 7, pos: [1.95, -1.85, -0.55], role: 'agent', order: 0.70 },
-  { id: 8, pos: [0.0, -3.05, -0.15], role: 'agent', order: 0.80 },
-  { id: 9, pos: [0.0, 3.25, 1.05], role: 'operator', order: 0.92 },
+  { id: 1, pos: [-2.25, 1.95, 0.35], role: 'agent', order: 0.06 },
+  { id: 2, pos: [2.25, 1.95, -0.35], role: 'agent', order: 0.15 },
+  { id: 3, pos: [-2.45, 0.12, -0.65], role: 'agent', order: 0.24 },
+  { id: 4, pos: [2.45, 0.12, 0.45], role: 'agent', order: 0.33 },
+  { id: 5, pos: [0.0, -0.92, 0.65], role: 'agent', order: 0.42 },
+  { id: 6, pos: [-1.95, -1.85, 0.2], role: 'agent', order: 0.51 },
+  { id: 7, pos: [1.95, -1.85, -0.55], role: 'agent', order: 0.60 },
+  { id: 8, pos: [0.0, -3.05, -0.15], role: 'agent', order: 0.69 },
+  { id: 9, pos: [0.0, 3.25, 1.05], role: 'operator', order: 0.80 },
+  { id: 0, pos: [0.0, 0.58, 1.25], role: 'io', order: 0.94 },
 ];
 
-// 22 Sephirothic paths ordered radially from Channel IO (0) outward toward 1-8 and crown 9
+// 22 Sephirothic paths ordered strictly 1-8 -> 9 -> converging into 0 (Channel IO) at the end
 const PATH_EDGES = [
-  [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 9],
   [1, 2], [1, 3], [2, 4],
   [3, 4], [3, 5], [4, 5],
   [3, 6], [4, 7], [5, 6], [5, 7],
   [6, 7], [5, 8], [6, 8], [7, 8],
   [1, 9], [2, 9],
+  [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [9, 0],
 ];
 
 const NODE_FREQS = [277.18, 311.13, 329.63, 369.99, 415.30, 440.0, 493.88, 554.37, 622.25, 659.25];
@@ -308,7 +311,7 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
     track(atlas.texture);
 
     const nodePositions = new Map(NODE_SPECS.map(s => [s.id, new THREE.Vector3(...s.pos)]));
-    const focusVec = new THREE.Vector3(0, 0.58, 1.25);
+    const focusVec = new THREE.Vector3(0, 0.15, 0.2);
 
     /* ── 0. ARCANE CASE DOORS (open cleanly during t = 0..0.22, dissolve by 0.42) ── */
     const boxGroup = new THREE.Group();
@@ -963,8 +966,9 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
         const isSel = node.id === selectedId;
         const targetHeat = isSel ? 1 : 0;
         node.heat = motionEnabled ? node.heat + (targetHeat - node.heat) * Math.min(1, dt * 6.5) : targetHeat;
+        const litFloor = node.id === 0 ? 0.0 : 0.12;
         const lit = motionEnabled
-          ? Math.max(0.15, Math.min(1, (igniteVal * 1.12 - node.order + 0.12) / 0.18)) * smoothstep(0.08, 0.46, unfold)
+          ? Math.max(litFloor, Math.min(1, (igniteVal * 1.12 - node.order + 0.12) / 0.18)) * smoothstep(0.08, 0.46, unfold)
           : 1.0;
 
         // Unfold position from inside the arcane box into 3 Z planes

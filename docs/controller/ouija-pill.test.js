@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { K_TEXT, mount, verifyVerbatimText } from './ouija-pill.js';
+import { K_TEXT, NODE_ORDER, mount, verifyVerbatimText } from './ouija-pill.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const planPath = '/Users/shell0/Public/DAEs/Lilith/planes/ouija-pill.md';
@@ -121,6 +121,22 @@ test('setProgress(t) handles bounds, out-of-range, abrupt jumps, monotonic textP
   assert.equal(r0.interactive, true);
   assert.equal(r0.textDim, 0);
   reduced.destroy();
+});
+
+test('node order puts 1-9 first and 0 (Channel IO) last in sigil awakening and path cascade', () => {
+  assert.deepEqual(NODE_ORDER, [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]);
+  const src = readFileSync(join(here, 'ouija-pill.js'), 'utf8');
+  const specsBlock = src.match(/const NODE_SPECS = \[([\s\S]*?)\];/);
+  assert.ok(specsBlock, 'Expected NODE_SPECS');
+  const specIds = [...specsBlock[1].matchAll(/id:\s*(\d)/g)].map(m => Number(m[1]));
+  assert.deepEqual(specIds, [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]);
+
+  const edgesBlock = src.match(/const PATH_EDGES = \[([\s\S]*?)\];/);
+  assert.ok(edgesBlock, 'Expected PATH_EDGES');
+  const pairs = [...edgesBlock[1].matchAll(/\[(\d),\s*(\d)\]/g)].map(m => [Number(m[1]), Number(m[2])]);
+  // First 16 paths connect 1-8 and crown 9 (none touch 0); final 6 paths converge into 0
+  assert.equal(pairs.slice(0, 16).some(([a, b]) => a === 0 || b === 0), false);
+  assert.equal(pairs.slice(16).every(([a, b]) => a === 0 || b === 0), true);
 });
 
 test('local Three.js vendor module exists and imports cleanly in ESM', async () => {
