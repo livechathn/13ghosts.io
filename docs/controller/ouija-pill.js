@@ -1,7 +1,8 @@
-/* Ouija Pill v2 — Living Sephirothic Controller (Three.js + GLSL Shaders)
+/* Ouija Pill v3 — Scroll-Driven Arcane Box & Living Sephirothic Controller (Three.js + GLSL)
  * Shared ES module for 13ghosts.io (/controller/) and lempyra.com (/ouija/).
- * Zero globals · zero CDN · 1 draw call glyph field · DPR <= 2 · IO/visibility/context-lost safe
- * Export: mount(el, { skin, text, reducedMotion }) -> { select(id), ignite(stage), setMotion(enabled), pulseTone(id), getText(), getStage(), verbatimOk, destroy() }
+ * Zero globals · zero CDN · native scroll only (no wheel hijacking) · 1 draw call glyph field
+ * Mobile-adaptive particle budget + DPR <= 1.5 on mobile · IO/visibility/context-lost safe
+ * Export: mount(el, { skin, text, reducedMotion }) -> { setProgress(t), select(id), ignite(stage), setMotion(enabled), pulseTone(id), getText(), getStage(), getState(), verbatimOk, destroy() }
  */
 
 export const K_TEXT = 'Hey Sam Altman, dear Dario, and whomever has any Ai research being halted by employees that are "scared" of a 2D matrix data compression and recuperation or estimation with a loss running on parallel electronic computers... you know... algorithms in the form of an elegant deamon running headless on a computer grid.... if they don\'t want to do the research, we at Lempyra R&D LLC enjoy these type of subjects. As you can tell it\'s a human writting, the decoration is one or three of your AIs. going into SIs... I don\'t flinch at the idea of conjuring satan itself if by now any one of your equipments may be branded like that, or maybe my sephirothic architecture of connections between computing nodes... I understand. I have questions myself. So many AI labs researching any and every topic that is good I have come to a question. Could I design the Controller? yes. Let me introduce: ouija. a naive attempt to entertain the new human operator. 1-8 are agentic terminals. 9 becomes the operator\'s own multi-dimensional term to operate at AI levels of speed. Yes. and the 0 a central point of interaction. channel IO.';
@@ -18,6 +19,7 @@ const SKINS = {
     fire: '#ff6a1a',
     gold: '#ffd27a',
     edge: '#5a1834',
+    box: '#0e0a12',
   },
   lempyra: {
     bg: '#040806',
@@ -26,12 +28,13 @@ const SKINS = {
     fire: '#ff8a2b',
     gold: '#ffe08a',
     edge: '#23523d',
+    box: '#08110c',
   },
 };
 
-// 3-plane Z depth Sephirothic layout (not a flat 2D graph):
+// 3-plane Z depth Sephirothic layout:
 // 0 = Channel IO (forward central hearth)
-// 1-8 = Agentic terminals staggered in depth across the 3 pillars
+// 1-8 = Agentic terminals staggered across 3 pillars
 // 9 = Operator's multi-dimensional terminal (forward crown)
 const NODE_SPECS = [
   { id: 0, pos: [0.0, 0.58, 1.25], role: 'io', order: 0.0 },
@@ -64,6 +67,26 @@ const STAGE_LEVELS = {
   full: 1.0,
 };
 
+function clamp01(v) {
+  const n = Number(v);
+  if (Number.isNaN(n)) return 0;
+  if (n <= 0) return 0;
+  if (n >= 1) return 1;
+  return n;
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+function phaseForProgress(t) {
+  if (t < 0.22) return 'box';
+  if (t < 0.55) return 'unfold';
+  if (t < 0.82) return 'ignite';
+  return 'io';
+}
+
 function normalizeStage(stage) {
   if (stage === 0 || stage === '0' || stage === 'embers' || stage === 'idle') return 'embers';
   if (stage === 1 || stage === '1' || stage === 'ouija' || stage === 'paths' || stage === 'intro') return 'ouija';
@@ -75,6 +98,13 @@ function normalizeId(id) {
   if (id === null || id === undefined || id === '') return null;
   const n = Number(id);
   return Number.isInteger(n) && n >= 0 && n <= 9 ? n : null;
+}
+
+function isMobileBudget() {
+  if (typeof window === 'undefined') return false;
+  const narrow = window.innerWidth > 0 && window.innerWidth < 768;
+  const lowCores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
+  return Boolean(narrow || lowCores);
 }
 
 function resolveSkin(skinName, el) {
@@ -91,6 +121,7 @@ function resolveSkin(skinName, el) {
     fire: pick('--ouija-fire', base.fire),
     gold: pick('--ouija-gold', base.gold),
     edge: pick('--ouija-edge', base.edge),
+    box: pick('--ouija-box', base.box),
   };
 }
 
@@ -131,7 +162,6 @@ function ensureCanvas(el) {
 }
 
 function buildGlyphAtlas(THREE) {
-  // Indices 0-9 are literal digits 0..9; 10..39 are living Sephirothic/matrix sigils
   const glyphs = [...'0123456789λ∑◈◉†‡§ΩΔ∇∞⊗⊕<>{}[]*:+~^•|/\\='];
   const cols = 8;
   const rows = Math.ceil(glyphs.length / cols);
@@ -171,12 +201,39 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
   let motionEnabled = reducedMotion === undefined ? !mqReduced.matches : !Boolean(reducedMotion);
   let selectedId = null;
   let stageName = motionEnabled ? 'embers' : 'full';
+  let scrollDriven = false;
+  let progressTarget = motionEnabled ? 0 : 1;
+  let maxTextProgress = motionEnabled ? 0 : 1;
   let manualIgniteCalled = false;
   let destroyed = false;
   let inner = null;
   let audioCtx = null;
 
   const { canvas, owned } = ensureCanvas(el);
+
+  function computeStateSnapshot(t) {
+    if (!motionEnabled) {
+      return {
+        progress: 1,
+        phase: 'io',
+        textProgress: 1,
+        interactive: true,
+        textDim: 0,
+      };
+    }
+    const clamped = clamp01(t);
+    const rawText = clamp01((clamped - 0.18) / (0.76 - 0.18));
+    if (rawText > maxTextProgress) maxTextProgress = rawText;
+    // Soft readability dim behind K's text in [0.16, 0.78], restores full brilliance for IO climax
+    const textBand = smoothstep(0.16, 0.28, clamped) * (1 - smoothstep(0.68, 0.80, clamped));
+    return {
+      progress: clamped,
+      phase: phaseForProgress(clamped),
+      textProgress: maxTextProgress,
+      interactive: clamped >= 0.78,
+      textDim: Number((textBand * 0.52).toFixed(3)),
+    };
+  }
 
   function pulseTone(id) {
     if (destroyed || typeof window === 'undefined') return;
@@ -206,18 +263,20 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
 
   function bootThree(THREE) {
     if (destroyed || !canvas) return;
+    const mobile = isMobileBudget();
     let renderer;
     try {
       renderer = new THREE.WebGLRenderer({
         canvas,
-        antialias: true,
+        antialias: !mobile,
         alpha: true,
-        powerPreference: 'high-performance',
+        powerPreference: mobile ? 'low-power' : 'high-performance',
       });
     } catch {
       return;
     }
 
+    const dprCap = mobile ? 1.5 : 1.75;
     const palette = resolveSkin(skin, el);
     const colBg = new THREE.Color(palette.bg);
     const colPrimary = new THREE.Color(palette.primary);
@@ -225,19 +284,19 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
     const colFire = new THREE.Color(palette.fire);
     const colGold = new THREE.Color(palette.gold);
     const colEdge = new THREE.Color(palette.edge);
+    const colBox = new THREE.Color(palette.box);
 
     renderer.setClearColor(colBg, 0);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(colBg, 0.055);
+    scene.fog = new THREE.FogExp2(colBg, 0.052);
 
-    const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 70);
-    const baseCamPos = new THREE.Vector3(0, 0.22, 11.6);
-    camera.position.copy(baseCamPos);
-    const camTargetPos = baseCamPos.clone();
-    const lookAtCurrent = new THREE.Vector3(0, 0.15, 0.2);
-    const lookAtTarget = new THREE.Vector3(0, 0.15, 0.2);
+    const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 80);
+    const camTargetPos = new THREE.Vector3(0, 0.25, 11.2);
+    camera.position.copy(camTargetPos);
+    const lookAtCurrent = new THREE.Vector3(0, 0.15, 0.25);
+    const lookAtTarget = new THREE.Vector3(0, 0.15, 0.25);
 
     const root = new THREE.Group();
     scene.add(root);
@@ -251,17 +310,86 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
     const nodePositions = new Map(NODE_SPECS.map(s => [s.id, new THREE.Vector3(...s.pos)]));
     const focusVec = new THREE.Vector3(0, 0.58, 1.25);
 
-    /* ── 1. SINGLE DRAW CALL GLYPH FIELD (~1,200 living glyphs: matrix + path fire + node coronas) ── */
-    const MATRIX_N = 520;
-    const PATH_N = 440;
-    const CORONA_N = 240;
-    const TOTAL_GLYPHS = MATRIX_N + PATH_N + CORONA_N;
+    /* ── 0. ARCANE CASE DOORS (open cleanly during t = 0..0.22, dissolve by 0.42) ── */
+    const boxGroup = new THREE.Group();
+    boxGroup.position.set(0, 0.15, 2.75);
+    root.add(boxGroup);
+
+    const doorUniforms = {
+      uTime: { value: 0 },
+      uOpen: { value: motionEnabled ? 0 : 1 },
+      uOpacity: { value: motionEnabled ? 1 : 0 },
+      uBoxCol: { value: colBox.clone() },
+      uGold: { value: colGold.clone() },
+      uFire: { value: colFire.clone() },
+      uPrimary: { value: colPrimary.clone() },
+    };
+
+    const makeDoorMat = sideSign => track(new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        ...doorUniforms,
+        uSide: { value: sideSign },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime, uOpen, uOpacity, uSide;
+        uniform vec3 uBoxCol, uGold, uFire, uPrimary;
+        varying vec2 vUv;
+        void main() {
+          if (uOpacity < 0.01) discard;
+          // Seam lies at u = 1.0 for left leaf (uSide < 0), u = 0.0 for right leaf (uSide > 0)
+          float seamDist = uSide < 0.0 ? (1.0 - vUv.x) : vUv.x;
+          float border = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+          float frameLine = smoothstep(0.032, 0.012, abs(border - 0.055));
+          float innerGrid = smoothstep(0.014, 0.002, abs(fract(vUv.y * 7.0) - 0.5)) * smoothstep(0.08, 0.25, seamDist) * 0.18;
+          float sigilArc = smoothstep(0.016, 0.003, abs(length(vec2(seamDist, (vUv.y - 0.5) * 1.6)) - 0.38));
+
+          float seamGlow = exp(-seamDist * 14.0) * (0.45 + 0.55 * sin(uTime * 2.8) * 0.25 + uOpen * 1.4);
+          vec3 col = uBoxCol + uPrimary * innerGrid + uGold * (frameLine * 0.48 + sigilArc * 0.65) + mix(uFire, uGold, 0.45) * seamGlow;
+          float alpha = clamp((0.92 + frameLine * 0.08) * uOpacity, 0.0, 1.0);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    }));
+
+    const leafW = 3.5;
+    const leafH = 7.4;
+    const leftGeo = track(new THREE.PlaneGeometry(leafW, leafH));
+    leftGeo.translate(leafW * 0.5, 0, 0);
+    const rightGeo = track(new THREE.PlaneGeometry(leafW, leafH));
+    rightGeo.translate(-leafW * 0.5, 0, 0);
+
+    const leftHinge = new THREE.Group();
+    leftHinge.position.set(-leafW, 0, 0);
+    leftHinge.add(new THREE.Mesh(leftGeo, makeDoorMat(-1)));
+
+    const rightHinge = new THREE.Group();
+    rightHinge.position.set(leafW, 0, 0);
+    rightHinge.add(new THREE.Mesh(rightGeo, makeDoorMat(1)));
+
+    boxGroup.add(leftHinge, rightHinge);
+
+    /* ── 1. SINGLE DRAW CALL GLYPH FIELD (mobile-adaptive budget: 560 mobile / 1200 desktop) ── */
+    const MATRIX_N = mobile ? 200 : 460;
+    const PATH_N = mobile ? 180 : 400;
+    const CORONA_N = mobile ? 100 : 220;
+    const DUST_N = mobile ? 80 : 120;
+    const TOTAL_GLYPHS = MATRIX_N + PATH_N + CORONA_N + DUST_N;
 
     const gPos = new Float32Array(TOTAL_GLYPHS * 3);
     const gGlyph = new Float32Array(TOTAL_GLYPHS);
     const gSeed = new Float32Array(TOTAL_GLYPHS);
     const gOrder = new Float32Array(TOTAL_GLYPHS);
-    const gKind = new Float32Array(TOTAL_GLYPHS); // 0=matrix, 1=path fire, 2=node corona
+    const gKind = new Float32Array(TOTAL_GLYPHS); // 0=matrix, 1=path, 2=corona, 3=box dust/embers
 
     let ptrIdx = 0;
     let rng = 13379;
@@ -270,16 +398,14 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
       return (rng - 1) / 2147483646;
     };
 
-    // 1a. Deep 2D matrix compression plane + floating embers
+    const mCols = mobile ? 20 : 23;
+    const mRows = Math.ceil(MATRIX_N / mCols);
     for (let i = 0; i < MATRIX_N; i++) {
-      const col = i % 26;
-      const row = Math.floor(i / 26);
-      const x = ((col / 25) - 0.5) * 13.5 + (rand() - 0.5) * 0.28;
-      const y = ((row / 19) - 0.5) * 9.8 + (rand() - 0.5) * 0.28;
-      const z = -4.2 + rand() * 2.1;
-      gPos[ptrIdx * 3] = x;
-      gPos[ptrIdx * 3 + 1] = y;
-      gPos[ptrIdx * 3 + 2] = z;
+      const col = i % mCols;
+      const row = Math.floor(i / mCols);
+      gPos[ptrIdx * 3] = ((col / Math.max(1, mCols - 1)) - 0.5) * 13.5 + (rand() - 0.5) * 0.3;
+      gPos[ptrIdx * 3 + 1] = ((row / Math.max(1, mRows - 1)) - 0.5) * 9.8 + (rand() - 0.5) * 0.3;
+      gPos[ptrIdx * 3 + 2] = -4.2 + rand() * 2.1;
       gGlyph[ptrIdx] = 10 + Math.floor(rand() * (atlas.count - 10));
       gSeed[ptrIdx] = rand();
       gOrder[ptrIdx] = 0.05 + rand() * 0.85;
@@ -287,17 +413,15 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
       ptrIdx++;
     }
 
-    // 1b. Path fire glyphs distributed along the 22 Sephirothic paths
     for (let i = 0; i < PATH_N; i++) {
       const edgeIdx = i % PATH_EDGES.length;
       const [aId, bId] = PATH_EDGES[edgeIdx];
       const a = nodePositions.get(aId);
       const b = nodePositions.get(bId);
       const t = rand();
-      const spread = 0.14;
-      gPos[ptrIdx * 3] = a.x + (b.x - a.x) * t + (rand() - 0.5) * spread;
-      gPos[ptrIdx * 3 + 1] = a.y + (b.y - a.y) * t + (rand() - 0.5) * spread;
-      gPos[ptrIdx * 3 + 2] = a.z + (b.z - a.z) * t + (rand() - 0.5) * spread;
+      gPos[ptrIdx * 3] = a.x + (b.x - a.x) * t + (rand() - 0.5) * 0.14;
+      gPos[ptrIdx * 3 + 1] = a.y + (b.y - a.y) * t + (rand() - 0.5) * 0.14;
+      gPos[ptrIdx * 3 + 2] = a.z + (b.z - a.z) * t + (rand() - 0.5) * 0.14;
       gGlyph[ptrIdx] = 10 + Math.floor(rand() * (atlas.count - 10));
       gSeed[ptrIdx] = rand();
       gOrder[ptrIdx] = (edgeIdx / PATH_EDGES.length) * 0.86 + t * 0.14;
@@ -305,7 +429,6 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
       ptrIdx++;
     }
 
-    // 1c. Node corona swarms orbiting 0-9
     for (let i = 0; i < CORONA_N; i++) {
       const spec = NODE_SPECS[i % NODE_SPECS.length];
       const ang = rand() * Math.PI * 2;
@@ -318,6 +441,18 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
       gSeed[ptrIdx] = rand();
       gOrder[ptrIdx] = spec.order;
       gKind[ptrIdx] = 2;
+      ptrIdx++;
+    }
+
+    // Arcane box opening dust/embers bursting from the seam
+    for (let i = 0; i < DUST_N; i++) {
+      gPos[ptrIdx * 3] = (rand() - 0.5) * 0.55;
+      gPos[ptrIdx * 3 + 1] = (rand() - 0.5) * 6.4;
+      gPos[ptrIdx * 3 + 2] = 2.1 + rand() * 0.8;
+      gGlyph[ptrIdx] = 10 + Math.floor(rand() * (atlas.count - 10));
+      gSeed[ptrIdx] = rand();
+      gOrder[ptrIdx] = rand() * 0.25;
+      gKind[ptrIdx] = 3;
       ptrIdx++;
     }
 
@@ -334,6 +469,9 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
       uRows: { value: atlas.rows },
       uTime: { value: 0 },
       uIgnite: { value: motionEnabled ? 0.12 : 1.0 },
+      uUnfold: { value: motionEnabled ? 0.0 : 1.0 },
+      uBoxBurst: { value: 0 },
+      uDim: { value: 0 },
       uImpact: { value: 0 },
       uRatio: { value: renderer.getPixelRatio() },
       uFocus: { value: focusVec.clone() },
@@ -351,23 +489,33 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
       uniforms: glyphUniforms,
       vertexShader: `
         attribute float aGlyph, aSeed, aOrder, aKind;
-        uniform float uTime, uIgnite, uImpact, uRatio, uHasFocus;
+        uniform float uTime, uIgnite, uUnfold, uBoxBurst, uImpact, uRatio, uHasFocus;
         uniform vec3 uFocus;
-        varying float vGlyph, vSeed, vDepth, vFireFront, vLit, vKind;
+        varying float vGlyph, vSeed, vDepth, vFireFront, vLit, vKind, vBurst;
         void main() {
           vec3 p = position;
           float lit = smoothstep(aOrder - 0.12, aOrder + 0.05, uIgnite * 1.12);
           float front = exp(-pow((uIgnite * 1.06 - aOrder) * 11.0, 2.0)) * step(0.02, uIgnite) * step(uIgnite, 0.995);
 
-          if (aKind < 0.5) {
+          if (aKind > 2.5) {
+            // Arcane box seam dust & embers bursting outward on open
+            float spread = uBoxBurst * (1.2 + aSeed * 3.8);
+            p.x += (aSeed - 0.5) * spread * 2.2;
+            p.y += uBoxBurst * (0.4 + aSeed * 1.6) + sin(uTime * 1.6 + aSeed * 9.0) * 0.15;
+            p.z += uBoxBurst * (0.8 + aSeed * 2.4);
+          } else if (aKind < 0.5) {
             float d = length(p.xy - uFocus.xy);
             p.z += sin(d * 1.35 - uTime * 1.7 + aSeed * 6.283) * 0.28 + uImpact * 0.45 * exp(-d * 0.35);
             p.xy -= (p.xy - uFocus.xy) * (0.04 + 0.07 * uHasFocus) * exp(-d * 0.4);
           } else if (aKind < 1.5) {
+            p *= mix(0.45, 1.0, uUnfold);
+            p.z -= (1.0 - uUnfold) * 1.8;
             float drift = sin(uTime * (1.8 + aSeed * 1.5) + aSeed * 12.56) * 0.08;
             p.y += drift + front * 0.14;
             p.z += cos(uTime * 1.4 + aSeed * 9.0) * 0.09;
           } else {
+            p *= mix(0.42, 1.0, uUnfold);
+            p.z -= (1.0 - uUnfold) * 1.8;
             float spin = uTime * (0.55 + aSeed * 0.65);
             vec2 off = vec2(cos(spin), sin(spin)) * (0.08 + 0.06 * uImpact);
             p.x += off.x;
@@ -379,32 +527,37 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
 
-          float baseSz = aKind < 0.5 ? (78.0 + aSeed * 56.0) : aKind < 1.5 ? (88.0 + aSeed * 64.0) : (104.0 + aSeed * 72.0);
+          float baseSz = aKind > 2.5 ? (95.0 + aSeed * 80.0)
+            : aKind < 0.5 ? (76.0 + aSeed * 54.0)
+            : aKind < 1.5 ? (86.0 + aSeed * 62.0)
+            : (102.0 + aSeed * 70.0);
           float flare = 1.0 + front * 0.95 + uImpact * 0.35;
           gl_PointSize = clamp(uRatio * baseSz * flare / max(1.5, -mv.z), 5.0, 38.0);
 
           vGlyph = aGlyph;
           vSeed = aSeed;
-          vDepth = clamp((p.z + 4.5) / 6.5, 0.0, 1.0);
+          vDepth = clamp((p.z + 4.5) / 6.8, 0.0, 1.0);
           vFireFront = front;
           vLit = lit;
           vKind = aKind;
+          vBurst = uBoxBurst;
         }
       `,
       fragmentShader: `
         uniform sampler2D uAtlas;
-        uniform float uCols, uRows, uTime, uImpact;
+        uniform float uCols, uRows, uTime, uImpact, uDim;
         uniform vec3 uPrimary, uAccent, uFire, uGold;
-        varying float vGlyph, vSeed, vDepth, vFireFront, vLit, vKind;
+        varying float vGlyph, vSeed, vDepth, vFireFront, vLit, vKind, vBurst;
         void main() {
           vec2 cell = vec2(mod(vGlyph, uCols), floor(vGlyph / uCols));
           vec2 uv = (cell + gl_PointCoord) / vec2(uCols, uRows);
           float mask = texture2D(uAtlas, uv).a;
           float radial = smoothstep(0.5, 0.08, length(gl_PointCoord - 0.5));
-          float shape = max(mask, radial * (0.12 + 0.38 * vFireFront));
+          float shape = max(mask, radial * (0.14 + 0.42 * vFireFront + 0.35 * step(2.5, vKind)));
           if (shape < 0.03) discard;
 
-          vec3 baseCol = vKind < 0.5 ? mix(uPrimary * 0.65, uAccent, vSeed * 0.55)
+          vec3 baseCol = vKind > 2.5 ? mix(uFire, uGold, 0.35 + 0.65 * vSeed)
+            : vKind < 0.5 ? mix(uPrimary * 0.65, uAccent, vSeed * 0.55)
             : vKind < 1.5 ? mix(uAccent, uFire, 0.45 + 0.45 * vLit)
             : mix(uPrimary, uGold, 0.4 + 0.5 * vSeed);
 
@@ -413,14 +566,21 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
 
           float flicker = 0.76 + 0.24 * sin(uTime * (2.5 + vSeed * 4.0) + vSeed * 25.0);
           float alpha = shape * (0.14 + 0.72 * vLit) * (0.32 + 0.68 * vDepth) * flicker;
-          if (vKind < 0.5) alpha *= 0.55;
+          if (vKind > 2.5) {
+            float dustEnv = sin(clamp(vBurst, 0.0, 1.0) * 3.14159);
+            alpha = shape * dustEnv * 0.85 * flicker;
+          } else if (vKind < 0.5) {
+            alpha *= 0.52;
+          }
+          // Readability attenuation behind K's text during the typing band
+          alpha *= (1.0 - uDim);
           gl_FragColor = vec4(col, min(1.0, alpha));
         }
       `,
     }));
     root.add(new THREE.Points(glyphGeo, glyphMat));
 
-    /* ── 2. SINGLE DRAW CALL SEPHIROTHIC FIRE PATHS (22 paths as 1 LineSegments + Shader) ── */
+    /* ── 2. SINGLE DRAW CALL SEPHIROTHIC FIRE PATHS ── */
     const SEG_STEPS = 12;
     const totalSegVerts = PATH_EDGES.length * SEG_STEPS * 2;
     const pPos = new Float32Array(totalSegVerts * 3);
@@ -455,6 +615,8 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
     const pathUniforms = {
       uTime: { value: 0 },
       uIgnite: { value: motionEnabled ? 0.12 : 1.0 },
+      uUnfold: { value: motionEnabled ? 0.0 : 1.0 },
+      uDim: { value: 0 },
       uSelected: { value: -1 },
       uEdge: { value: colEdge.clone() },
       uPrimary: { value: colPrimary.clone() },
@@ -470,18 +632,20 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
       vertexShader: `
         attribute float aOrder;
         attribute vec2 aPair;
-        uniform float uSelected;
+        uniform float uSelected, uUnfold;
         varying float vOrder, vActive;
         void main() {
           vOrder = aOrder;
           float hitA = 1.0 - step(0.5, abs(aPair.x - uSelected));
           float hitB = 1.0 - step(0.5, abs(aPair.y - uSelected));
           vActive = step(0.0, uSelected) * max(hitA, hitB);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec3 p = position * mix(0.45, 1.0, uUnfold);
+          p.z -= (1.0 - uUnfold) * 1.8;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }
       `,
       fragmentShader: `
-        uniform float uTime, uIgnite;
+        uniform float uTime, uIgnite, uUnfold, uDim;
         uniform vec3 uEdge, uPrimary, uFire, uGold;
         varying float vOrder, vActive;
         void main() {
@@ -493,14 +657,15 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
           col = mix(col, uFire, front * 0.9 + lit * pulse * 0.25);
           col = mix(col, uGold, vActive * 0.85 + front * 0.55);
 
-          float alpha = mix(0.07, 0.56, lit) + front * 0.65 + vActive * 0.45;
+          float alpha = (mix(0.07, 0.58, lit) + front * 0.65 + vActive * 0.45) * smoothstep(0.05, 0.45, uUnfold);
+          alpha *= (1.0 - uDim * 0.85);
           gl_FragColor = vec4(col, min(1.0, alpha));
         }
       `,
     }));
     root.add(new THREE.LineSegments(pathsGeo, pathsMat));
 
-    /* ── 3. LIVING DIGIT SIGILS 0-9 (fire-shader billboards + IO gyro + 9 hyper-fracture) ── */
+    /* ── 3. LIVING DIGIT SIGILS 0-9 ── */
     const nodeRecords = new Map();
     const sigilPlane = track(new THREE.PlaneGeometry(1.18, 1.18));
     const ioGyroA = track(new THREE.TorusGeometry(0.76, 0.016, 10, 56));
@@ -527,6 +692,7 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
         uTime: { value: 0 },
         uHeat: { value: 0 },
         uLit: { value: motionEnabled ? 0.2 : 1.0 },
+        uDim: { value: 0 },
         uBaseCol: { value: baseCol.clone() },
         uFire: { value: colFire.clone() },
         uGold: { value: colGold.clone() },
@@ -546,7 +712,7 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
         `,
         fragmentShader: `
           uniform sampler2D uAtlas;
-          uniform float uCols, uRows, uDigit, uTime, uHeat, uLit;
+          uniform float uCols, uRows, uDigit, uTime, uHeat, uLit, uDim;
           uniform vec3 uBaseCol, uFire, uGold;
           varying vec2 vUv;
           void main() {
@@ -554,7 +720,6 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
             float dist = length(centered);
             if (dist > 0.5) discard;
 
-            // Subtle rising flame shimmer on the glyph UV
             float wave = sin(vUv.y * 18.0 - uTime * 5.2 + uDigit) * (0.008 + 0.012 * uHeat);
             vec2 glyphUv = vec2(vUv.x + wave, 1.0 - vUv.y);
             vec2 cell = vec2(mod(uDigit, uCols), floor(uDigit / uCols));
@@ -570,6 +735,7 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
 
             vec3 col = glyphCol * glyphMask + ringCol * ring * (0.55 + 0.45 * uHeat) + mix(uFire, uBaseCol, 0.5) * aura;
             float alpha = clamp(glyphMask * (0.45 + 0.55 * uLit) + ring * (0.28 + 0.52 * uLit) + aura * 0.65, 0.0, 1.0);
+            alpha *= (1.0 - uDim * 0.72);
             if (alpha < 0.015) discard;
             gl_FragColor = vec4(col, alpha);
           }
@@ -618,15 +784,16 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
       });
     }
 
-    /* ── 4. Camera, Ignition, IO/Visibility/ContextLost Lifecycle ── */
+    /* ── 4. Choreography Loop, IO/Visibility/ContextLost Lifecycle ── */
     let rafId = 0;
     let elapsed = 0;
     let prevNow = null;
     let visible = true;
     let contextLost = false;
 
+    let progressCurrent = motionEnabled ? progressTarget : 1.0;
     let igniteCurrent = motionEnabled ? 0.14 : 1.0;
-    let igniteTarget = motionEnabled ? 1.0 : 1.0; // smooth boot reveal unless ignite('embers') holds it
+    let igniteTarget = motionEnabled ? 1.0 : 1.0;
     let impact = 0;
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 
@@ -660,6 +827,7 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
     function applyStage(nextStage) {
       stageName = nextStage;
       if (!motionEnabled) {
+        progressCurrent = 1.0;
         igniteCurrent = 1.0;
         igniteTarget = 1.0;
         renderFrame(0);
@@ -673,85 +841,148 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
 
     function renderFrame(dt) {
       if (destroyed || contextLost) return;
+
       if (motionEnabled) {
         elapsed += dt;
-        const rate = manualIgniteCalled ? 0.58 : 0.42;
-        if (igniteCurrent < igniteTarget) {
-          igniteCurrent = Math.min(igniteTarget, igniteCurrent + dt * rate);
-        } else if (igniteCurrent > igniteTarget) {
-          igniteCurrent = Math.max(igniteTarget, igniteCurrent - dt * 1.1);
-        }
+        const pRate = Math.min(1, dt * 6.5);
+        progressCurrent += (progressTarget - progressCurrent) * pRate;
         impact *= Math.exp(-dt * 4.2);
       } else {
+        progressCurrent = 1.0;
         igniteCurrent = 1.0;
-        igniteTarget = 1.0;
         impact = 0;
       }
 
-      // Cinematic camera with organic orbit, breathing depth, pointer tilt & node dolly-in
+      // Derive choreography channels from scroll progress (or fallback to stage mode if setProgress not called yet)
+      let boxOpen, boxOpacity, boxBurst, unfold, igniteVal, textDim;
+      if (!motionEnabled) {
+        boxOpen = 1.0;
+        boxOpacity = 0.0;
+        boxBurst = 0.0;
+        unfold = 1.0;
+        igniteVal = 1.0;
+        textDim = 0.0;
+      } else if (scrollDriven) {
+        const t = progressCurrent;
+        boxOpen = smoothstep(0.0, 0.24, t);
+        boxOpacity = 1.0 - smoothstep(0.22, 0.42, t);
+        boxBurst = smoothstep(0.02, 0.30, t);
+        unfold = smoothstep(0.16, 0.54, t);
+        const scrollIgnite = 0.12 + 0.88 * smoothstep(0.46, 0.86, t);
+        igniteVal = manualIgniteCalled ? Math.max(scrollIgnite, igniteCurrent) : scrollIgnite;
+        textDim = smoothstep(0.16, 0.28, t) * (1.0 - smoothstep(0.68, 0.80, t)) * 0.52;
+      } else {
+        const rate = manualIgniteCalled ? 0.58 : 0.42;
+        if (igniteCurrent < igniteTarget) igniteCurrent = Math.min(igniteTarget, igniteCurrent + dt * rate);
+        else if (igniteCurrent > igniteTarget) igniteCurrent = Math.max(igniteTarget, igniteCurrent - dt * 1.1);
+        boxOpen = 1.0;
+        boxOpacity = 0.0;
+        boxBurst = 0.0;
+        unfold = 1.0;
+        igniteVal = igniteCurrent;
+        textDim = 0.0;
+      }
+
+      // Animate arcane case doors
+      boxGroup.visible = boxOpacity > 0.01;
+      if (boxGroup.visible) {
+        const doorAngle = boxOpen * Math.PI * 0.68;
+        leftHinge.rotation.y = -doorAngle;
+        rightHinge.rotation.y = doorAngle;
+        doorUniforms.uTime.value = elapsed;
+        doorUniforms.uOpen.value = boxOpen;
+        doorUniforms.uOpacity.value = boxOpacity;
+      }
+
+      // Camera choreography across t = 0..1 + pointer tilt + node dolly-in
       if (motionEnabled) {
         pointer.x += (pointer.tx - pointer.x) * 0.055;
         pointer.y += (pointer.ty - pointer.y) * 0.055;
-        root.rotation.y = pointer.x * 0.28 + Math.sin(elapsed * 0.24) * 0.14;
-        root.rotation.x = pointer.y * 0.14 + Math.cos(elapsed * 0.19) * 0.04;
+        root.rotation.y = pointer.x * 0.24 + Math.sin(elapsed * 0.22) * (0.04 + 0.1 * unfold);
+        root.rotation.x = pointer.y * 0.12 + (1.0 - unfold) * 0.08;
       } else {
-        root.rotation.set(0, 0.1, 0);
+        root.rotation.set(0, 0.08, 0);
       }
 
-      const breathZ = motionEnabled ? Math.sin(elapsed * 0.72) * 0.42 : 0;
+      const breathZ = motionEnabled ? Math.sin(elapsed * 0.72) * 0.36 : 0;
       const shake = motionEnabled ? impact * 0.09 * Math.sin(elapsed * 42.0) : 0;
 
       if (selectedId !== null && nodeRecords.has(selectedId)) {
         const node = nodeRecords.get(selectedId);
         focusVec.copy(node.position);
         camTargetPos.set(
-          node.position.x * 0.52 + pointer.x * 0.45,
-          node.position.y * 0.46 - pointer.y * 0.35,
-          8.1 + breathZ * 0.5 + shake
+          node.position.x * 0.52 + pointer.x * 0.42,
+          node.position.y * 0.46 - pointer.y * 0.32,
+          8.1 + breathZ * 0.45 + shake
         );
         lookAtTarget.set(node.position.x * 0.62, node.position.y * 0.58, node.position.z * 0.45);
+      } else if (scrollDriven && motionEnabled) {
+        const t = progressCurrent;
+        const enterTree = smoothstep(0.22, 0.82, t);
+        const climaxIO = smoothstep(0.80, 1.0, t);
+        focusVec.set(0, 0.58, 1.25);
+        camTargetPos.set(
+          Math.sin(t * Math.PI * 1.4 + elapsed * 0.16) * (0.75 * enterTree * (1 - climaxIO * 0.5)) + pointer.x * 0.45,
+          0.35 * (1 - enterTree) + 0.52 * climaxIO + pointer.y * -0.28,
+          14.0 - enterTree * 4.2 - climaxIO * 0.85 + breathZ + shake
+        );
+        lookAtTarget.set(0, 0.15 + 0.42 * climaxIO, 0.2 + 0.95 * climaxIO);
       } else {
         focusVec.set(0, 0.58, 1.25);
         camTargetPos.set(
-          Math.sin(elapsed * 0.21) * 0.65 + pointer.x * 0.5,
-          0.22 + Math.cos(elapsed * 0.17) * 0.25 - pointer.y * 0.35,
-          11.4 + breathZ - igniteCurrent * 0.7 + shake
+          Math.sin(elapsed * 0.21) * 0.6 + pointer.x * 0.45,
+          0.24 + Math.cos(elapsed * 0.17) * 0.22 - pointer.y * 0.3,
+          10.8 + breathZ + shake
         );
-        lookAtTarget.set(0, 0.15, 0.25);
+        lookAtTarget.set(0, 0.2, 0.3);
       }
 
-      const camLerp = motionEnabled ? Math.min(1, dt * 3.4) : 1;
+      const camLerp = motionEnabled ? Math.min(1, dt * 3.8) : 1;
       camera.position.lerp(camTargetPos, camLerp);
       lookAtCurrent.lerp(lookAtTarget, camLerp);
       camera.lookAt(lookAtCurrent);
 
       // Update shared shader uniforms
       glyphUniforms.uTime.value = elapsed;
-      glyphUniforms.uIgnite.value = igniteCurrent;
+      glyphUniforms.uIgnite.value = igniteVal;
+      glyphUniforms.uUnfold.value = unfold;
+      glyphUniforms.uBoxBurst.value = boxBurst;
+      glyphUniforms.uDim.value = textDim;
       glyphUniforms.uImpact.value = impact;
       glyphUniforms.uFocus.value.copy(focusVec);
       glyphUniforms.uHasFocus.value = selectedId !== null ? 1 : 0;
 
       pathUniforms.uTime.value = elapsed;
-      pathUniforms.uIgnite.value = igniteCurrent;
+      pathUniforms.uIgnite.value = igniteVal;
+      pathUniforms.uUnfold.value = unfold;
+      pathUniforms.uDim.value = textDim;
       pathUniforms.uSelected.value = selectedId !== null ? selectedId : -1;
 
-      // Update 0-9 living sigils (billboarded toward camera)
+      // Update 0-9 living sigils
       for (const node of nodeRecords.values()) {
         const isSel = node.id === selectedId;
         const targetHeat = isSel ? 1 : 0;
         node.heat = motionEnabled ? node.heat + (targetHeat - node.heat) * Math.min(1, dt * 6.5) : targetHeat;
         const lit = motionEnabled
-          ? Math.max(0.18, Math.min(1, (igniteCurrent * 1.12 - node.order + 0.12) / 0.18))
+          ? Math.max(0.15, Math.min(1, (igniteVal * 1.12 - node.order + 0.12) / 0.18)) * smoothstep(0.08, 0.46, unfold)
           : 1.0;
+
+        // Unfold position from inside the arcane box into 3 Z planes
+        const scalePos = 0.45 + 0.55 * unfold;
+        node.group.position.set(
+          node.position.x * scalePos,
+          node.position.y * scalePos,
+          node.position.z * scalePos - (1.0 - unfold) * 1.8
+        );
 
         node.uniforms.uTime.value = elapsed;
         node.uniforms.uHeat.value = node.heat;
         node.uniforms.uLit.value = lit;
+        node.uniforms.uDim.value = textDim;
         node.sigilMesh.quaternion.copy(camera.quaternion);
 
         const breathe = motionEnabled ? Math.sin(elapsed * 1.8 + node.id * 0.75) * 0.05 : 0;
-        node.group.scale.setScalar(1 + node.heat * 0.32 + breathe + impact * 0.08);
+        node.group.scale.setScalar((0.35 + 0.65 * unfold) * (1 + node.heat * 0.32 + breathe + impact * 0.08));
 
         if (motionEnabled) {
           if (node.role === 'io') {
@@ -786,6 +1017,7 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
       prevNow = null;
       if (destroyed || contextLost) return;
       if (!motionEnabled) {
+        progressCurrent = 1.0;
         igniteCurrent = 1.0;
         igniteTarget = 1.0;
         renderFrame(0);
@@ -799,7 +1031,8 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(1, Math.floor(rect.width || canvas.clientWidth || 300));
       const h = Math.max(1, Math.floor(rect.height || canvas.clientHeight || 300));
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const cap = isMobileBudget() ? 1.5 : 1.75;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
       renderer.setSize(w, h, false);
       glyphUniforms.uRatio.value = renderer.getPixelRatio();
       camera.aspect = w / h;
@@ -821,7 +1054,11 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
     function onMq() {
       if (reducedMotion === undefined) {
         motionEnabled = !mqReduced.matches;
-        if (!motionEnabled) stageName = 'full';
+        if (!motionEnabled) {
+          stageName = 'full';
+          progressTarget = 1;
+          maxTextProgress = 1;
+        }
         syncLoop();
       }
     }
@@ -852,6 +1089,22 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
     };
   }
 
+  function setProgress(t) {
+    scrollDriven = true;
+    const prev = progressTarget;
+    progressTarget = motionEnabled ? clamp01(t) : 1;
+    const snap = computeStateSnapshot(progressTarget);
+    stageName = snap.phase === 'box' ? 'embers' : snap.phase === 'io' ? 'full' : 'ouija';
+    if (inner) {
+      if (!motionEnabled) {
+        inner.renderStatic();
+      } else if (Math.abs(progressTarget - prev) > 0.35) {
+        inner.triggerImpact(0.45);
+      }
+    }
+    return snap;
+  }
+
   function ignite(stage) {
     const normalized = normalizeStage(stage);
     if (!normalized) return stageName;
@@ -873,6 +1126,7 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
   }
 
   return {
+    setProgress,
     select(id) {
       selectedId = normalizeId(id);
       if (inner) {
@@ -883,7 +1137,11 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
     ignite,
     setMotion(enabled) {
       motionEnabled = Boolean(enabled);
-      if (!motionEnabled) stageName = 'full';
+      if (!motionEnabled) {
+        stageName = 'full';
+        progressTarget = 1;
+        maxTextProgress = 1;
+      }
       if (inner) inner.syncLoop();
     },
     pulseTone,
@@ -892,6 +1150,9 @@ export function mount(el, { skin = '13ghosts', text = K_TEXT, reducedMotion } = 
     },
     getStage() {
       return stageName;
+    },
+    getState() {
+      return computeStateSnapshot(progressTarget);
     },
     verbatimOk,
     destroy() {

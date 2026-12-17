@@ -24,16 +24,18 @@ test('K_TEXT matches Lilith plan ouija-pill.md verbatim when present', () => {
   assert.equal(K_TEXT, expected);
 });
 
-test('ouija-pill.js has zero external URLs, zero autoplay, and zero window globals', () => {
+test('ouija-pill.js has zero external URLs, zero autoplay, zero wheel hijacking, and handles context lost', () => {
   const src = readFileSync(join(here, 'ouija-pill.js'), 'utf8');
   assert.equal(/https?:\/\//i.test(src), false, 'Must not contain external URLs');
   assert.equal(/autoplay/i.test(src), false, 'Must not use autoplay');
   assert.equal(/window\.\w+\s*=(?!=)/.test(src), false, 'Must not pollute window globals');
+  assert.equal(/addEventListener\(\s*['"]wheel['"]/.test(src), false, 'Must not hijack wheel scroll');
   assert.equal(/webglcontextlost/.test(src), true, 'Must handle webglcontextlost');
 });
 
 test('mount(null, opts) returns clean API and preserves verbatim text', () => {
   const api = mount(null, { skin: '13ghosts', text: K_TEXT, reducedMotion: true });
+  assert.equal(typeof api.setProgress, 'function');
   assert.equal(typeof api.select, 'function');
   assert.equal(typeof api.ignite, 'function');
   assert.equal(typeof api.setMotion, 'function');
@@ -63,6 +65,61 @@ test('ignite(stage) advances fire stages with motion and locks to full under red
   const reduced = mount(null, { skin: 'lempyra', text: K_TEXT, reducedMotion: true });
   assert.equal(reduced.getStage(), 'full');
   assert.equal(reduced.ignite('ouija'), 'full');
+  reduced.destroy();
+});
+
+test('setProgress(t) handles bounds, out-of-range, abrupt jumps, monotonic textProgress, readability dim, and reducedMotion -> t=1', () => {
+  const live = mount(null, { skin: '13ghosts', text: K_TEXT, reducedMotion: false });
+
+  // Lower bound & out-of-range
+  const s0 = live.setProgress(0);
+  assert.equal(s0.progress, 0);
+  assert.equal(s0.phase, 'box');
+  assert.equal(s0.textProgress, 0);
+  assert.equal(s0.interactive, false);
+
+  assert.equal(live.setProgress(-0.75).progress, 0);
+  assert.equal(live.setProgress(Number.NaN).progress, 0);
+  assert.equal(live.setProgress(-Infinity).progress, 0);
+
+  // Mid-text band: readability dim active, phase unfold
+  const sMid = live.setProgress(0.45);
+  assert.equal(sMid.phase, 'unfold');
+  assert.ok(sMid.textProgress > 0.4 && sMid.textProgress < 0.6);
+  assert.ok(sMid.textDim > 0.3, 'Expected readability dim during text band');
+  assert.equal(sMid.interactive, false);
+
+  // Abrupt jump backward: progress & phase follow scroll, but textProgress stays monotonic (never untypes)
+  const sBack = live.setProgress(0.1);
+  assert.equal(sBack.progress, 0.1);
+  assert.equal(sBack.phase, 'box');
+  assert.equal(sBack.textProgress, sMid.textProgress);
+
+  // Abrupt jump forward beyond upper bound -> clamped to 1, climax IO, interactive, full brightness
+  const sMax = live.setProgress(2.5);
+  assert.equal(sMax.progress, 1);
+  assert.equal(sMax.phase, 'io');
+  assert.equal(sMax.textProgress, 1);
+  assert.equal(sMax.interactive, true);
+  assert.equal(sMax.textDim, 0);
+
+  // Pause locks to t=1
+  live.setMotion(false);
+  const sPaused = live.setProgress(0.05);
+  assert.equal(sPaused.progress, 1);
+  assert.equal(sPaused.phase, 'io');
+  assert.equal(sPaused.textProgress, 1);
+  assert.equal(sPaused.interactive, true);
+  live.destroy();
+
+  // reducedMotion -> always t=1 (box open & still)
+  const reduced = mount(null, { skin: 'lempyra', text: K_TEXT, reducedMotion: true });
+  const r0 = reduced.setProgress(0);
+  assert.equal(r0.progress, 1);
+  assert.equal(r0.phase, 'io');
+  assert.equal(r0.textProgress, 1);
+  assert.equal(r0.interactive, true);
+  assert.equal(r0.textDim, 0);
   reduced.destroy();
 });
 
