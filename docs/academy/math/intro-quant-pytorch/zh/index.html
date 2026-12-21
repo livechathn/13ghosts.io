@@ -1,5 +1,7 @@
 <!doctype html>
-<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh-Hans"><head>
+<meta charset="utf-8">
+<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>收益率、张量与一个最小模型</title><link rel="canonical" href="https://13ghosts.io/academy/math/intro-quant-pytorch/zh/">
 <link rel="alternate" hreflang="es" href="https://13ghosts.io/academy/math/intro-quant-pytorch/">
 <link rel="alternate" hreflang="zh-Hans" href="https://13ghosts.io/academy/math/intro-quant-pytorch/zh/">
@@ -8,6 +10,11 @@
 <script defer src="../lesson-language.js"></script>
 <script type="module" src="../lab.js"></script><script defer src="../figuras-vivas.js"></script>
 <script type="module" src="../quant-glyphs.js"></script>
+
+<meta property="og:image" content="https://13ghosts.io/assets/social-fullfield-v03-20261020.jpg">
+<meta property="og:image:alt" content="The red geometric ASCII entity of 13ghosts.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://13ghosts.io/assets/social-fullfield-v03-20261020.jpg">
 </head><body data-fig-csv="../btc-usdt-diario.csv"><header class="bar"><div class="wrap"><a class="brand" href="../../../../">13<span>GHOSTS</span></a><a href="../../../">Academy</a><span>Math</span></div></header><main class="wrap"><nav class="lesson-languages" data-lesson-languages aria-label="Idioma de la lección"><a href="../?lang=es" lang="es" hreflang="es">Español</a><a href="./?lang=zh" lang="zh-Hans" hreflang="zh-Hans" aria-current="page">中文</a></nav><header class="intro"><div class="quant-glyph-field" aria-hidden="true"></div><p class="eyebrow">Academy / Math / 00</p><h1>收益率、张量与一个最小模型</h1><p class="heading-pinyin" lang="zh-Latn">shōu yì lǜ、 zhāng liàng yǔ yí gè zuì xiǎo mó xíng</p><p class="heading-es" lang="es">Rentabilidad, tensores y un modelo mínimo</p><div class="zh-block"><p class="zh-text">用 BTC/USDT 的真实价格训练一个线性模型。然后衡量它是否比“明天的价格等于今天”这个假设预测效果更好。</p><p class="pinyin" lang="zh-Latn">yòng BTC/USDT de zhēn shí jià gé xùn liàn yí gè xiàn xìng mó xíng。 rán hòu héng liáng tā shì fǒu bǐ“míng tiān de jià gé děng yú jīn tiān” zhè ge jiǎ shè yù cè xiào guǒ gèng hǎo。</p><p class="translation" lang="es">Entrena un modelo lineal con precios reales de BTC/USDT. Después mide si predice mejor que asumir que el precio de mañana será igual al de hoy.</p></div>
 <div class="zh-block"><p class="zh-text">作者 Linder · Python + PyTorch · 2 小时 · 免费访问</p><p class="pinyin" lang="zh-Latn">zuò zhě Linder · Python + PyTorch · 2 xiǎo shí · miǎn fèi fǎng wèn</p><p class="translation" lang="es">Por Linder · Python + PyTorch · 2 horas · Acceso libre</p></div></header><section class="lab" aria-labelledby="lab-title">
 <header class="lab-head"><div><p class="eyebrow">交互实验室 · jiāo hù shí yàn shì · Laboratorio interactivo</p><h2 id="lab-title">用五天预测第六天</h2></div><span class="market">BTC / USDT</span></header>
