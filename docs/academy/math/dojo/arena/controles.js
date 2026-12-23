@@ -4,6 +4,23 @@
  * Enter confirma o salta pasos; Escape pausa/puertas; teclas 1..N eligen puertas u opciones.
  */
 
+export function debeHabilitarOpciones({
+  fase,
+  tipoEntrada,
+  estadoReloj,
+  esperandoContinuar = false,
+  animando = false,
+} = {}) {
+  const enJuego = fase === 'forma' || fase === 'combate' || fase === 'forma_repaso' || fase === 'guardian';
+  return Boolean(
+    enJuego
+    && tipoEntrada === 'opcion'
+    && estadoReloj === 'respondiendo'
+    && !esperandoContinuar
+    && !animando
+  );
+}
+
 export function montarControles({
   input,
   keypad,
@@ -115,6 +132,10 @@ export function montarControles({
       return;
     }
     if (ev.key === 'Enter') {
+      // Respeta la activación nativa cuando un botón tiene el foco
+      if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+        return;
+      }
       ev.preventDefault();
       if (onConfirmar) onConfirmar();
       return;

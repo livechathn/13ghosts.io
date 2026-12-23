@@ -8,7 +8,7 @@ import { crearSesion } from './motor/sesion.js';
 import { PUERTAS, puertasAbiertas } from './motor/registro.js';
 import { TEXTOS, interpolar, textoPaso, textoPregunta } from './textos.js';
 import { crearSonido } from './arena/sonido.js';
-import { montarControles } from './arena/controles.js';
+import { montarControles, debeHabilitarOpciones } from './arena/controles.js';
 import { montarSimple } from './arena/simple.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -361,9 +361,9 @@ function habilitarEscritura() {
   dom.input.placeholder = T().inputPlaceholder;
   dom.input.disabled = esOpcion;
   dom.btnConfirmar.disabled = esOpcion;
-  controles.setOpcionesHabilitadas(esOpcion);
   controles.limpiar();
   sesion.listoParaEscribir();
+  actualizarHUD();
   controles.enfocar();
   actualizarBarraTiempo();
 }
@@ -448,6 +448,13 @@ function actualizarHUD() {
   dom.fuentesNota.hidden = st.fase !== 'seleccion';
 
   const enJuego = st.fase === 'forma' || st.fase === 'combate' || st.fase === 'forma_repaso' || st.fase === 'guardian';
+  controles.setOpcionesHabilitadas(debeHabilitarOpciones({
+    fase: st.fase,
+    tipoEntrada: st.puertaObj?.entrada?.tipo,
+    estadoReloj: st.estadoReloj,
+    esperandoContinuar: st.esperandoContinuar,
+    animando: Boolean(animTimer || animSuspendidaCb),
+  }));
   dom.panelPortada.hidden = st.fase !== 'portada';
   dom.panelEntrada.hidden = !enJuego || st.estadoReloj === 'pausa';
   dom.panelPausa.hidden = st.estadoReloj !== 'pausa';
@@ -824,9 +831,7 @@ dom.btnIdioma.addEventListener('click', () => {
   if (vista) vista.cambiarIdioma(idioma);
   const st = sesion.obtenerEstado();
   if (st.puertaObj?.entrada?.tipo === 'opcion') {
-    const estabaHab = st.estadoReloj === 'respondiendo' && !st.esperandoContinuar;
     configurarControlesPuerta(st.puertaObj);
-    controles.setOpcionesHabilitadas(estabaHab);
   }
   // Re-traduce al instante la frase visible, la etiqueta superior, #anuncio-sr y también lo guardado en pausa
   dom.frase.textContent = fraseFnActual() || '';

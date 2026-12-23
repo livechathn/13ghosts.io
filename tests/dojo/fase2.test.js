@@ -141,11 +141,13 @@ function validarPasos(puerta, tecId, cuenta, pasos) {
         assert.ok(typeof ptpl === 'string' && ptpl.length > 0, `Falta pregunta ${lang} para ${paso.pregunta}`);
         const prend = interpolar(ptpl, paso.datos);
         assert.equal(/\{\w+\}/.test(prend), false, `Placeholder sin sustituir en pregunta ${lang}/${paso.pregunta}: ${prend}`);
-        // La pregunta no debe regalar el valor del hueco cuando es una palabra/número que no está ya en el enunciado
+        // La pregunta no debe regalar el valor del hueco al interpolar (salvo leyenda estática de la plantilla)
         const valHueco = lang === 'en' && fichaHueco.txtEn ? fichaHueco.txtEn : fichaHueco.txt;
         if (valHueco.length >= 2 && !cuenta.texto.includes(valHueco)) {
           const reVal = new RegExp(`\\b${valHueco.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
-          assert.equal(reVal.test(prend), false, `Pregunta (${lang}) regala hueco "${valHueco}": "${prend}"`);
+          if (!reVal.test(ptpl)) {
+            assert.equal(reVal.test(prend), false, `Pregunta (${lang}) regala hueco "${valHueco}": "${prend}"`);
+          }
         }
       }
     }
@@ -355,5 +357,82 @@ test('dia-semana expone fecha en inglés (textoEn y txtEn) con mes abreviado EN 
     });
     assert.equal(pasoAgosto[0].fichas[0].txtEn, '3-Aug-2016');
     assert.match(pasoAgosto[4].fichas[0].txtEn, /-Aug$/);
+  }
+});
+
+test('controles opcion: pausa+idioma+reanudar, pausa+puertas (1-7 eligen puerta), Enter en botón y pausa en animación', async () => {
+  const { debeHabilitarOpciones, montarControles } = await import('../../docs/academy/math/dojo/arena/controles.js');
+
+  // 1) Pregunta activa -> pausa -> cambio de idioma -> reanudar
+  assert.equal(debeHabilitarOpciones({ fase: 'combate', tipoEntrada: 'opcion', estadoReloj: 'respondiendo', esperandoContinuar: false, animando: false }), true);
+  assert.equal(debeHabilitarOpciones({ fase: 'combate', tipoEntrada: 'opcion', estadoReloj: 'pausa', esperandoContinuar: false, animando: false }), false);
+  // Al reanudar vuelve a respondiendo -> habilitadas de nuevo
+  assert.equal(debeHabilitarOpciones({ fase: 'combate', tipoEntrada: 'opcion', estadoReloj: 'respondiendo', esperandoContinuar: false, animando: false }), true);
+
+  // 2) Pausa durante animación -> deshabilitadas incluso al reanudar mientras sigue la animación
+  assert.equal(debeHabilitarOpciones({ fase: 'forma', tipoEntrada: 'opcion', estadoReloj: 'mostrando', esperandoContinuar: false, animando: true }), false);
+  assert.equal(debeHabilitarOpciones({ fase: 'forma', tipoEntrada: 'opcion', estadoReloj: 'respondiendo', esperandoContinuar: false, animando: true }), false);
+
+  // 3) Al salir a selección (Elegir puerta), opciones deshabilitadas y 1-7 eligen puertas; Enter en botón respeta nativo
+  const listenersWin = {};
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const btnFocus = { tagName: 'BUTTON' };
+  const inputMock = { value: '', disabled: true, addEventListener() {}, removeEventListener() {}, focus() {} };
+  const keypadMock = { innerHTML: '', hidden: false, classList: { toggle() {} }, appendChild() {} };
+  const opcionesMock = { innerHTML: '', hidden: true, appendChild() {}, querySelectorAll() { return []; } };
+
+  globalThis.window = {
+    innerWidth: 1280,
+    addEventListener(ev, fn) { listenersWin[ev] = fn; },
+    removeEventListener() {},
+  };
+  globalThis.document = {
+    activeElement: null,
+    createElement() {
+      const lbl = { textContent: '' };
+      return {
+        type: '', className: '', dataset: {}, innerHTML: '', disabled: false,
+        querySelector() { return lbl; },
+        setAttribute() {},
+        addEventListener() {},
+      };
+    },
+  };
+
+  let confirmarLlamado = 0;
+  let opcionElegida = null;
+  let puertaElegida = null;
+
+  try {
+    const ctl = montarControles({
+      input: inputMock,
+      keypad: keypadMock,
+      opcionesEl: opcionesMock,
+      onConfirmar: () => { confirmarLlamado++; },
+      onElegirOpcion: (idx) => { opcionElegida = idx; },
+      onElegirIndice: (idx) => { puertaElegida = idx; return true; },
+    });
+
+    ctl.poblarTeclado(['1', '2', '3', '4', '5', '6', '7'], { tipo: 'opcion', opciones: ['dom', 'lun', 'mar', 'mie', 'jue', 'vie', 'sab'] });
+    ctl.setOpcionesHabilitadas(false); // simula salida a 'seleccion' tras pausa -> Elegir puerta
+
+    let prevent = false;
+    listenersWin.keydown({ key: '3', preventDefault() { prevent = true; } });
+    assert.equal(opcionElegida, null, '1-7 no deben disparar días en selección');
+    assert.equal(puertaElegida, 2, 'tecla 3 debe elegir puerta índice 2 en selección');
+    assert.equal(prevent, true);
+
+    // Enter con un botón enfocado NO debe interceptarse ni llamar onConfirmar
+    globalThis.document.activeElement = btnFocus;
+    let enterPrevent = false;
+    listenersWin.keydown({ key: 'Enter', preventDefault() { enterPrevent = true; } });
+    assert.equal(enterPrevent, false);
+    assert.equal(confirmarLlamado, 0);
+
+    ctl.destroy();
+  } finally {
+    globalThis.window = prevWin;
+    globalThis.document = prevDoc;
   }
 });
