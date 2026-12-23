@@ -1,0 +1,719 @@
+/**
+ * Motor de sesión del Dojo: única dueña de fases, velas, reloj, ritmo, repaso, Guardián y comparación.
+ * JS puro ESM sin DOM ni three.js. Recibe el reloj `ahora()` desde fuera.
+ */
+
+import { crearRng } from './azar.js';
+import { puertaPorId } from './registro.js';
+
+export const TOTAL_PUESTOS = 12;
+export const MAX_VELAS = 3;
+export const GUARDIAN_RACHA_OBJETIVO = 5;
+export const PLAZO_INICIAL_MS = 20000;
+export const PLAZO_MIN_MS = 4000;
+export const PLAZO_MAX_MS = 25000;
+
+export function mediana(valores) {
+  if (!valores || valores.length === 0) return null;
+  const ord = valores.slice().sort((a, b) => a - b);
+  const mid = Math.floor(ord.length / 2);
+  return ord.length % 2 === 1 ? ord[mid] : (ord[mid - 1] + ord[mid]) / 2;
+}
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+export function crearSesion(opciones = {}) {
+  const ahora = typeof opciones.ahora === 'function' ? opciones.ahora : () => Date.now();
+  const onEvento = typeof opciones.onEvento === 'function' ? opciones.onEvento : null;
+  const primeraVisita = opciones.primeraVisita !== false;
+  const semillaBase = opciones.semilla ?? 13;
+
+  let rng = crearRng(semillaBase);
+  let puerta = puertaPorId(opciones.puertaId || 'suma');
+  if (!puerta || puerta.estado !== 'abierta') {
+    throw new Error(`Puerta inválida o sellada: ${opciones.puertaId}`);
+  }
+
+  let fase = primeraVisita ? 'portada' : 'seleccion';
+  let estadoReloj = 'mostrando'; // 'respondiendo' | 'mostrando' | 'pausa'
+  let estadoAntesDePausa = 'mostrando';
+
+  let turno = 0;
+  let puestoCombate = 0; // 1..12
+  let indiceForma = 0;
+  let destinoTrasFormaRepaso = 'combate'; // 'combate' | 'guardian'
+  let velas = MAX_VELAS;
+  let rachaCombate = 0;
+  let rachaGuardian = 0;
+  let intentosGuardian = 0;
+  let fallosGuardian = 0;
+
+  let plazoMs = PLAZO_INICIAL_MS;
+  let tiemposRitmo = []; // últimos 5 aciertos de combate normal (no Forma, no repaso, no Guardián)
+  let niveles = {}; // { tecnicaId: 1..4 }
+  let rachaRapida = {}; // { tecnicaId: count }
+  let rachaFallos = {}; // { tecnicaId: count }
+  let statsTecnica = {}; // { tecnicaId: { aciertos, fallos } }
+  let ultimaTecnicaFallada = null;
+
+  let colaRepaso = new Map(); // puesto (1..12) -> { tecnica, nivel }
+  let paresCongelados = []; // puestos 1..5 -> { tecnica, nivel, plazoMs, inicioMs, inicioAcierto, guardianMs, guardianAcierto }
+  let guardianParActual = 0;
+  let textosVistos = new Set();
+  let contadorCuentas = 0;
+
+  let cuentaActual = null;
+  let esRepasoActual = false;
+  let plazoActualMs = PLAZO_INICIAL_MS;
+  let intentoResuelto = false;
+  let esperandoContinuar = false;
+
+  // Reloj interno: solo avanza en estadoReloj === 'respondiendo'
+  let acumuladoMs = 0;
+  let inicioTramoMs = null;
+
+  let ultimoResultado = null;
+  let resumenFinal = null;
+  const suscriptores = new Set();
+  if (onEvento) suscriptores.add(onEvento);
+
+  function inicializarContadores() {
+    rng = crearRng(semillaBase);
+    turno = 0;
+    puestoCombate = 0;
+    indiceForma = 0;
+    destinoTrasFormaRepaso = 'combate';
+    velas = MAX_VELAS;
+    rachaCombate = 0;
+    rachaGuardian = 0;
+    intentosGuardian = 0;
+    fallosGuardian = 0;
+    plazoMs = PLAZO_INICIAL_MS;
+    tiemposRitmo = [];
+    niveles = {};
+    rachaRapida = {};
+    rachaFallos = {};
+    statsTecnica = {};
+    ultimaTecnicaFallada = null;
+    colaRepaso = new Map();
+    paresCongelados = [];
+    guardianParActual = 0;
+    textosVistos = new Set();
+    contadorCuentas = 0;
+    cuentaActual = null;
+    esRepasoActual = false;
+    plazoActualMs = PLAZO_INICIAL_MS;
+    intentoResuelto = false;
+    esperandoContinuar = false;
+    acumuladoMs = 0;
+    inicioTramoMs = null;
+    ultimoResultado = null;
+    resumenFinal = null;
+
+    for (const tec of puerta.tecnicas) {
+      niveles[tec.id] = 1;
+      rachaRapida[tec.id] = 0;
+      rachaFallos[tec.id] = 0;
+      statsTecnica[tec.id] = { aciertos: 0, fallos: 0 };
+    }
+  }
+
+  inicializarContadores();
+
+  function emitir(tipo, extra = {}) {
+    const payload = {
+      tipo,
+      fase,
+      turno,
+      cuentaId: cuentaActual ? cuentaActual.id : null,
+      tecnica: cuentaActual ? cuentaActual.tecnica : null,
+      nivel: cuentaActual ? cuentaActual.nivel : null,
+      ms: extra.ms ?? null,
+      motivo: extra.motivo ?? null,
+      ...extra,
+    };
+    for (const fn of suscriptores) fn(payload);
+  }
+
+  function suscribir(fn) {
+    suscriptores.add(fn);
+    return () => suscriptores.delete(fn);
+  }
+
+  function usaReloj() {
+    return fase === 'combate' || fase === 'guardian';
+  }
+
+  function transcurridoMs() {
+    if (!usaReloj()) return 0;
+    if (estadoReloj === 'respondiendo' && inicioTramoMs !== null) {
+      return acumuladoMs + Math.max(0, ahora() - inicioTramoMs);
+    }
+    return acumuladoMs;
+  }
+
+  function restanteMs() {
+    if (!usaReloj()) return null;
+    return Math.max(0, plazoActualMs - transcurridoMs());
+  }
+
+  function congelarReloj() {
+    if (estadoReloj === 'respondiendo' && inicioTramoMs !== null) {
+      acumuladoMs += Math.max(0, ahora() - inicioTramoMs);
+      inicioTramoMs = null;
+    }
+  }
+
+  function tecnicaPorId(tecId) {
+    return puerta.tecnicas.find((t) => t.id === tecId) || puerta.tecnicas[0];
+  }
+
+  function generarCuentaUnica(tecId, nivel) {
+    const tec = tecnicaPorId(tecId);
+    let generada = null;
+    let seedUsada = 0;
+
+    for (let i = 0; i < 64; i++) {
+      seedUsada = (rng.entero(1, 0x7fffffff) ^ (++contadorCuentas * 2654435761)) >>> 0;
+      const subRng = crearRng(seedUsada);
+      const base = tec.generar(subRng, nivel);
+      if (!textosVistos.has(base.texto)) {
+        generada = base;
+        break;
+      }
+    }
+    if (!generada) {
+      // Garantía absoluta de avance incluso en espacios pequeños
+      seedUsada = (++contadorCuentas * 2654435761) >>> 0;
+      generada = tec.generar(crearRng(seedUsada), nivel);
+    }
+
+    textosVistos.add(generada.texto);
+    const cuenta = {
+      id: `${puerta.id}.${tec.id}:${seedUsada.toString(16)}`,
+      puerta: puerta.id,
+      tecnica: tec.id,
+      nivel,
+      seed: seedUsada,
+      datos: generada.datos,
+      texto: generada.texto,
+      respuesta: generada.respuesta,
+      pasos: [],
+    };
+    cuenta.pasos = tec.pasos(cuenta);
+    return cuenta;
+  }
+
+  function obtenerPasoConHueco(cuenta) {
+    if (!cuenta) return null;
+    const idx = cuenta.pasos.findIndex((p) => p.hueco !== null);
+    if (idx === -1) return null;
+    const paso = cuenta.pasos[idx];
+    const ficha = paso.fichas.find((f) => f.id === paso.hueco);
+    if (!ficha) return null;
+    return {
+      indicePaso: idx,
+      paso,
+      ficha,
+      valorEsperado: puerta.entrada.leer(ficha.txt),
+    };
+  }
+
+  function prepararCuenta(tecId, nivel, plazo, esRepaso = false) {
+    turno++;
+    esRepasoActual = esRepaso;
+    plazoActualMs = plazo;
+    intentoResuelto = false;
+    esperandoContinuar = false;
+    ultimoResultado = null;
+    acumuladoMs = 0;
+    inicioTramoMs = null;
+    estadoReloj = 'mostrando';
+
+    cuentaActual = generarCuentaUnica(tecId, nivel);
+    emitir('cuenta', { ms: 0, motivo: null, esRepaso });
+    return cuentaActual;
+  }
+
+  function tecnicaMasFloja() {
+    let peor = puerta.tecnicas[0].id;
+    let peorScore = Infinity;
+    for (const tec of puerta.tecnicas) {
+      const s = statsTecnica[tec.id];
+      const total = s.aciertos + s.fallos;
+      const tasa = total === 0 ? 1 : s.aciertos / total;
+      // Priorizamos menor tasa de aciertos; en empate, más fallos; luego la última fallada
+      const score = tasa - s.fallos * 0.001 - (tec.id === ultimaTecnicaFallada ? 0.0001 : 0);
+      if (score < peorScore) {
+        peorScore = score;
+        peor = tec.id;
+      }
+    }
+    return peor;
+  }
+
+  function cambiarFase(nuevaFase) {
+    fase = nuevaFase;
+    emitir('fase', { ms: null, motivo: null });
+  }
+
+  function iniciarPartida(puertaId = puerta.id) {
+    const p = puertaPorId(puertaId);
+    if (!p || p.estado !== 'abierta') {
+      throw new Error(`Puerta inválida o sellada: ${puertaId}`);
+    }
+    puerta = p;
+    inicializarContadores();
+    emitir('inicio', { ms: 0, motivo: null });
+    cambiarFase('forma');
+    indiceForma = 0;
+    const tec = puerta.tecnicas[0];
+    prepararCuenta(tec.id, 1, PLAZO_INICIAL_MS, false);
+    return obtenerEstado();
+  }
+
+  function jugar() {
+    return iniciarPartida(puerta.id);
+  }
+
+  function elegirPuerta(puertaId) {
+    return iniciarPartida(puertaId);
+  }
+
+  function irASeleccion() {
+    congelarReloj();
+    cuentaActual = null;
+    estadoReloj = 'mostrando';
+    cambiarFase('seleccion');
+    return obtenerEstado();
+  }
+
+  function listoParaEscribir() {
+    if (!cuentaActual || intentoResuelto || estadoReloj === 'pausa') return false;
+    estadoReloj = 'respondiendo';
+    if (usaReloj()) {
+      inicioTramoMs = ahora();
+    }
+    return true;
+  }
+
+  function pausar() {
+    if (estadoReloj === 'pausa' || fase === 'portada' || fase === 'seleccion' || fase === 'fin') {
+      return false;
+    }
+    congelarReloj();
+    estadoAntesDePausa = estadoReloj;
+    estadoReloj = 'pausa';
+    emitir('pausa', { ms: acumuladoMs, motivo: null, pausado: true });
+    return true;
+  }
+
+  function reanudar() {
+    if (estadoReloj !== 'pausa') return false;
+    estadoReloj = estadoAntesDePausa;
+    if (estadoReloj === 'respondiendo' && usaReloj()) {
+      inicioTramoMs = ahora();
+    }
+    emitir('pausa', { ms: acumuladoMs, motivo: null, pausado: false });
+    return true;
+  }
+
+  function recalcularPlazo() {
+    if (tiemposRitmo.length === 0) {
+      plazoMs = PLAZO_INICIAL_MS;
+      return;
+    }
+    const med = mediana(tiemposRitmo);
+    plazoMs = clamp(Math.round(1.8 * med), PLAZO_MIN_MS, PLAZO_MAX_MS);
+  }
+
+  function actualizarRitmoAcierto(tecId, ms, plazoUsado) {
+    // Forma, repasos y Guardián NO alimentan el ritmo
+    if (fase !== 'combate' || esRepasoActual) return;
+
+    tiemposRitmo.push(ms);
+    if (tiemposRitmo.length > 5) tiemposRitmo.shift();
+    recalcularPlazo();
+
+    rachaFallos[tecId] = 0;
+    if (ms < 0.6 * plazoUsado) {
+      rachaRapida[tecId] = (rachaRapida[tecId] || 0) + 1;
+      if (rachaRapida[tecId] >= 3) {
+        rachaRapida[tecId] = 0;
+        if (niveles[tecId] < 4) {
+          niveles[tecId] += 1;
+          emitir('nivel', { ms, motivo: null, tecnica: tecId, nivel: niveles[tecId], cambio: 1 });
+        }
+      }
+    } else {
+      rachaRapida[tecId] = 0;
+    }
+  }
+
+  function actualizarRitmoFallo(tecId, ms) {
+    if (fase !== 'combate' || esRepasoActual) return;
+
+    rachaRapida[tecId] = 0;
+    rachaFallos[tecId] = (rachaFallos[tecId] || 0) + 1;
+    if (rachaFallos[tecId] >= 2) {
+      rachaFallos[tecId] = 0;
+      if (niveles[tecId] > 1) {
+        niveles[tecId] -= 1;
+        emitir('nivel', { ms, motivo: null, tecnica: tecId, nivel: niveles[tecId], cambio: -1 });
+      }
+    }
+  }
+
+  function programarRepaso(tecId, nivel) {
+    if (fase !== 'combate') return;
+    let destino = puestoCombate + 3;
+    while (destino <= TOTAL_PUESTOS && colaRepaso.has(destino)) {
+      destino++;
+    }
+    if (destino <= TOTAL_PUESTOS) {
+      colaRepaso.set(destino, { tecnica: tecId, nivel });
+    }
+  }
+
+  function siguientePuestoCombate() {
+    if (puestoCombate >= TOTAL_PUESTOS) {
+      entrarAGuardian();
+      return;
+    }
+    puestoCombate++;
+    if (colaRepaso.has(puestoCombate)) {
+      const rep = colaRepaso.get(puestoCombate);
+      colaRepaso.delete(puestoCombate);
+      prepararCuenta(rep.tecnica, rep.nivel, plazoMs, true);
+    } else {
+      const tec = puerta.tecnicas[(puestoCombate - 1) % puerta.tecnicas.length];
+      const nv = niveles[tec.id];
+      prepararCuenta(tec.id, nv, plazoMs, false);
+    }
+  }
+
+  function entrarAGuardian() {
+    colaRepaso.clear();
+    rachaGuardian = 0;
+    guardianParActual = 0;
+    cambiarFase('guardian');
+    prepararSiguienteGuardian();
+  }
+
+  function prepararSiguienteGuardian() {
+    const par = paresCongelados[guardianParActual % paresCongelados.length];
+    prepararCuenta(par.tecnica, par.nivel, par.plazoMs, false);
+  }
+
+  function calcularComparacion() {
+    const antes = [];
+    const despues = [];
+    for (const par of paresCongelados) {
+      if (par.inicioAcierto && par.guardianAcierto) {
+        antes.push(par.inicioMs);
+        despues.push(par.guardianMs);
+      }
+    }
+    if (antes.length < 3) {
+      return {
+        disponible: false,
+        pares: antes.length,
+        medianaAntesMs: null,
+        medianaDespuesMs: null,
+        deltaMs: null,
+        mejoro: null,
+        intentosGuardian,
+        fallosGuardian,
+      };
+    }
+    const medAntes = Math.round(mediana(antes));
+    const medDespues = Math.round(mediana(despues));
+    const deltaMs = medDespues - medAntes;
+    return {
+      disponible: true,
+      pares: antes.length,
+      medianaAntesMs: medAntes,
+      medianaDespuesMs: medDespues,
+      deltaMs,
+      mejoro: deltaMs < 0,
+      intentosGuardian,
+      fallosGuardian,
+    };
+  }
+
+  function finalizarPartida() {
+    congelarReloj();
+    estadoReloj = 'mostrando';
+    resumenFinal = {
+      puerta: puerta.id,
+      comparacion: calcularComparacion(),
+      statsTecnica: JSON.parse(JSON.stringify(statsTecnica)),
+      niveles: { ...niveles },
+      puestosCompletados: puestoCombate,
+    };
+    cambiarFase('fin');
+    emitir('fin', { ms: null, motivo: null, resumen: resumenFinal });
+  }
+
+  function registrarParCongelado(acierto, ms) {
+    if (fase === 'combate' && puestoCombate >= 1 && puestoCombate <= 5) {
+      paresCongelados[puestoCombate - 1] = {
+        indice: puestoCombate - 1,
+        tecnica: cuentaActual.tecnica,
+        nivel: cuentaActual.nivel,
+        plazoMs: plazoActualMs,
+        inicioMs: ms,
+        inicioAcierto: acierto,
+        guardianMs: null,
+        guardianAcierto: false,
+      };
+    }
+  }
+
+  function resolverIntento(acierto, motivo, ms) {
+    intentoResuelto = true;
+    esperandoContinuar = true;
+    congelarReloj();
+    estadoReloj = 'mostrando';
+
+    const tecId = cuentaActual.tecnica;
+
+    if (fase === 'combate') {
+      if (acierto) {
+        statsTecnica[tecId].aciertos += 1;
+        rachaCombate += 1;
+        registrarParCongelado(true, ms);
+        actualizarRitmoAcierto(tecId, ms, plazoActualMs);
+        ultimoResultado = { acierto: true, motivo: null, ms, respuesta: cuentaActual.respuesta };
+        emitir('acierto', { ms, motivo: null });
+      } else {
+        statsTecnica[tecId].fallos += 1;
+        ultimaTecnicaFallada = tecId;
+        rachaCombate = 0;
+        velas = Math.max(0, velas - 1);
+        registrarParCongelado(false, ms);
+        actualizarRitmoFallo(tecId, ms);
+        programarRepaso(tecId, cuentaActual.nivel);
+        ultimoResultado = { acierto: false, motivo, ms, respuesta: cuentaActual.respuesta };
+        emitir('fallo', { ms, motivo });
+      }
+      return { valida: true, acierto, motivo, ms, velas, fase };
+    }
+
+    if (fase === 'guardian') {
+      intentosGuardian += 1;
+      const par = paresCongelados[guardianParActual % paresCongelados.length];
+      if (acierto) {
+        statsTecnica[tecId].aciertos += 1;
+        par.guardianMs = ms;
+        par.guardianAcierto = true;
+        rachaGuardian += 1;
+        guardianParActual += 1;
+        ultimoResultado = { acierto: true, motivo: null, ms, respuesta: cuentaActual.respuesta };
+        emitir('acierto', { ms, motivo: null });
+      } else {
+        statsTecnica[tecId].fallos += 1;
+        ultimaTecnicaFallada = tecId;
+        fallosGuardian += 1;
+        rachaGuardian = 0;
+        guardianParActual = 0;
+        velas = Math.max(0, velas - 1);
+        ultimoResultado = { acierto: false, motivo, ms, respuesta: cuentaActual.respuesta };
+        emitir('fallo', { ms, motivo });
+      }
+      return { valida: true, acierto, motivo, ms, velas, fase, rachaGuardian };
+    }
+
+    return { valida: true, acierto, motivo, ms, velas, fase };
+  }
+
+  function tick() {
+    if (!usaReloj() || estadoReloj !== 'respondiendo' || intentoResuelto || !cuentaActual) {
+      return null;
+    }
+    const ms = transcurridoMs();
+    if (ms >= plazoActualMs) {
+      return resolverIntento(false, 'tiempo', plazoActualMs);
+    }
+    return null;
+  }
+
+  function responder(texto) {
+    if (!cuentaActual || intentoResuelto || estadoReloj === 'pausa') {
+      return { valida: false, motivo: null };
+    }
+
+    // En combate y Guardián, desde el instante límite gana el tiempo agotado
+    if (usaReloj() && estadoReloj === 'respondiendo') {
+      const msActual = transcurridoMs();
+      if (msActual >= plazoActualMs) {
+        return resolverIntento(false, 'tiempo', plazoActualMs);
+      }
+    }
+
+    const valor = puerta.entrada.leer(texto);
+    if (valor === null) {
+      return { valida: false, motivo: null };
+    }
+
+    if (fase === 'forma' || fase === 'forma_repaso') {
+      const infoHueco = obtenerPasoConHueco(cuentaActual);
+      const esperado = infoHueco ? infoHueco.valorEsperado : cuentaActual.respuesta;
+      const acierto = puerta.entrada.igual(valor, esperado);
+      if (acierto) {
+        intentoResuelto = true;
+        esperandoContinuar = true;
+        estadoReloj = 'mostrando';
+        ultimoResultado = { acierto: true, motivo: null, ms: 0, respuesta: esperado };
+        emitir('acierto', { ms: 0, motivo: null });
+        return { valida: true, acierto: true, motivo: null, ms: 0, velas, fase };
+      }
+      // En Forma un error no consume velas ni alimenta el ritmo; permite reintentar
+      ultimoResultado = { acierto: false, motivo: 'incorrecta', ms: 0, respuesta: esperado };
+      emitir('fallo', { ms: 0, motivo: 'incorrecta' });
+      return { valida: true, acierto: false, motivo: 'incorrecta', ms: 0, velas, fase };
+    }
+
+    if (usaReloj()) {
+      // Si la vista olvidó llamar listoParaEscribir, no arrancamos retroactivamente: ms = transcurridoMs()
+      const ms = Math.round(transcurridoMs());
+      const acierto = puerta.entrada.igual(valor, cuentaActual.respuesta);
+      return resolverIntento(acierto, acierto ? null : 'incorrecta', ms);
+    }
+
+    return { valida: false, motivo: null };
+  }
+
+  function continuar() {
+    if (!esperandoContinuar) return obtenerEstado();
+    esperandoContinuar = false;
+
+    if (fase === 'forma') {
+      indiceForma++;
+      if (indiceForma < puerta.tecnicas.length) {
+        const tec = puerta.tecnicas[indiceForma];
+        prepararCuenta(tec.id, 1, PLAZO_INICIAL_MS, false);
+      } else {
+        cambiarFase('combate');
+        siguientePuestoCombate();
+      }
+      return obtenerEstado();
+    }
+
+    if (fase === 'forma_repaso') {
+      velas = MAX_VELAS;
+      if (destinoTrasFormaRepaso === 'guardian') {
+        rachaGuardian = 0;
+        guardianParActual = 0;
+        cambiarFase('guardian');
+        prepararSiguienteGuardian();
+      } else {
+        cambiarFase('combate');
+        siguientePuestoCombate();
+      }
+      return obtenerEstado();
+    }
+
+    if (fase === 'combate') {
+      if (velas === 0) {
+        destinoTrasFormaRepaso = puestoCombate >= TOTAL_PUESTOS ? 'guardian' : 'combate';
+        cambiarFase('forma_repaso');
+        const floja = tecnicaMasFloja();
+        prepararCuenta(floja, niveles[floja], PLAZO_INICIAL_MS, false);
+        return obtenerEstado();
+      }
+      siguientePuestoCombate();
+      return obtenerEstado();
+    }
+
+    if (fase === 'guardian') {
+      if (rachaGuardian >= GUARDIAN_RACHA_OBJETIVO) {
+        finalizarPartida();
+        return obtenerEstado();
+      }
+      if (velas === 0) {
+        destinoTrasFormaRepaso = 'guardian';
+        cambiarFase('forma_repaso');
+        const floja = tecnicaMasFloja();
+        prepararCuenta(floja, niveles[floja], PLAZO_INICIAL_MS, false);
+        return obtenerEstado();
+      }
+      prepararSiguienteGuardian();
+      return obtenerEstado();
+    }
+
+    return obtenerEstado();
+  }
+
+  function saltarForma() {
+    if (fase === 'forma') {
+      esperandoContinuar = false;
+      cambiarFase('combate');
+      siguientePuestoCombate();
+      return obtenerEstado();
+    }
+    if (fase === 'forma_repaso') {
+      esperandoContinuar = false;
+      velas = MAX_VELAS;
+      if (destinoTrasFormaRepaso === 'guardian') {
+        rachaGuardian = 0;
+        guardianParActual = 0;
+        cambiarFase('guardian');
+        prepararSiguienteGuardian();
+      } else {
+        cambiarFase('combate');
+        siguientePuestoCombate();
+      }
+      return obtenerEstado();
+    }
+    return obtenerEstado();
+  }
+
+  function obtenerEstado() {
+    return {
+      puerta: puerta.id,
+      puertaObj: puerta,
+      fase,
+      estadoReloj,
+      turno,
+      puestoCombate,
+      totalPuestos: TOTAL_PUESTOS,
+      velas,
+      maxVelas: MAX_VELAS,
+      rachaCombate,
+      rachaGuardian,
+      guardianObjetivo: GUARDIAN_RACHA_OBJETIVO,
+      intentosGuardian,
+      fallosGuardian,
+      plazoMs,
+      plazoActualMs,
+      transcurridoMs: Math.round(transcurridoMs()),
+      restanteMs: restanteMs() === null ? null : Math.round(restanteMs()),
+      niveles: { ...niveles },
+      esRepaso: esRepasoActual,
+      colaRepasoPendiente: colaRepaso.size,
+      cuenta: cuentaActual,
+      huecoForma: fase === 'forma' || fase === 'forma_repaso' ? obtenerPasoConHueco(cuentaActual) : null,
+      ultimoResultado,
+      esperandoContinuar,
+      resumenFinal,
+    };
+  }
+
+  return {
+    jugar,
+    elegirPuerta,
+    irASeleccion,
+    listoParaEscribir,
+    responder,
+    continuar,
+    saltarForma,
+    pausar,
+    reanudar,
+    tick,
+    suscribir,
+    obtenerEstado,
+  };
+}
