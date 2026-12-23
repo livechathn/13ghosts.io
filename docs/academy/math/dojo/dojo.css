@@ -275,10 +275,10 @@ input:focus-visible {
   box-shadow: 0 0 12px var(--red);
 }
 
-/* Zona inferior: una frase + controles */
+/* Zona inferior: una frase + controles (por encima del espectro) */
 .hud-bottom {
   position: relative;
-  z-index: 2;
+  z-index: 3;
   grid-row: 3;
   width: 100%;
   max-width: 100%;
@@ -286,18 +286,20 @@ input:focus-visible {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px max(12px, env(safe-area-inset-bottom));
-  background: linear-gradient(0deg, rgba(7, 5, 10, 0.95) 60%, rgba(7, 5, 10, 0));
+  padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(0deg, rgba(7, 5, 10, 0.96) 62%, rgba(7, 5, 10, 0.72) 86%, rgba(7, 5, 10, 0) 100%);
 }
 
 .frase {
   margin: 0;
   min-height: 1.4em;
   max-width: 48ch;
+  padding: 4px 16px;
   text-align: center;
   font: 500 clamp(0.96rem, 1.8vw, 1.4rem)/1.35 system-ui, sans-serif;
   color: var(--text);
-  text-shadow: 0 2px 12px #000;
+  background: radial-gradient(ellipse at center, rgba(7, 5, 10, 0.88) 0%, rgba(7, 5, 10, 0.55) 62%, rgba(7, 5, 10, 0) 100%);
+  text-shadow: 0 2px 14px #000, 0 0 6px #000;
 }
 
 .panel-portada {

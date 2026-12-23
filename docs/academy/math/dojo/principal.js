@@ -87,8 +87,12 @@ let animReanudarCb = null;
 let animSuspendidaCb = null;
 let animVenceEn = 0;
 let animRestanteMs = 0;
-let fraseAntesDePausa = '';
+let fraseFnActual = () => '';
+let fraseFnAntesDePausa = () => '';
+let anuncioFnActual = () => '';
+let anuncioFnAntesDePausa = () => '';
 let cuentaRefAntesDePausa = '';
+let viendoPasoPrevio = false;
 let velasPrevias = 3;
 let relojInterval = null;
 
@@ -135,12 +139,24 @@ function reanudarAnimacion() {
 }
 
 function fijarFrase(txt) {
-  dom.frase.textContent = txt || '';
+  fraseFnActual = typeof txt === 'function' ? txt : () => (txt || '');
+  dom.frase.textContent = fraseFnActual() || '';
 }
 
 function anunciarLector(txt) {
+  anuncioFnActual = typeof txt === 'function' ? txt : () => (txt || '');
   dom.anuncioSr.textContent = '';
-  dom.anuncioSr.textContent = txt || '';
+  dom.anuncioSr.textContent = anuncioFnActual() || '';
+}
+
+function reglaTecnicaCuenta(puertaObj, cuenta) {
+  const pack = puertaObj.textos[idioma] || puertaObj.textos.es;
+  const info = pack?.tecnicas?.[cuenta.tecnica];
+  if (!info) return '';
+  if (info.reglaCeros && cuenta.datos && typeof cuenta.datos.b === 'number' && cuenta.datos.b % 10 === 0) {
+    return info.reglaCeros;
+  }
+  return info.regla || '';
 }
 
 function mostrarCuentaRef(texto) {
@@ -200,7 +216,7 @@ function elegirPuertaDesdeVista(puertaId, abierta) {
   sonido.desbloquear();
   if (!abierta) {
     sonido.tocarFallo(false);
-    fijarFrase(T().selladaFrase);
+    fijarFrase(() => T().selladaFrase);
     return;
   }
   sonido.tocarTecla();
@@ -265,8 +281,7 @@ function correrPasos(cuenta, { duracionTotalMs = 950, alTerminar = null, incluir
       vista.mostrarPaso(paso, { duracion: Math.min(0.28, porPaso / 1000), mostrarHueco: false });
     }
     if (incluirFrases) {
-      const f = textoPaso(st.puertaObj, idioma, paso);
-      if (f) fijarFrase(f);
+      fijarFrase(() => textoPaso(st.puertaObj, idioma, paso));
     }
     idx++;
     programarAnimacion(siguiente, porPaso);
@@ -291,12 +306,15 @@ function correrFormaHastaHueco(st) {
       return;
     }
     cancelarAnimacion();
+    viendoPasoPrevio = false;
     const pasoHueco = cuenta.pasos[info.indicePaso];
     if (vista) vista.mostrarPaso(pasoHueco, { duracion: 0.25, mostrarHueco: true });
-    fijarFrase(textoPregunta(st.puertaObj, idioma, pasoHueco) || T().formaGuia);
+    fijarFrase(() => textoPregunta(st.puertaObj, idioma, pasoHueco) || T().formaGuia);
     habilitarEscritura();
   };
   animSaltarCb = abrirHueco;
+  viendoPasoPrevio = true;
+  dom.input.placeholder = T().miraPlaceholder;
 
   function pasoSiguiente() {
     if (sesion.obtenerEstado().estadoReloj === 'pausa') {
@@ -309,7 +327,7 @@ function correrFormaHastaHueco(st) {
     }
     const p = pasosHastaHueco[idx];
     if (vista) vista.mostrarPaso(p, { duracion: 0.26, mostrarHueco: false });
-    fijarFrase(textoPaso(st.puertaObj, idioma, p));
+    fijarFrase(() => textoPaso(st.puertaObj, idioma, p));
     const esPrevioAlHueco = idx === pasosHastaHueco.length - 2;
     idx++;
     programarAnimacion(pasoSiguiente, esPrevioAlHueco ? 1250 : 760);
@@ -318,6 +336,8 @@ function correrFormaHastaHueco(st) {
 }
 
 function habilitarEscritura() {
+  viendoPasoPrevio = false;
+  dom.input.placeholder = T().inputPlaceholder;
   dom.input.disabled = false;
   dom.btnConfirmar.disabled = false;
   controles.limpiar();
@@ -343,9 +363,9 @@ function presentarCuentaActual() {
 
   if (st.fase === 'forma' || st.fase === 'forma_repaso') {
     mostrarCuentaRef(st.cuenta.texto);
-    anunciarLector(interpolar(T().anuncioHueco, { texto: st.cuenta.texto }));
+    anunciarLector(() => interpolar(T().anuncioHueco, { texto: st.cuenta.texto }));
     if (st.fase === 'forma_repaso') {
-      fijarFrase(T().sinVelasFrase);
+      fijarFrase(() => T().sinVelasFrase);
     } else {
       fijarFrase('');
     }
@@ -353,14 +373,14 @@ function presentarCuentaActual() {
   } else {
     mostrarCuentaRef('');
     if (vista) vista.mostrarCuenta(st.cuenta.texto);
-    anunciarLector(interpolar(T().anuncioCuenta, { texto: st.cuenta.texto }));
+    anunciarLector(() => interpolar(T().anuncioCuenta, { texto: st.cuenta.texto }));
     if (st.fase === 'guardian' && st.rachaGuardian === 0 && st.intentosGuardian === 0) {
       sonido.tocarGuardian();
-      fijarFrase(T().guardianEntrada);
+      fijarFrase(() => T().guardianEntrada);
     } else if (st.fase === 'combate' && st.puestoCombate <= 3) {
-      const pack = st.puertaObj.textos[idioma] || st.puertaObj.textos.es;
-      const regla = pack?.tecnicas?.[st.cuenta.tecnica]?.regla || '';
-      fijarFrase(regla);
+      const cuentaRef = st.cuenta;
+      const puertaRef = st.puertaObj;
+      fijarFrase(() => reglaTecnicaCuenta(puertaRef, cuentaRef));
     } else {
       fijarFrase('');
     }
@@ -390,7 +410,7 @@ function actualizarHUD() {
   dom.btnSonido.title = conSonido ? textos.sonidoOn : textos.sonidoOff;
   dom.btnIdioma.textContent = idioma.toUpperCase();
   dom.btnIdioma.setAttribute('aria-label', idioma === 'es' ? 'Idioma: Español' : 'Language: English');
-  dom.input.placeholder = textos.inputPlaceholder;
+  dom.input.placeholder = viendoPasoPrevio ? textos.miraPlaceholder : textos.inputPlaceholder;
   dom.fuentesNota.textContent = textos.fuentesNota;
   dom.fuentesNota.hidden = st.fase !== 'seleccion';
 
@@ -443,20 +463,23 @@ function actualizarHUD() {
       dom.finResumen.dataset.estado = 'neutro';
     } else {
       dom.finComparacion.hidden = false;
-      dom.finValAntes.textContent = `${formatearSeg(comp.medianaAntesMs)} s`;
-      dom.finValDespues.textContent = `${formatearSeg(comp.medianaDespuesMs)} s`;
-      if (comp.deltaMs < 0) {
+      const antesStr = formatearSeg(comp.medianaAntesMs);
+      const despuesStr = formatearSeg(comp.medianaDespuesMs);
+      dom.finValAntes.textContent = `${antesStr} s`;
+      dom.finValDespues.textContent = `${despuesStr} s`;
+      const deltaDec = Number(despuesStr) - Number(antesStr);
+      if (Math.abs(deltaDec) < 0.05) {
+        dom.finResumen.textContent = interpolar(textos.finIgual, { pares: comp.pares });
+        dom.finResumen.dataset.estado = 'neutro';
+      } else if (deltaDec < 0) {
         dom.finResumen.textContent = interpolar(textos.finMejoro, {
-          delta: formatearSeg(Math.abs(comp.deltaMs)),
+          delta: Math.abs(deltaDec).toFixed(1),
           pares: comp.pares,
         });
         dom.finResumen.dataset.estado = 'mejoro';
-      } else if (comp.deltaMs === 0) {
-        dom.finResumen.textContent = interpolar(textos.finIgual, { pares: comp.pares });
-        dom.finResumen.dataset.estado = 'neutro';
       } else {
         dom.finResumen.textContent = interpolar(textos.finEmpeoro, {
-          delta: formatearSeg(comp.deltaMs),
+          delta: deltaDec.toFixed(1),
           pares: comp.pares,
         });
         dom.finResumen.dataset.estado = 'empeoro';
@@ -475,28 +498,34 @@ function sincronizarTodo() {
 
   if (st.fase === 'portada') {
     controles.limpiar();
+    viendoPasoPrevio = false;
     if (vista) {
       vista.prepararCombate({ guardian: false });
       vista.mostrarCuenta('47 + 38');
       vista.fijarRacha(1);
     }
-    fijarFrase(T().portadaFrase);
+    anunciarLector('');
+    fijarFrase(() => T().portadaFrase);
     return;
   }
 
   if (st.fase === 'seleccion') {
     controles.limpiar();
+    viendoPasoPrevio = false;
     if (vista) vista.mostrarPuertas(true);
     const nAbiertas = puertasAbiertas().length;
-    fijarFrase(esTactil() ? T().seleccionFraseTactil : interpolar(T().seleccionFrase, { n: nAbiertas }));
+    anunciarLector('');
+    fijarFrase(() => (esTactil() ? T().seleccionFraseTactil : interpolar(T().seleccionFrase, { n: nAbiertas })));
     return;
   }
 
   if (st.fase === 'fin') {
     controles.limpiar();
+    viendoPasoPrevio = false;
     sonido.tocarVictoria();
     if (vista) vista.fijarRacha(6);
-    fijarFrase(T().finTitulo);
+    anunciarLector(() => T().finTitulo);
+    fijarFrase('');
     return;
   }
 
@@ -519,9 +548,10 @@ function manejarResolucion(res) {
     }
     if (st.fase === 'forma' || st.fase === 'forma_repaso') {
       const pasoHueco = st.huecoForma?.paso;
-      fijarFrase(textoPaso(st.puertaObj, idioma, pasoHueco) || textos.aciertoFrase);
+      const puertaRef = st.puertaObj;
+      fijarFrase(() => textoPaso(puertaRef, idioma, pasoHueco) || T().aciertoFrase);
     } else {
-      fijarFrase(textos.aciertoFrase);
+      fijarFrase(() => T().aciertoFrase);
     }
     actualizarHUD();
 
@@ -537,7 +567,12 @@ function manejarResolucion(res) {
   } else {
     sonido.tocarFallo(res.motivo === 'tiempo');
     if (st.fase === 'forma' || st.fase === 'forma_repaso') {
-      fijarFrase(textos.formaError);
+      const pasoHueco = st.huecoForma?.paso;
+      const puertaRef = st.puertaObj;
+      fijarFrase(() => {
+        const preg = textoPregunta(puertaRef, idioma, pasoHueco);
+        return preg ? `${preg} · ${T().formaError}` : T().formaError;
+      });
       controles.limpiar();
       controles.enfocar();
       return;
@@ -552,12 +587,13 @@ function manejarResolucion(res) {
       void dom.app.offsetWidth;
       dom.app.classList.add('golpe-rojo');
     }
+    const respCorrecta = st.cuenta.respuesta;
     if (st.fase === 'guardian') {
-      fijarFrase(textos.guardianReinicia);
+      fijarFrase(() => T().guardianReinicia);
     } else if (res.motivo === 'tiempo') {
-      fijarFrase(interpolar(textos.falloTiempo, { resp: st.cuenta.respuesta }));
+      fijarFrase(() => interpolar(T().falloTiempo, { resp: respCorrecta }));
     } else {
-      fijarFrase(interpolar(textos.falloIncorrecta, { resp: st.cuenta.respuesta }));
+      fijarFrase(() => interpolar(T().falloIncorrecta, { resp: respCorrecta }));
     }
     actualizarHUD();
 
@@ -588,7 +624,8 @@ function pausarUI() {
   const st = sesion.obtenerEstado();
   if (st.estadoReloj === 'pausa') return false;
   if (st.fase === 'portada' || st.fase === 'seleccion' || st.fase === 'fin') return false;
-  fraseAntesDePausa = dom.frase.textContent;
+  fraseFnAntesDePausa = fraseFnActual;
+  anuncioFnAntesDePausa = anuncioFnActual;
   cuentaRefAntesDePausa = dom.cuentaRef.hidden ? '' : dom.cuentaRef.textContent;
   suspenderAnimacion();
   const ok = sesion.pausar();
@@ -596,7 +633,7 @@ function pausarUI() {
     if (vista) vista.ocultarCuenta(true);
     mostrarCuentaRef('');
     anunciarLector('');
-    fijarFrase(T().pausaFrase);
+    fijarFrase(() => T().pausaFrase);
     actualizarHUD();
   }
   return ok;
@@ -607,7 +644,8 @@ function reanudarUI() {
   if (!ok) return false;
   if (vista) vista.ocultarCuenta(false);
   mostrarCuentaRef(cuentaRefAntesDePausa);
-  fijarFrase(fraseAntesDePausa);
+  fijarFrase(fraseFnAntesDePausa);
+  anunciarLector(anuncioFnAntesDePausa);
   actualizarHUD();
   if (animSuspendidaCb) {
     reanudarAnimacion();
@@ -747,9 +785,11 @@ dom.btnIdioma.addEventListener('click', () => {
   document.documentElement.lang = idioma;
   try { window.localStorage?.setItem('dojo-lang', idioma); } catch { /* bloqueado */ }
   if (vista) vista.cambiarIdioma(idioma);
-  const st = sesion.obtenerEstado();
-  if (st.fase === 'portada') fijarFrase(T().portadaFrase);
-  else if (st.fase === 'seleccion') fijarFrase(esTactil() ? T().seleccionFraseTactil : interpolar(T().seleccionFrase, { n: puertasAbiertas().length }));
+  // Re-traduce al instante la frase visible, #anuncio-sr y también la frase guardada en pausa
+  dom.frase.textContent = fraseFnActual() || '';
+  if (sesion.obtenerEstado().estadoReloj !== 'pausa') {
+    anunciarLector(anuncioFnActual);
+  }
   actualizarHUD();
 });
 

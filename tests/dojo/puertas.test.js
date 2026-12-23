@@ -45,13 +45,24 @@ test('fusionarPuertas prioriza la puerta abierta sobre una sellada con el mismo 
   assert.equal(resInv[0].estado, 'abierta');
 });
 
-test('textos de resta explican los ceros finales y vinculum pregunta cuánto falta', () => {
-  assert.match(puertaResta.textos.es.tecnicas.base.regla, /ceros finales/i);
-  assert.match(puertaResta.textos.en.tecnicas.base.regla, /trailing zeros/i);
-  assert.match(puertaResta.textos.es.pasos['resta.base.nueves'], /ceros finales/i);
-  assert.match(puertaResta.textos.es.pasos['resta.multiplo.nueves'], /ceros finales/i);
+test('textos de resta diferencian sustraendo con y sin cero final, y vinculum pregunta cuánto falta', () => {
+  assert.equal(/ceros finales/i.test(puertaResta.textos.es.tecnicas.base.regla), false);
+  assert.match(puertaResta.textos.es.tecnicas.base.reglaCeros, /ceros finales/i);
+  assert.equal(/trailing zeros/i.test(puertaResta.textos.en.tecnicas.base.regla), false);
+  assert.match(puertaResta.textos.en.tecnicas.base.reglaCeros, /trailing zeros/i);
+  assert.equal(/ceros finales/i.test(puertaResta.textos.es.pasos['resta.base.nueves']), false);
+  assert.match(puertaResta.textos.es.pasos['resta.base.nueves.ceros'], /ceros finales/i);
+  assert.equal(/ceros finales/i.test(puertaResta.textos.es.pasos['resta.multiplo.nueves']), false);
+  assert.match(puertaResta.textos.es.pasos['resta.multiplo.nueves.ceros'], /ceros finales/i);
   assert.match(puertaResta.textos.es.pasos['resta.vinculum.cifras.pregunta'], /falta/i);
   assert.match(puertaResta.textos.en.pasos['resta.vinculum.cifras.pregunta'], /how far/i);
+
+  // Verificar que pasosBase elige clave .ceros SOLO si b termina en 0
+  const tecBase = puertaResta.tecnicas.find((t) => t.id === 'base');
+  const pSinCero = tecBase.pasos({ datos: { a: 1000, b: 357, exp: 3 }, respuesta: 643 });
+  const pConCero = tecBase.pasos({ datos: { a: 1000, b: 350, exp: 3 }, respuesta: 650 });
+  assert.equal(pSinCero[1].clave, 'resta.base.nueves');
+  assert.equal(pConCero[1].clave, 'resta.base.nueves.ceros');
 });
 
 test('entrada.leer rechaza vacías, letras, negativos y decimales', () => {

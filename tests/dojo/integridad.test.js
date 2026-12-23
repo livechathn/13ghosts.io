@@ -60,8 +60,9 @@ test('index.html tiene todos sus recursos locales y todos los IDs que usa princi
   const idxPausa = principal.indexOf("if (st.estadoReloj === 'pausa') {\n    reanudarUI();");
   const idxSaltar = principal.indexOf('if (animSaltarCb) {\n    animSaltarCb();');
   assert.ok(idxPausa > 0 && idxSaltar > idxPausa, 'En manejarConfirmar, la pausa debe comprobarse ANTES que animSaltarCb');
-  assert.ok(principal.includes('fijarFrase(fraseAntesDePausa);'), 'reanudarUI debe restaurar la frase aunque sea vacía');
+  assert.ok(principal.includes('fijarFrase(fraseFnAntesDePausa);'), 'reanudarUI debe restaurar la frase (función) aunque sea vacía');
   assert.ok(principal.includes('animRestanteMs = Math.max(40'), 'suspenderAnimacion debe conservar el tiempo restante del paso');
+  assert.ok(principal.includes('Math.abs(deltaDec) < 0.05'), 'Cierre debe mostrar Sin cambio si ambos tiempos redondean igual a 1 décima');
 });
 
 test('CSS garantiza [hidden] !important y controles acotados para móvil 320px/390px', () => {

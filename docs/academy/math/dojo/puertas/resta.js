@@ -150,9 +150,10 @@ function pasosBase(cuenta) {
   const huecoId = `r${ultimoNoCero}`;
   const ultimoDig = cifras[ultimoNoCero].d;
 
+  const conCeros = b % 10 === 0;
   return [
     { clave: 'resta.base.inicio', datos: { a, b }, fichas: fichas0, hueco: null },
-    { clave: 'resta.base.nueves', datos: { a, b }, fichas: fichas1, hueco: null },
+    { clave: conCeros ? 'resta.base.nueves.ceros' : 'resta.base.nueves', datos: { a, b }, fichas: fichas1, hueco: null },
     { clave: 'resta.base.cifras', pregunta: 'resta.base.cifras.pregunta', datos: { resultado: cuenta.respuesta, ultimoDig }, fichas: fichas2, hueco: huecoId },
     pasoFinal(cuenta.respuesta, fichas2.map((f) => f.id)),
   ];
@@ -233,9 +234,10 @@ function pasosMultiplo(cuenta) {
 
   // Paso 2: prefijo bajado en 1 + complemento ya resuelto
   const mIds = cifras.map((_, i) => `m${i}`);
+  const conCeros = b % 10 === 0;
   return [
     { clave: 'resta.multiplo.inicio', datos: { a, b }, fichas: fichas0, hueco: null },
-    { clave: 'resta.multiplo.nueves', datos: { k, b }, fichas: fichas1, hueco: null },
+    { clave: conCeros ? 'resta.multiplo.nueves.ceros' : 'resta.multiplo.nueves', datos: { k, b }, fichas: fichas1, hueco: null },
     {
       clave: 'resta.multiplo.bajar',
       pregunta: 'resta.multiplo.bajar.pregunta',
@@ -383,11 +385,13 @@ const puertaResta = {
       tecnicas: {
         base: {
           nombre: 'Todos de 9, último de 10',
-          regla: 'Resta de 9 cada cifra; la última que no sea cero, de 10. Los ceros finales se quedan.',
+          regla: 'Resta de 9 cada cifra; la última, de 10.',
+          reglaCeros: 'Resta de 9 cada cifra; la última que no sea cero, de 10. Los ceros finales se quedan.',
         },
         multiplo: {
           nombre: 'Múltiplo de base',
-          regla: 'Baja 1 a la primera parte y completa el resto a la potencia de 10.',
+          regla: 'Baja 1 al frente; resta de 9 cada cifra y la última, de 10.',
+          reglaCeros: 'Baja 1 al frente; resta de 9 cada cifra y la última que no sea cero, de 10. Los ceros finales se quedan.',
         },
         vinculum: {
           nombre: 'Resta con barra (vinculum)',
@@ -396,11 +400,13 @@ const puertaResta = {
       },
       pasos: {
         'resta.base.inicio': 'Prepara el complemento sobre {a}.',
-        'resta.base.nueves': 'Resta de 9 cada cifra; la última que no sea cero, de 10. Los ceros finales se quedan.',
+        'resta.base.nueves': 'Resta de 9 cada cifra; la última, de 10.',
+        'resta.base.nueves.ceros': 'Resta de 9 cada cifra; la última que no sea cero, de 10. Los ceros finales se quedan.',
         'resta.base.cifras': 'Lee las cifras de izquierda a derecha.',
         'resta.base.cifras.pregunta': '10 − {ultimoDig} = ?',
         'resta.multiplo.inicio': 'Separa el múltiplo de la potencia de 10.',
-        'resta.multiplo.nueves': 'Baja 1 al frente; resta de 9 cada cifra y la última que no sea cero, de 10. Los ceros finales se quedan.',
+        'resta.multiplo.nueves': 'Baja 1 al frente; resta de 9 cada cifra y la última, de 10.',
+        'resta.multiplo.nueves.ceros': 'Baja 1 al frente; resta de 9 cada cifra y la última que no sea cero, de 10. Los ceros finales se quedan.',
         'resta.multiplo.bajar': 'Baja {k} a {prefijo} y complementa hasta {complemento}.',
         'resta.multiplo.bajar.pregunta': '{k} − 1 = ?',
         'resta.vinculum.inicio': 'Resta cada columna sin pedir prestado todavía.',
@@ -417,11 +423,13 @@ const puertaResta = {
       tecnicas: {
         base: {
           nombre: 'All from 9, last from 10',
-          regla: 'Subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
+          regla: 'Subtract each digit from 9, the last one from 10.',
+          reglaCeros: 'Subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
         },
         multiplo: {
           nombre: 'Base multiple',
-          regla: 'Drop the leading part by 1 and take the base complement.',
+          regla: 'Drop the lead by 1; subtract each digit from 9, the last one from 10.',
+          reglaCeros: 'Drop the lead by 1; subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
         },
         vinculum: {
           nombre: 'Bar subtraction (vinculum)',
@@ -430,11 +438,13 @@ const puertaResta = {
       },
       pasos: {
         'resta.base.inicio': 'Prepare the complement against {a}.',
-        'resta.base.nueves': 'Subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
+        'resta.base.nueves': 'Subtract each digit from 9, the last one from 10.',
+        'resta.base.nueves.ceros': 'Subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
         'resta.base.cifras': 'Read the digits from left to right.',
         'resta.base.cifras.pregunta': '10 − {ultimoDig} = ?',
         'resta.multiplo.inicio': 'Split the multiple from the power of 10.',
-        'resta.multiplo.nueves': 'Drop the lead by 1; subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
+        'resta.multiplo.nueves': 'Drop the lead by 1; subtract each digit from 9, the last one from 10.',
+        'resta.multiplo.nueves.ceros': 'Drop the lead by 1; subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
         'resta.multiplo.bajar': 'Drop {k} to {prefijo} and complement to {complemento}.',
         'resta.multiplo.bajar.pregunta': '{k} − 1 = ?',
         'resta.vinculum.inicio': 'Subtract each column without borrowing yet.',

@@ -61,11 +61,24 @@ function crearTexturaHueco(THREE) {
   ctx.strokeStyle = 'rgba(255, 210, 122, 0.78)';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.moveTo(w / 2 - 34, h / 2);
-  ctx.lineTo(w / 2 - 18, h / 2);
-  ctx.moveTo(w / 2 + 18, h / 2);
-  ctx.lineTo(w / 2 + 34, h / 2);
+  ctx.moveTo(w / 2 - 38, h / 2);
+  ctx.lineTo(w / 2 - 22, h / 2);
+  ctx.moveTo(w / 2 + 22, h / 2);
+  ctx.lineTo(w / 2 + 38, h / 2);
   ctx.stroke();
+
+  // Signo "?" claro dentro de la herida para que cualquier primerizo sepa qué completar
+  ctx.font = '900 96px ui-monospace, SFMono-Regular, Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(7, 5, 10, 0.95)';
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = 'rgba(7, 5, 10, 0.8)';
+  ctx.fillText('?', w / 2, h / 2 + 4);
+  ctx.shadowColor = 'rgba(255, 62, 92, 0.9)';
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = '#fffaf8';
+  ctx.fillText('?', w / 2, h / 2 + 4);
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
