@@ -111,7 +111,7 @@ export function crearSesion(opciones = {}) {
   }
 
   function construirEscaleraCalma(puertaObj, ronda) {
-    // Nuevo contrato: puerta.escaleras = 5 rondas de 8 puestos leídas tal cual, sin sustituir niveles
+    // Contrato: puerta.escaleras = 5 rondas de 8 puestos leídas tal cual, sin sustituir niveles
     if (Array.isArray(puertaObj.escaleras) && puertaObj.escaleras.length > 0) {
       const idxRonda = clamp(ronda - 1, 0, puertaObj.escaleras.length - 1);
       const rondaEsc = puertaObj.escaleras[idxRonda];
@@ -128,25 +128,12 @@ export function crearSesion(opciones = {}) {
         return out;
       }
     }
-    // Respaldo temporal mientras llegan todas las puertas con `escaleras`
-    const base = Array.isArray(puertaObj.escalera) && puertaObj.escalera.length > 0
-      ? puertaObj.escalera
-      : Array.from({ length: TOTAL_ACIERTOS_CALMA }, (_, i) => ({
-          tecnica: puertaObj.tecnicas[i % puertaObj.tecnicas.length].id,
-          nivel: 1,
-          escalon: 1,
-        }));
-    const nivelRonda = ronda <= 1 ? null : Math.min(4, ronda - 1);
-    const out = [];
-    for (let i = 0; i < TOTAL_ACIERTOS_CALMA; i++) {
-      const p = base[Math.min(i, base.length - 1)];
-      out.push({
-        tecnica: p.tecnica,
-        nivel: nivelRonda === null ? p.nivel : nivelRonda,
-        escalon: nivelRonda === null ? (p.escalon ?? 1) : 1,
-      });
-    }
-    return out;
+    const nivelFallback = Math.min(4, Math.max(1, ronda - 1));
+    return Array.from({ length: TOTAL_ACIERTOS_CALMA }, (_, i) => ({
+      tecnica: puertaObj.tecnicas[i % puertaObj.tecnicas.length].id,
+      nivel: nivelFallback,
+      escalon: 1,
+    }));
   }
 
   function inicializarContadores() {
