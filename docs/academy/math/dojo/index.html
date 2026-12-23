@@ -22,7 +22,7 @@
     <header id="hud-top" class="hud-top">
       <div id="hud-estado" class="hud-group" hidden>
         <span id="fase-tag" class="fase-tag">Forma</span>
-        <span id="progreso" class="progreso"></span>
+        <span id="progreso" class="progreso"><span id="progreso-vis" aria-hidden="true"></span><span id="progreso-sr" class="sr-only"></span></span>
         <span id="velas" class="velas" role="img" aria-label="3 de 3 velas encendidas"></span>
         <span id="racha" class="racha" aria-live="polite"></span>
       </div>
@@ -36,6 +36,7 @@
 
     <div id="cuenta-ref" class="cuenta-ref" hidden aria-hidden="true"></div>
     <p id="anuncio-sr" class="sr-only" aria-live="polite"></p>
+    <nav id="puertas-accesibles" class="puertas-accesibles" hidden aria-label="Puertas"></nav>
 
     <main class="hud-bottom">
       <p id="frase" class="frase" role="status" aria-live="polite"></p>
@@ -46,7 +47,7 @@
 
       <div id="panel-seleccion" class="panel-seleccion" hidden>
         <p id="puerta-info" class="puerta-info" hidden></p>
-        <div class="modo-toggle" role="group" aria-label="Modo de juego">
+        <div id="modo-toggle" class="modo-toggle" role="group" aria-label="Modo de juego">
           <button id="btn-modo-calma" class="btn-modo" type="button" aria-pressed="true">Con calma</button>
           <button id="btn-modo-reloj" class="btn-modo" type="button" aria-pressed="false">Con reloj</button>
         </div>
@@ -85,9 +86,9 @@
       <p id="fuentes-nota" class="fuentes-nota" hidden></p>
     </main>
 
-    <div id="panel-pausa" class="overlay" hidden role="dialog" aria-modal="true" aria-label="Pausa">
+    <div id="panel-pausa" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pausa-titulo" aria-label="Pausa">
       <div class="card">
-        <h2>Pausa</h2>
+        <h2 id="pausa-titulo">Pausa</h2>
         <div class="card-acciones">
           <button id="btn-reanudar" class="btn-primario" type="button">Seguir</button>
           <button id="btn-cambiar-modo-pausa" class="btn-secundario" type="button">Con reloj</button>

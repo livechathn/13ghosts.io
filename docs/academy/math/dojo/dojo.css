@@ -151,6 +151,43 @@ input:focus-visible {
   border: 0;
 }
 
+/* Botones reales de las 8 puertas accesibles por teclado/lector también con WebGL; visibles al foco */
+.puertas-accesibles {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.puertas-accesibles:focus-within {
+  width: min(520px, calc(100vw - 24px));
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(16, 12, 22, 0.94);
+  border: 1px solid var(--line);
+}
+
+.puerta-acc-btn {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+  background: rgba(28, 16, 28, 0.92);
+  color: var(--text);
+  font: 700 0.85rem/1.2 var(--mono);
+  cursor: pointer;
+}
+
 .fase-tag,
 .progreso,
 .racha {
@@ -433,7 +470,7 @@ input:focus-visible {
 }
 
 .btn-confirmar {
-  background: var(--red);
+  background: #bd1233;
   border: 0;
   border-radius: 10px;
   padding: 0 20px;

@@ -61,7 +61,10 @@ export function montarControles({
     }
   }
 
-  function poblarTeclado(teclas, { tipo = 'entero', opciones = null } = {}) {
+  function poblarTeclado(teclas, { tipo = 'entero', opciones = null, etiquetas = null } = {}) {
+    const lblConf = etiquetas?.confirmar || 'Confirmar';
+    const lblBorr = etiquetas?.borrar || 'Borrar';
+    const lblRest = etiquetas?.resto || 'Resto';
     tipoActual = tipo || 'entero';
     keypad.innerHTML = '';
     if (opcionesEl) opcionesEl.innerHTML = '';
@@ -107,10 +110,13 @@ export function montarControles({
       btn.dataset.tecla = tecla;
       btn.setAttribute(
         'aria-label',
-        tecla === '↵' ? 'Confirmar' : tecla === '⌫' ? 'Borrar' : tecla === 'r' ? 'Resto' : tecla,
+        tecla === '↵' ? lblConf : tecla === '⌫' ? lblBorr : tecla === 'r' ? lblRest : tecla,
       );
-      btn.addEventListener('pointerdown', (ev) => {
+      // mousedown solo evita robar foco al input en escritorio; la acción va en click nativo (una sola entrada)
+      btn.addEventListener('mousedown', (ev) => {
         ev.preventDefault();
+      });
+      btn.addEventListener('click', () => {
         agregarTexto(tecla);
       });
       keypad.appendChild(btn);

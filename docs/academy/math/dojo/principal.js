@@ -45,6 +45,8 @@ const dom = {
   hudEstado: document.getElementById('hud-estado'),
   faseTag: document.getElementById('fase-tag'),
   progreso: document.getElementById('progreso'),
+  progresoVis: document.getElementById('progreso-vis'),
+  progresoSr: document.getElementById('progreso-sr'),
   velas: document.getElementById('velas'),
   racha: document.getElementById('racha'),
   barraTiempo: document.getElementById('tiempo-barra'),
@@ -55,10 +57,12 @@ const dom = {
   btnPuertasHud: document.getElementById('btn-puertas-hud'),
   cuentaRef: document.getElementById('cuenta-ref'),
   anuncioSr: document.getElementById('anuncio-sr'),
+  puertasAccesibles: document.getElementById('puertas-accesibles'),
   frase: document.getElementById('frase'),
   panelPortada: document.getElementById('panel-portada'),
   btnJugar: document.getElementById('btn-jugar'),
   panelSeleccion: document.getElementById('panel-seleccion'),
+  modoToggle: document.getElementById('modo-toggle'),
   puertaInfo: document.getElementById('puerta-info'),
   btnModoCalma: document.getElementById('btn-modo-calma'),
   btnModoReloj: document.getElementById('btn-modo-reloj'),
@@ -76,6 +80,7 @@ const dom = {
   opcionesDias: document.getElementById('opciones-dias'),
   btnSiguientePaso: document.getElementById('btn-siguiente-paso'),
   panelPausa: document.getElementById('panel-pausa'),
+  pausaTitulo: document.getElementById('pausa-titulo'),
   btnReanudar: document.getElementById('btn-reanudar'),
   btnCambiarModoPausa: document.getElementById('btn-cambiar-modo-pausa'),
   btnPuertasPausa: document.getElementById('btn-puertas-pausa'),
@@ -121,6 +126,48 @@ let avisoBorrado = false;
 let finRegistradoPartida = -1;
 let puertaResaltadaId = null;
 let restoExplicadoEnPuerta = null;
+let ultimoFocoAntesModal = null;
+let modalActivo = null;
+
+function botonesVisiblesEn(el) {
+  if (!el || el.hidden) return [];
+  return [...el.querySelectorAll('button:not([hidden]):not([disabled])')].filter(
+    (b) => !b.closest('[hidden]'),
+  );
+}
+
+function gestionarFocoModal(modalEl) {
+  if (modalEl && modalEl !== modalActivo) {
+    ultimoFocoAntesModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    modalActivo = modalEl;
+    const btns = botonesVisiblesEn(modalEl);
+    if (btns[0]) btns[0].focus({ preventScroll: true });
+  } else if (!modalEl && modalActivo) {
+    modalActivo = null;
+    if (ultimoFocoAntesModal && ultimoFocoAntesModal.isConnected && !ultimoFocoAntesModal.closest('[hidden]') && !ultimoFocoAntesModal.disabled) {
+      ultimoFocoAntesModal.focus({ preventScroll: true });
+    }
+    ultimoFocoAntesModal = null;
+  }
+}
+
+function renderPuertasAccesibles() {
+  if (!dom.puertasAccesibles) return;
+  dom.puertasAccesibles.innerHTML = '';
+  dom.puertasAccesibles.setAttribute('aria-label', T().puertas);
+  PUERTAS.forEach((p, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'puerta-acc-btn';
+    const nombre = (p.textos[idioma] || p.textos.es).nombre;
+    const prog = avance?.puertas?.[p.id];
+    const marca = prog ? (prog.reloj ? ' ★' : prog.calma > 0 ? ' ✓' : '') : '';
+    btn.textContent = `${idx + 1} · ${nombre}${marca}`;
+    btn.addEventListener('click', () => elegirPuertaDesdeVista(p.id, p.estado === 'abierta'));
+    btn.addEventListener('focus', () => onResaltarPuerta(p.id));
+    dom.puertasAccesibles.appendChild(btn);
+  });
+}
 
 function cancelarAnimacion() {
   if (animTimer) {
@@ -480,7 +527,16 @@ function configurarControlesPuerta(puertaObj) {
   const esOpcion = ent.tipo === 'opcion';
   if (dom.entradaFila) dom.entradaFila.hidden = esOpcion;
   const opciones = esOpcion && ent.opciones ? (ent.opciones[idioma] || ent.opciones.es) : null;
-  controles.poblarTeclado(ent.teclas || [], { tipo: ent.tipo || 'entero', opciones });
+  const textos = T();
+  controles.poblarTeclado(ent.teclas || [], {
+    tipo: ent.tipo || 'entero',
+    opciones,
+    etiquetas: {
+      confirmar: textos.teclaConfirmar,
+      borrar: textos.teclaBorrar,
+      resto: textos.teclaResto,
+    },
+  });
 }
 
 function presentarCuentaActual() {
@@ -618,6 +674,16 @@ function actualizarHUD() {
   dom.btnIdioma.textContent = idioma.toUpperCase();
   dom.btnIdioma.setAttribute('aria-label', idioma === 'es' ? 'Idioma: Español' : 'Language: English');
   dom.input.placeholder = viendoPasoPrevio ? textos.miraPlaceholder : textos.inputPlaceholder;
+  dom.input.setAttribute('aria-label', textos.inputPlaceholder);
+  if (dom.modoToggle) dom.modoToggle.setAttribute('aria-label', textos.modoJuegoAria);
+  if (dom.keypad) dom.keypad.setAttribute('aria-label', textos.tecladoAria);
+  if (dom.opcionesDias) dom.opcionesDias.setAttribute('aria-label', textos.diasAria);
+  if (dom.panelPausa) dom.panelPausa.setAttribute('aria-label', textos.pausa);
+  if (dom.pausaTitulo) dom.pausaTitulo.textContent = textos.pausa;
+  if (dom.puertasAccesibles) {
+    dom.puertasAccesibles.hidden = st.fase !== 'seleccion';
+    dom.puertasAccesibles.setAttribute('aria-label', textos.puertas);
+  }
   dom.fuentesNota.textContent = textos.fuentesNota;
   dom.fuentesNota.hidden = st.fase !== 'seleccion';
 
@@ -667,19 +733,20 @@ function actualizarHUD() {
   if (esCalma && enJuego) {
     const progCompleto = interpolar(textos.puestoDeCalma, { n: st.puestoCombate, total: st.totalPuestos });
     const angosta = typeof window !== 'undefined' && window.innerWidth <= 480;
-    dom.progreso.textContent = angosta
-      ? interpolar(textos.puestoDe, { n: st.puestoCombate, total: st.totalPuestos })
-      : progCompleto;
-    dom.progreso.setAttribute('aria-label', progCompleto);
+    const progCorto = interpolar(textos.puestoDe, { n: st.puestoCombate, total: st.totalPuestos });
+    if (dom.progresoVis) dom.progresoVis.textContent = angosta ? progCorto : progCompleto;
+    if (dom.progresoSr) dom.progresoSr.textContent = progCompleto;
   } else if (st.fase === 'combate') {
-    dom.progreso.textContent = interpolar(textos.puestoDe, { n: st.puestoCombate, total: st.totalPuestos });
-    dom.progreso.removeAttribute('aria-label');
+    const txt = interpolar(textos.puestoDe, { n: st.puestoCombate, total: st.totalPuestos });
+    if (dom.progresoVis) dom.progresoVis.textContent = txt;
+    if (dom.progresoSr) dom.progresoSr.textContent = txt;
   } else if (st.fase === 'guardian') {
-    dom.progreso.textContent = interpolar(textos.guardianRacha, { n: st.rachaGuardian, obj: st.guardianObjetivo });
-    dom.progreso.removeAttribute('aria-label');
+    const txt = interpolar(textos.guardianRacha, { n: st.rachaGuardian, obj: st.guardianObjetivo });
+    if (dom.progresoVis) dom.progresoVis.textContent = txt;
+    if (dom.progresoSr) dom.progresoSr.textContent = txt;
   } else {
-    dom.progreso.textContent = '';
-    dom.progreso.removeAttribute('aria-label');
+    if (dom.progresoVis) dom.progresoVis.textContent = '';
+    if (dom.progresoSr) dom.progresoSr.textContent = '';
   }
 
   renderVelas(st.velas, st.maxVelas);
@@ -743,6 +810,12 @@ function actualizarHUD() {
       });
     }
   }
+  const modalSiguiente = st.estadoReloj === 'pausa'
+    ? dom.panelPausa
+    : st.fase === 'fin'
+      ? dom.panelFin
+      : null;
+  gestionarFocoModal(modalSiguiente);
 }
 
 function sincronizarTodo() {
@@ -768,6 +841,7 @@ function sincronizarTodo() {
     viendoPasoPrevio = false;
     puertaResaltadaId = null;
     restoExplicadoEnPuerta = null;
+    renderPuertasAccesibles();
     actualizarPuertaInfo();
     if (vista) {
       if (vista.actualizarAvance) vista.actualizarAvance(avance);
@@ -1102,6 +1176,22 @@ window.addEventListener('resize', () => {
   actualizarHUD();
 });
 
+// Atrapar Tab dentro del diálogo modal activo (pausa o fin)
+window.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Tab' || !modalActivo) return;
+  const btns = botonesVisiblesEn(modalActivo);
+  if (btns.length === 0) return;
+  const primero = btns[0];
+  const ultimo = btns[btns.length - 1];
+  if (ev.shiftKey && document.activeElement === primero) {
+    ev.preventDefault();
+    ultimo.focus();
+  } else if (!ev.shiftKey && document.activeElement === ultimo) {
+    ev.preventDefault();
+    primero.focus();
+  }
+});
+
 // Botones UI
 dom.btnJugar.addEventListener('click', () => {
   sonido.desbloquear();
@@ -1235,9 +1325,10 @@ dom.btnIdioma.addEventListener('click', () => {
   try { window.localStorage?.setItem('dojo-lang', idioma); } catch { /* bloqueado */ }
   if (vista) vista.cambiarIdioma(idioma);
   const st = sesion.obtenerEstado();
-  if (st.puertaObj?.entrada?.tipo === 'opcion') {
+  if (st.puertaObj) {
     configurarControlesPuerta(st.puertaObj);
   }
+  if (st.fase === 'seleccion') renderPuertasAccesibles();
   // Re-traduce al instante la frase visible, la etiqueta superior, #anuncio-sr y también lo guardado en pausa
   dom.frase.textContent = fraseFnActual() || '';
   if (st.estadoReloj !== 'pausa') {
