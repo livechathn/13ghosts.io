@@ -167,10 +167,11 @@ test('calma exige 8 aciertos (2 guiados en 2 pasos: hueco y resultado final + 6 
 
   // 2 guiadas en Forma: primero hueco (ej. 10), luego resultado final (ej. 15)
   for (let i = 0; i < GUIADAS_CALMA; i++) {
-    st = sesion.obtenerEstado();
+    const st = sesion.obtenerEstado();
     assert.equal(st.fase, 'forma');
     assert.equal(st.puestoCombate, i + 1);
     assert.equal(st.etapaFormaCalma, 'hueco');
+    assert.equal(st.respuestaEsperada, st.huecoForma.valorEsperado);
     vistos.push({ tecnica: st.cuenta.tecnica, nivel: st.cuenta.nivel, escalon: st.cuenta.escalon });
 
     const rHueco = sesion.responder(String(st.huecoForma.valorEsperado));
@@ -178,6 +179,7 @@ test('calma exige 8 aciertos (2 guiados en 2 pasos: hueco y resultado final + 6 
     assert.equal(rHueco.pasoIntermedio, true);
     assert.equal(sesion.obtenerEstado().aciertosCalma, i, 'El hueco solo no cuenta el acierto aún');
     assert.equal(sesion.obtenerEstado().etapaFormaCalma, 'final');
+    assert.equal(sesion.obtenerEstado().respuestaEsperada, st.cuenta.respuesta);
 
     const rFinal = sesion.responder(String(st.cuenta.respuesta));
     assert.equal(rFinal.acierto, true);
@@ -395,4 +397,10 @@ test('textos de portada y calma no contienen amenazas, prisa ni mención de relo
     pistaTecnica('dia-semana', 'ancla', 'es', { nivel: 0 }),
     PISTAS_TECNICA.es['dia-semana.mismo-mes'],
   );
+  // Nombres de las 8 puertas coinciden con los textos de Sophie en ES y EN
+  for (const id of Object.keys(PUERTAS_EXPLICACION.es)) {
+    const p = puertaPorId(id);
+    assert.equal(p.textos.es.nombre, PUERTAS_EXPLICACION.es[id].nombre, `Nombre ES distinto en ${id}`);
+    assert.equal(p.textos.en.nombre, PUERTAS_EXPLICACION.en[id].nombre, `Nombre EN distinto en ${id}`);
+  }
 });

@@ -217,6 +217,41 @@ function onResaltarPuerta(puertaId) {
   actualizarPuertaInfo();
 }
 
+function fraseSegundoPasoGuiado(st) {
+  if (esPrimeraSumaFija(st)) return T().primeraSumaSigue;
+  const cuenta = st.cuenta;
+  const puertaRef = st.puertaObj;
+  const infoHueco = st.huecoForma;
+  if (!cuenta || !puertaRef) return T().calmaGuia;
+
+  // En suma.parejas con un sumando restante, pide exactamente «Ahora suma {n}.»
+  if (puertaRef.id === 'suma' && cuenta.tecnica === 'parejas' && cuenta.datos?.sumandos && cuenta.datos?.par) {
+    const [iA, iB] = cuenta.datos.par;
+    const restantes = cuenta.datos.sumandos.filter((_, i) => i !== iA && i !== iB);
+    if (restantes.length === 1) {
+      return interpolar(T().ahoraSuma, { n: restantes[0] });
+    }
+  }
+
+  const respStr = puertaRef.entrada?.formato ? puertaRef.entrada.formato(cuenta.respuesta, idioma) : String(cuenta.respuesta);
+  const pasos = cuenta.pasos || [];
+  // Si hay un paso intermedio después del hueco (antes del paso final), úsalo si no revela el resultado
+  if (infoHueco && infoHueco.indicePaso + 1 < pasos.length - 1) {
+    const sig = pasos[infoHueco.indicePaso + 1];
+    const txtSig = textoPaso(puertaRef, idioma, sig);
+    if (txtSig && (!respStr || !txtSig.includes(respStr))) return txtSig;
+  }
+  // Si el paso del hueco ya describe la operación restante (ej. «Ahora suma 30 + 2.») sin revelar la respuesta
+  if (infoHueco && infoHueco.paso) {
+    const txtHueco = textoPaso(puertaRef, idioma, infoHueco.paso);
+    if (txtHueco && (!respStr || !txtHueco.includes(respStr))) {
+      // Evitar frases que solo confirman el paso anterior (ej. «7 + 3 = 10.») sin pedir el siguiente
+      if (!/=\s*\d+\.?$/.test(txtHueco.trim())) return txtHueco;
+    }
+  }
+  return T().calmaPideFinal;
+}
+
 function textoCuenta(cuenta) {
   if (!cuenta) return '';
   return idioma === 'en' && cuenta.textoEn ? cuenta.textoEn : (cuenta.texto || '');
@@ -408,7 +443,20 @@ function correrFormaHastaHueco(st) {
     }
     const p = pasosHastaHueco[idx];
     if (vista) vista.mostrarPaso(p, { duracion: 0.26, mostrarHueco: false });
-    fijarFrase(() => textoPaso(st.puertaObj, idioma, p));
+    const mostrarQueHacesMovil = idx === 0
+      && esTactil()
+      && st.modo === 'calma'
+      && st.puestoCombate === 1
+      && !esPrimeraSumaFija(st);
+    if (mostrarQueHacesMovil) {
+      const puertaId = st.puerta;
+      fijarFrase(() => {
+        const exp = (PUERTAS_EXPLICACION[idioma] || PUERTAS_EXPLICACION.es)[puertaId];
+        return exp ? exp.queHaces : textoPaso(st.puertaObj, idioma, p);
+      });
+    } else {
+      fijarFrase(() => textoPaso(st.puertaObj, idioma, p));
+    }
     const esPrevioAlHueco = idx === pasosHastaHueco.length - 2;
     idx++;
     programarAnimacion(pasoSiguiente, esPrevioAlHueco ? 1250 : 760);
@@ -613,13 +661,21 @@ function actualizarHUD() {
   else if (st.fase === 'fin') dom.faseTag.textContent = esCalma ? textos.finTituloCalma : textos.finTitulo;
 
   if (esCalma && enJuego) {
-    dom.progreso.textContent = interpolar(textos.puestoDeCalma, { n: st.puestoCombate, total: st.totalPuestos });
+    const progCompleto = interpolar(textos.puestoDeCalma, { n: st.puestoCombate, total: st.totalPuestos });
+    const angosta = typeof window !== 'undefined' && window.innerWidth <= 480;
+    dom.progreso.textContent = angosta
+      ? interpolar(textos.puestoDe, { n: st.puestoCombate, total: st.totalPuestos })
+      : progCompleto;
+    dom.progreso.setAttribute('aria-label', progCompleto);
   } else if (st.fase === 'combate') {
     dom.progreso.textContent = interpolar(textos.puestoDe, { n: st.puestoCombate, total: st.totalPuestos });
+    dom.progreso.removeAttribute('aria-label');
   } else if (st.fase === 'guardian') {
     dom.progreso.textContent = interpolar(textos.guardianRacha, { n: st.rachaGuardian, obj: st.guardianObjetivo });
+    dom.progreso.removeAttribute('aria-label');
   } else {
     dom.progreso.textContent = '';
+    dom.progreso.removeAttribute('aria-label');
   }
 
   renderVelas(st.velas, st.maxVelas);
@@ -634,7 +690,8 @@ function actualizarHUD() {
       const tieneSig = st.resumenFinal.siguienteRondaCalma !== null;
       dom.finTitulo.textContent = tieneSig ? textos.finTituloCalma : textos.finTituloCalmaMax;
       dom.finComparacion.hidden = true;
-      dom.finGuardian.textContent = '';
+      const expFin = (PUERTAS_EXPLICACION[idioma] || PUERTAS_EXPLICACION.es)[st.puerta];
+      dom.finGuardian.textContent = expFin ? expFin.paraQue : '';
       dom.finResumen.dataset.estado = 'mejoro';
       dom.finResumen.textContent = tieneSig ? textos.finProximaRonda : '';
       dom.btnSeguirCalma.hidden = !tieneSig;
@@ -747,18 +804,11 @@ function manejarResolucion(res) {
     if (res.pasoIntermedio && st.modo === 'calma' && st.fase === 'forma') {
       sonido.tocarCorte(1);
       const pasoHueco = st.huecoForma?.paso;
-      const puertaRef = st.puertaObj;
       if (vista && pasoHueco) {
         vista.mostrarPaso(pasoHueco, { duracion: 0.25, mostrarHueco: false });
       }
-      if (esPrimeraSumaFija(st)) {
-        fijarFrase(() => T().primeraSumaSigue);
-      } else {
-        fijarFrase(() => {
-          const base = textoPaso(puertaRef, idioma, pasoHueco);
-          return base ? `${base} ${T().calmaGuia}` : T().calmaGuia;
-        });
-      }
+      const stSnap = sesion.obtenerEstado();
+      fijarFrase(() => fraseSegundoPasoGuiado(stSnap));
       controles.limpiar();
       controles.enfocar();
       actualizarHUD();
@@ -802,9 +852,8 @@ function manejarResolucion(res) {
       const pasoHueco = st.huecoForma?.paso;
       const puertaRef = st.puertaObj;
       if (st.modo === 'calma' && res.etapaForma === 'final') {
-        fijarFrase(() => (esPrimeraSumaFija(st)
-          ? `${T().primeraSumaSigue} · ${T().formaError}`
-          : `${T().calmaGuia} · ${T().formaError}`));
+        const stSnap = sesion.obtenerEstado();
+        fijarFrase(() => `${fraseSegundoPasoGuiado(stSnap)} · ${T().formaError}`);
       } else {
         fijarFrase(() => {
           const preg = esPrimeraSumaFija(st) ? T().primeraSumaHueco : textoPregunta(puertaRef, idioma, pasoHueco);
@@ -1008,6 +1057,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pausarUI();
   }
+});
+
+window.addEventListener('resize', () => {
+  actualizarHUD();
 });
 
 // Botones UI

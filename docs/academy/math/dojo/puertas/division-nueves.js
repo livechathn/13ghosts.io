@@ -425,7 +425,7 @@ const puertaDivisionNueves = {
   },
   textos: {
     es: {
-      nombre: 'División: todos de 9',
+      nombre: 'Entre 9',
       subtitulo: 'Entre 9 y cerca de 100 o 1000',
       trazo: 'horizontal',
       tecnicas: {
@@ -453,7 +453,7 @@ const puertaDivisionNueves = {
       },
     },
     en: {
-      nombre: 'Division by Nines',
+      nombre: 'Dividing by 9',
       subtitulo: 'By 9 and near 100 or 1000',
       trazo: 'horizontal',
       tecnicas: {

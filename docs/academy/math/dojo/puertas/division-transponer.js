@@ -334,7 +334,7 @@ const puertaDivisionTransponer = {
   },
   textos: {
     es: {
-      nombre: 'Transponer y ajustar',
+      nombre: 'Ajustar los grupos',
       subtitulo: 'Divisores mayores que 10, 100 o 1000',
       trazo: 'horizontal',
       tecnicas: {
@@ -356,7 +356,7 @@ const puertaDivisionTransponer = {
       },
     },
     en: {
-      nombre: 'Transpose & Adjust',
+      nombre: 'Adjusting group sizes',
       subtitulo: 'Divisors just above 10, 100 or 1000',
       trazo: 'horizontal',
       tecnicas: {

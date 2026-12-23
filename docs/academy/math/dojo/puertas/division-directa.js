@@ -604,7 +604,7 @@ const puertaDivisionDirecta = {
       },
     },
     en: {
-      nombre: 'Straight Division',
+      nombre: 'Sharing equally',
       subtitulo: 'Single digit and flag digit',
       trazo: 'horizontal',
       tecnicas: {

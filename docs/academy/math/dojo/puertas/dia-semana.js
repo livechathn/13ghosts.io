@@ -503,7 +503,7 @@ const puertaDiaSemana = {
       },
     },
     en: {
-      nombre: 'Day of the Week',
+      nombre: 'Day of the week',
       subtitulo: 'Anchor days (1900–2099)',
       trazo: 'horizontal',
       tecnicas: {

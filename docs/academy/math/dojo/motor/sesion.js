@@ -977,6 +977,22 @@ export function crearSesion(opciones = {}) {
     return obtenerEstado();
   }
 
+  function respuestaEsperadaActual() {
+    if (!cuentaActual) return null;
+    if (fase === 'forma' || fase === 'forma_repaso') {
+      const infoHueco = obtenerPasoConHueco(cuentaActual);
+      if (modo === 'calma' && fase === 'forma') {
+        const huecoEsFinal = !infoHueco || puerta.entrada.igual(infoHueco.valorEsperado, cuentaActual.respuesta);
+        if (etapaFormaCalma === 'hueco' && !huecoEsFinal) {
+          return infoHueco.valorEsperado;
+        }
+        return cuentaActual.respuesta;
+      }
+      return infoHueco ? infoHueco.valorEsperado : cuentaActual.respuesta;
+    }
+    return cuentaActual.respuesta;
+  }
+
   function obtenerEstado() {
     return {
       puerta: puerta.id,
@@ -987,6 +1003,7 @@ export function crearSesion(opciones = {}) {
       maxRondaCalma: MAX_RONDA_CALMA,
       aciertosCalma,
       etapaFormaCalma: modo === 'calma' && fase === 'forma' ? etapaFormaCalma : null,
+      respuestaEsperada: respuestaEsperadaActual(),
       cambioTecnica: modo === 'calma' ? cambioTecnicaCalma : false,
       escalon: cuentaActual ? (cuentaActual.escalon ?? 1) : null,
       semilla: semillaActual,
