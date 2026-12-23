@@ -7,6 +7,9 @@ import { crearRng } from './azar.js';
 import { puertaPorId } from './registro.js';
 
 export const TOTAL_PUESTOS = 12;
+export const TOTAL_ACIERTOS_CALMA = 8;
+export const GUIADAS_CALMA = 2;
+export const MAX_RONDA_CALMA = 5;
 export const MAX_VELAS = 3;
 export const GUARDIAN_RACHA_OBJETIVO = 5;
 export const PLAZO_INICIAL_MS = 20000;
@@ -33,6 +36,7 @@ function clamp(v, min, max) {
 export function crearSesion(opciones = {}) {
   const ahora = typeof opciones.ahora === 'function' ? opciones.ahora : () => Date.now();
   const onEvento = typeof opciones.onEvento === 'function' ? opciones.onEvento : null;
+  const resolverPuerta = typeof opciones.resolverPuerta === 'function' ? opciones.resolverPuerta : puertaPorId;
   const primeraVisita = opciones.primeraVisita !== false;
   const tieneSemillaExplicita = opciones.semilla !== undefined && opciones.semilla !== null;
   const semillaFija = opciones.semillaFija !== undefined ? Boolean(opciones.semillaFija) : tieneSemillaExplicita;
@@ -40,10 +44,19 @@ export function crearSesion(opciones = {}) {
   let partidasIniciadas = 0;
 
   let rng = crearRng(semillaActual);
-  let puerta = puertaPorId(opciones.puertaId || 'suma');
+  let puerta = resolverPuerta(opciones.puertaId || 'suma');
   if (!puerta || puerta.estado !== 'abierta') {
     throw new Error(`Puerta inválida o sellada: ${opciones.puertaId}`);
   }
+
+  let modo = opciones.modo === 'calma' ? 'calma' : 'reloj';
+  let rondaCalma = clamp(Number(opciones.rondaCalma) || 1, 1, MAX_RONDA_CALMA);
+  const rondasCalmaPorPuerta = new Map();
+  let escaleraActiva = [];
+  let aciertosCalma = 0;
+  let ultimaCuentaTexto = null;
+  let tecnicaAnteriorCalma = null;
+  let cambioTecnicaCalma = false;
 
   let fase = primeraVisita ? 'portada' : 'seleccion';
   let estadoReloj = 'mostrando'; // 'respondiendo' | 'mostrando' | 'pausa'
@@ -96,6 +109,27 @@ export function crearSesion(opciones = {}) {
     return clamp(f, 1, 3);
   }
 
+  function construirEscaleraCalma(puertaObj, ronda) {
+    const base = Array.isArray(puertaObj.escalera) && puertaObj.escalera.length > 0
+      ? puertaObj.escalera
+      : Array.from({ length: TOTAL_ACIERTOS_CALMA }, (_, i) => ({
+          tecnica: puertaObj.tecnicas[i % puertaObj.tecnicas.length].id,
+          nivel: 1,
+          escalon: 1,
+        }));
+    const nivelRonda = ronda <= 1 ? null : Math.min(4, ronda - 1);
+    const out = [];
+    for (let i = 0; i < TOTAL_ACIERTOS_CALMA; i++) {
+      const p = base[Math.min(i, base.length - 1)];
+      out.push({
+        tecnica: p.tecnica,
+        nivel: nivelRonda === null ? p.nivel : nivelRonda,
+        escalon: nivelRonda === null ? (p.escalon ?? 1) : 1,
+      });
+    }
+    return out;
+  }
+
   function inicializarContadores() {
     if (!semillaFija && partidasIniciadas > 0) {
       semillaActual = ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff) ^ (partidasIniciadas * 2654435761)) >>> 0) || 13;
@@ -133,15 +167,30 @@ export function crearSesion(opciones = {}) {
     inicioTramoMs = null;
     ultimoResultado = null;
     resumenFinal = null;
+    aciertosCalma = 0;
+    ultimaCuentaTexto = null;
+    tecnicaAnteriorCalma = null;
+    cambioTecnicaCalma = false;
 
-    const guardados = nivelesPorPuerta.get(puerta.id) || {};
-    for (const tec of puerta.tecnicas) {
-      niveles[tec.id] = guardados[tec.id] || 1;
-      rachaRapida[tec.id] = 0;
-      rachaFallos[tec.id] = 0;
-      statsTecnica[tec.id] = { aciertos: 0, fallos: 0 };
+    if (modo === 'calma') {
+      escaleraActiva = construirEscaleraCalma(puerta, rondaCalma);
+      for (const tec of puerta.tecnicas) {
+        niveles[tec.id] = rondaCalma <= 1 ? 0 : Math.min(4, rondaCalma - 1);
+        rachaRapida[tec.id] = 0;
+        rachaFallos[tec.id] = 0;
+        statsTecnica[tec.id] = { aciertos: 0, fallos: 0 };
+      }
+    } else {
+      escaleraActiva = [];
+      const guardados = nivelesPorPuerta.get(puerta.id) || {};
+      for (const tec of puerta.tecnicas) {
+        niveles[tec.id] = guardados[tec.id] || 1;
+        rachaRapida[tec.id] = 0;
+        rachaFallos[tec.id] = 0;
+        statsTecnica[tec.id] = { aciertos: 0, fallos: 0 };
+      }
+      nivelesPorPuerta.set(puerta.id, niveles);
     }
-    nivelesPorPuerta.set(puerta.id, niveles);
   }
 
   inicializarContadores();
@@ -167,7 +216,7 @@ export function crearSesion(opciones = {}) {
   }
 
   function usaReloj() {
-    return fase === 'combate' || fase === 'guardian';
+    return modo === 'reloj' && (fase === 'combate' || fase === 'guardian');
   }
 
   function transcurridoMs() {
@@ -194,7 +243,7 @@ export function crearSesion(opciones = {}) {
     return puerta.tecnicas.find((t) => t.id === tecId) || puerta.tecnicas[0];
   }
 
-  function generarCuentaUnica(tecId, nivel) {
+  function generarCuentaUnica(tecId, nivel, escalon = 1) {
     const tec = tecnicaPorId(tecId);
     let generada = null;
     let seedUsada = 0;
@@ -202,27 +251,32 @@ export function crearSesion(opciones = {}) {
     for (let i = 0; i < 64; i++) {
       seedUsada = (rng.entero(1, 0x7fffffff) ^ (++contadorCuentas * 2654435761)) >>> 0;
       const subRng = crearRng(seedUsada);
-      const base = tec.generar(subRng, nivel);
-      if (!textosVistos.has(base.texto)) {
+      const base = tec.generar(subRng, nivel, escalon);
+      if (!textosVistos.has(base.texto) && base.texto !== ultimaCuentaTexto) {
         generada = base;
         break;
       }
     }
     if (!generada) {
-      // Si se agota el espacio de cuentas únicas, busca una fuera de las últimas 5 recientes
+      // Si se agota el espacio de cuentas únicas, evita las últimas 5; con pocas combinaciones, evita al menos la última
       let mejorCand = null;
       let mejorSeed = 0;
       let mejorAntiguedad = -1;
+      let distintaUltima = null;
+      let distintaUltimaSeed = 0;
       for (let i = 0; i < 64; i++) {
         const sCand = ((rng.entero(1, 0x7fffffff) ^ (++contadorCuentas * 2654435761)) >>> 0) || 1;
-        const cand = tec.generar(crearRng(sCand), nivel);
+        const cand = tec.generar(crearRng(sCand), nivel, escalon);
+        if (cand.texto !== ultimaCuentaTexto && !distintaUltima) {
+          distintaUltima = cand;
+          distintaUltimaSeed = sCand;
+        }
         const posReciente = ultimasCinco.lastIndexOf(cand.texto);
         if (posReciente === -1) {
           generada = cand;
           seedUsada = sCand;
           break;
         }
-        // Si el espacio total tuviera <= 5 cuentas posibles, nos quedamos con la menos reciente
         const antiguedad = ultimasCinco.length - 1 - posReciente;
         if (antiguedad > mejorAntiguedad) {
           mejorAntiguedad = antiguedad;
@@ -231,24 +285,70 @@ export function crearSesion(opciones = {}) {
         }
       }
       if (!generada) {
-        generada = mejorCand;
-        seedUsada = mejorSeed;
+        if (mejorCand && mejorCand.texto !== ultimaCuentaTexto) {
+          generada = mejorCand;
+          seedUsada = mejorSeed;
+        } else if (distintaUltima) {
+          generada = distintaUltima;
+          seedUsada = distintaUltimaSeed;
+        } else {
+          generada = mejorCand;
+          seedUsada = mejorSeed;
+        }
       }
     }
 
     textosVistos.add(generada.texto);
     ultimasCinco.push(generada.texto);
     if (ultimasCinco.length > 5) ultimasCinco.shift();
+    ultimaCuentaTexto = generada.texto;
     const cuenta = {
       id: `${puerta.id}.${tec.id}:${seedUsada.toString(16)}`,
       puerta: puerta.id,
       tecnica: tec.id,
       nivel,
+      escalon: generada.escalon ?? escalon,
       seed: seedUsada,
       datos: generada.datos,
       texto: generada.texto,
       textoEn: generada.textoEn || null,
       respuesta: generada.respuesta,
+      pasos: [],
+    };
+    cuenta.pasos = tec.pasos(cuenta);
+    return cuenta;
+  }
+
+  function crearCuentaFijaInicial(tecId, nivel, escalon) {
+    const tec = tecnicaPorId(tecId);
+    let base = null;
+    if (typeof puerta.primeraCuenta === 'function') {
+      base = puerta.primeraCuenta();
+    } else if (puerta.primeraCuenta && typeof puerta.primeraCuenta === 'object') {
+      base = puerta.primeraCuenta;
+    } else if (puerta.id === 'suma' && tec.id === 'parejas') {
+      base = {
+        datos: { sumandos: [7, 3, 5], par: [0, 1] },
+        texto: '7 + 3 + 5',
+        respuesta: 15,
+      };
+    }
+    if (!base) return null;
+    textosVistos.add(base.texto);
+    ultimasCinco.push(base.texto);
+    if (ultimasCinco.length > 5) ultimasCinco.shift();
+    ultimaCuentaTexto = base.texto;
+    const cuenta = {
+      id: `${puerta.id}.${tec.id}:fija`,
+      puerta: puerta.id,
+      tecnica: tec.id,
+      nivel,
+      escalon: base.escalon ?? escalon,
+      seed: 0,
+      datos: base.datos,
+      texto: base.texto,
+      textoEn: base.textoEn || null,
+      respuesta: base.respuesta,
       pasos: [],
     };
     cuenta.pasos = tec.pasos(cuenta);
@@ -270,7 +370,7 @@ export function crearSesion(opciones = {}) {
     };
   }
 
-  function prepararCuenta(tecId, nivel, plazo, esRepaso = false) {
+  function prepararCuenta(tecId, nivel, plazo, esRepaso = false, escalon = 1, cuentaForzada = null) {
     turno++;
     esRepasoActual = esRepaso;
     plazoActualMs = plazo;
@@ -281,9 +381,25 @@ export function crearSesion(opciones = {}) {
     inicioTramoMs = null;
     estadoReloj = 'mostrando';
 
-    cuentaActual = generarCuentaUnica(tecId, nivel);
+    cuentaActual = cuentaForzada || generarCuentaUnica(tecId, nivel, escalon);
     emitir('cuenta', { ms: 0, motivo: null, esRepaso });
     return cuentaActual;
+  }
+
+  function prepararPuestoCalma(indicePuesto, { esReintento = false } = {}) {
+    const idx = clamp(indicePuesto, 0, TOTAL_ACIERTOS_CALMA - 1);
+    const puesto = escaleraActiva[idx];
+    puestoCombate = idx + 1;
+    cambioTecnicaCalma = !esReintento
+      && idx >= GUIADAS_CALMA
+      && tecnicaAnteriorCalma !== null
+      && puesto.tecnica !== tecnicaAnteriorCalma;
+
+    let cuentaForzada = null;
+    if (idx === 0 && rondaCalma === 1 && !esReintento) {
+      cuentaForzada = crearCuentaFijaInicial(puesto.tecnica, puesto.nivel, puesto.escalon);
+    }
+    return prepararCuenta(puesto.tecnica, puesto.nivel, PLAZO_INICIAL_MS, esReintento, puesto.escalon, cuentaForzada);
   }
 
   function tecnicaMasFloja() {
@@ -308,28 +424,43 @@ export function crearSesion(opciones = {}) {
     emitir('fase', { ms: null, motivo: null });
   }
 
-  function iniciarPartida(puertaId = puerta.id) {
-    const p = puertaPorId(puertaId);
+  function iniciarPartida(puertaId = puerta.id, opts = {}) {
+    const p = resolverPuerta(puertaId);
     if (!p || p.estado !== 'abierta') {
       throw new Error(`Puerta inválida o sellada: ${puertaId}`);
+    }
+    if (opts && (opts.modo === 'calma' || opts.modo === 'reloj')) {
+      modo = opts.modo;
+    }
+    if (modo === 'calma') {
+      rondaCalma = clamp(Number(opts && opts.ronda) || 1, 1, MAX_RONDA_CALMA);
     }
     puerta = p;
     partidasIniciadas++;
     inicializarContadores();
-    emitir('inicio', { ms: 0, motivo: null });
+    emitir('inicio', { ms: 0, motivo: null, modo, rondaCalma: modo === 'calma' ? rondaCalma : null });
     cambiarFase('forma');
     indiceForma = 0;
-    const tec = puerta.tecnicas[0];
-    prepararCuenta(tec.id, 1, PLAZO_INICIAL_MS, false);
+    if (modo === 'calma') {
+      prepararPuestoCalma(0);
+    } else {
+      const tec = puerta.tecnicas[0];
+      prepararCuenta(tec.id, 1, PLAZO_INICIAL_MS, false);
+    }
     return obtenerEstado();
   }
 
-  function jugar() {
-    return iniciarPartida(puerta.id);
+  function jugar(opts = {}) {
+    return iniciarPartida(puerta.id, opts);
   }
 
-  function elegirPuerta(puertaId) {
-    return iniciarPartida(puertaId);
+  function elegirPuerta(puertaId, opts = {}) {
+    return iniciarPartida(puertaId, opts);
+  }
+
+  function siguienteRondaCalma() {
+    const prox = clamp(rondaCalma + 1, 1, MAX_RONDA_CALMA);
+    return iniciarPartida(puerta.id, { modo: 'calma', ronda: prox });
   }
 
   function irASeleccion() {
@@ -514,13 +645,30 @@ export function crearSesion(opciones = {}) {
   function finalizarPartida() {
     congelarReloj();
     estadoReloj = 'mostrando';
-    resumenFinal = {
-      puerta: puerta.id,
-      comparacion: calcularComparacion(),
-      statsTecnica: JSON.parse(JSON.stringify(statsTecnica)),
-      niveles: { ...niveles },
-      puestosCompletados: puestoCombate,
-    };
+    if (modo === 'calma') {
+      rondasCalmaPorPuerta.set(puerta.id, Math.max(rondasCalmaPorPuerta.get(puerta.id) || 0, rondaCalma));
+      resumenFinal = {
+        puerta: puerta.id,
+        modo: 'calma',
+        rondaCalma,
+        siguienteRondaCalma: rondaCalma < MAX_RONDA_CALMA ? rondaCalma + 1 : null,
+        siguienteNivelCalma: rondaCalma < MAX_RONDA_CALMA ? Math.min(4, rondaCalma) : null,
+        aciertos: aciertosCalma,
+        comparacion: null,
+        statsTecnica: JSON.parse(JSON.stringify(statsTecnica)),
+        niveles: { ...niveles },
+        puestosCompletados: aciertosCalma,
+      };
+    } else {
+      resumenFinal = {
+        puerta: puerta.id,
+        modo: 'reloj',
+        comparacion: calcularComparacion(),
+        statsTecnica: JSON.parse(JSON.stringify(statsTecnica)),
+        niveles: { ...niveles },
+        puestosCompletados: puestoCombate,
+      };
+    }
     cambiarFase('fin');
     emitir('fin', { ms: null, motivo: null, resumen: resumenFinal });
   }
@@ -634,12 +782,38 @@ export function crearSesion(opciones = {}) {
         intentoResuelto = true;
         esperandoContinuar = true;
         estadoReloj = 'mostrando';
+        if (modo === 'calma') {
+          statsTecnica[cuentaActual.tecnica].aciertos += 1;
+          aciertosCalma += 1;
+          tecnicaAnteriorCalma = cuentaActual.tecnica;
+        }
         ultimoResultado = { acierto: true, motivo: null, ms: 0, respuesta: esperado };
         emitir('acierto', { ms: 0, motivo: null });
         return { valida: true, acierto: true, motivo: null, ms: 0, velas, fase };
       }
       // En Forma un error no consume velas ni alimenta el ritmo; permite reintentar
       ultimoResultado = { acierto: false, motivo: 'incorrecta', ms: 0, respuesta: esperado };
+      emitir('fallo', { ms: 0, motivo: 'incorrecta' });
+      return { valida: true, acierto: false, motivo: 'incorrecta', ms: 0, velas, fase };
+    }
+
+    if (modo === 'calma' && fase === 'combate') {
+      const acierto = puerta.entrada.igual(valor, cuentaActual.respuesta);
+      intentoResuelto = true;
+      esperandoContinuar = true;
+      estadoReloj = 'mostrando';
+      const tecId = cuentaActual.tecnica;
+      if (acierto) {
+        statsTecnica[tecId].aciertos += 1;
+        aciertosCalma += 1;
+        tecnicaAnteriorCalma = tecId;
+        ultimoResultado = { acierto: true, motivo: null, ms: 0, respuesta: cuentaActual.respuesta };
+        emitir('acierto', { ms: 0, motivo: null });
+        return { valida: true, acierto: true, motivo: null, ms: 0, velas, fase };
+      }
+      // En calma un fallo no consume velas, no usa programarRepaso y no pierde avance
+      statsTecnica[tecId].fallos += 1;
+      ultimoResultado = { acierto: false, motivo: 'incorrecta', ms: 0, respuesta: cuentaActual.respuesta };
       emitir('fallo', { ms: 0, motivo: 'incorrecta' });
       return { valida: true, acierto: false, motivo: 'incorrecta', ms: 0, velas, fase };
     }
@@ -657,6 +831,32 @@ export function crearSesion(opciones = {}) {
   function continuar() {
     if (!esperandoContinuar || estadoReloj === 'pausa') return obtenerEstado();
     esperandoContinuar = false;
+
+    if (modo === 'calma') {
+      if (fase === 'forma') {
+        if (aciertosCalma < GUIADAS_CALMA) {
+          prepararPuestoCalma(aciertosCalma);
+        } else {
+          cambiarFase('combate');
+          prepararPuestoCalma(aciertosCalma);
+        }
+        return obtenerEstado();
+      }
+      if (fase === 'combate') {
+        if (ultimoResultado && !ultimoResultado.acierto) {
+          // Otra cuenta parecida en el mismo puesto: misma técnica, nivel y escalón
+          prepararPuestoCalma(aciertosCalma, { esReintento: true });
+          return obtenerEstado();
+        }
+        if (aciertosCalma >= TOTAL_ACIERTOS_CALMA) {
+          finalizarPartida();
+          return obtenerEstado();
+        }
+        prepararPuestoCalma(aciertosCalma);
+        return obtenerEstado();
+      }
+      return obtenerEstado();
+    }
 
     if (fase === 'forma') {
       indiceForma++;
@@ -716,6 +916,14 @@ export function crearSesion(opciones = {}) {
   }
 
   function saltarForma() {
+    if (modo === 'calma') {
+      if (fase === 'forma') {
+        esperandoContinuar = false;
+        cambiarFase('combate');
+        prepararPuestoCalma(aciertosCalma);
+      }
+      return obtenerEstado();
+    }
     if (fase === 'forma') {
       esperandoContinuar = false;
       cambiarFase('combate');
@@ -743,12 +951,19 @@ export function crearSesion(opciones = {}) {
     return {
       puerta: puerta.id,
       puertaObj: puerta,
+      modo,
+      usaReloj: usaReloj(),
+      rondaCalma: modo === 'calma' ? rondaCalma : null,
+      maxRondaCalma: MAX_RONDA_CALMA,
+      aciertosCalma,
+      cambioTecnica: modo === 'calma' ? cambioTecnicaCalma : false,
+      escalon: cuentaActual ? (cuentaActual.escalon ?? 1) : null,
       semilla: semillaActual,
       fase,
       estadoReloj,
       turno,
       puestoCombate,
-      totalPuestos: TOTAL_PUESTOS,
+      totalPuestos: modo === 'calma' ? TOTAL_ACIERTOS_CALMA : TOTAL_PUESTOS,
       velas,
       maxVelas: MAX_VELAS,
       rachaCombate,
@@ -774,6 +989,7 @@ export function crearSesion(opciones = {}) {
   return {
     jugar,
     elegirPuerta,
+    siguienteRondaCalma,
     irASeleccion,
     listoParaEscribir,
     responder,

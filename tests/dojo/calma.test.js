@@ -1,0 +1,357 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  crearSesion,
+  TOTAL_ACIERTOS_CALMA,
+  GUIADAS_CALMA,
+  MAX_VELAS,
+} from '../../docs/academy/math/dojo/motor/sesion.js';
+import {
+  CLAVE_AVANCE,
+  leerAvance,
+  registrarAvance,
+  borrarAvance,
+  tieneAvance,
+} from '../../docs/academy/math/dojo/motor/avance.js';
+import { puertaPorId } from '../../docs/academy/math/dojo/motor/registro.js';
+
+function crearRelojFalso(inicio = 1000) {
+  let t = inicio;
+  return {
+    ahora: () => t,
+    avanzar(ms) { t += ms; },
+  };
+}
+
+/**
+ * Escalera provisional SOLO para pruebas del motor (no toca docs/.../puertas/).
+ * Registra cada llamada a generar(rng, nivel, escalon).
+ */
+function crearPuertaSumaProvisional({ pocasCombinaciones = false } = {}) {
+  const sumaReal = puertaPorId('suma');
+  const llamadas = [];
+
+  function wrapTecnica(tecReal) {
+    return {
+      ...tecReal,
+      generar(rng, nivel, escalon = 1) {
+        llamadas.push({ tecnica: tecReal.id, nivel, escalon });
+        if (nivel === 0) {
+          if (pocasCombinaciones) {
+            const par = rng.entero(0, 1) === 0 ? [6, 4, 2] : [8, 2, 3];
+            return {
+              datos: { sumandos: par, par: [0, 1] },
+              texto: par.join(' + '),
+              respuesta: par[0] + par[1] + par[2],
+              escalon,
+            };
+          }
+          if (tecReal.id === 'parejas') {
+            const a = rng.entero(1, 9);
+            const b = 10 - a;
+            const c = escalon === 1 ? rng.entero(1, 9) : rng.entero(10, 29);
+            return {
+              datos: { sumandos: [a, b, c], par: [0, 1] },
+              texto: `${a} + ${b} + ${c}`,
+              respuesta: 10 + c,
+              escalon,
+            };
+          }
+          if (tecReal.id === 'decena') {
+            const base = escalon <= 2 ? 0 : rng.entero(1, 5) * 10;
+            const a = base + rng.entero(8, 9);
+            const falta = 10 - (a % 10);
+            const b = rng.entero(falta + 1, 9);
+            return {
+              datos: { a, b, falta, aRed: a + falta, bComp: b - falta },
+              texto: `${a} + ${b}`,
+              respuesta: a + b,
+              escalon,
+            };
+          }
+          const a = escalon <= 2 ? rng.entero(11, 35) : rng.entero(41, 65);
+          const b = escalon <= 2 ? rng.entero(11, 24) : rng.entero(21, 34);
+          return {
+            datos: { a, b, aDec: Math.floor(a / 10) * 10, aUni: a % 10, bDec: Math.floor(b / 10) * 10, bUni: b % 10 },
+            texto: `${a} + ${b}`,
+            respuesta: a + b,
+            escalon,
+          };
+        }
+        return tecReal.generar(rng, nivel, escalon);
+      },
+    };
+  }
+
+  const escalera = [
+    { tecnica: 'parejas', nivel: 0, escalon: 1 },
+    { tecnica: 'parejas', nivel: 0, escalon: 1 },
+    { tecnica: 'parejas', nivel: 0, escalon: 2 },
+    { tecnica: 'decena', nivel: 0, escalon: 1 },
+    { tecnica: 'decena', nivel: 0, escalon: 2 },
+    { tecnica: 'izquierda', nivel: 0, escalon: 1 },
+    { tecnica: 'izquierda', nivel: 0, escalon: 2 },
+    { tecnica: 'izquierda', nivel: 0, escalon: 3 },
+  ];
+
+  const puerta = {
+    ...sumaReal,
+    escalera,
+    tecnicas: sumaReal.tecnicas.map(wrapTecnica),
+  };
+
+  return { puerta, llamadas };
+}
+
+test('modo por defecto sigue siendo reloj; calma desactiva reloj, velas y Guardián', () => {
+  const reloj = crearRelojFalso();
+  const sDefault = crearSesion({ ahora: reloj.ahora, semilla: 5 });
+  assert.equal(sDefault.obtenerEstado().modo, 'reloj');
+
+  const { puerta } = crearPuertaSumaProvisional();
+  const sCalma = crearSesion({
+    ahora: reloj.ahora,
+    semilla: 5,
+    modo: 'calma',
+    resolverPuerta: () => puerta,
+  });
+
+  let st = sCalma.jugar();
+  assert.equal(st.modo, 'calma');
+  assert.equal(st.fase, 'forma');
+  assert.equal(st.usaReloj, false);
+  assert.equal(st.restanteMs, null);
+  assert.equal(st.totalPuestos, TOTAL_ACIERTOS_CALMA);
+
+  // Primera cuenta fija de suma: 7 + 3 + 5, hueco en el 10
+  assert.equal(st.cuenta.texto, '7 + 3 + 5');
+  assert.equal(st.cuenta.respuesta, 15);
+  assert.equal(st.huecoForma.valorEsperado, 10);
+
+  // Avanzar mucho el reloj no dispara tiempo agotado
+  sCalma.listoParaEscribir();
+  reloj.avanzar(600000);
+  assert.equal(sCalma.tick(), null);
+});
+
+test('calma exige 8 aciertos (2 guiados + 6 libres), sigue escalera y falla reintenta en el mismo puesto', () => {
+  const reloj = crearRelojFalso();
+  const { puerta, llamadas } = crearPuertaSumaProvisional();
+  const sesion = crearSesion({
+    ahora: reloj.ahora,
+    semilla: 42,
+    modo: 'calma',
+    resolverPuerta: () => puerta,
+  });
+
+  let st = sesion.jugar();
+  const vistos = [];
+
+  // 2 guiadas en Forma
+  for (let i = 0; i < GUIADAS_CALMA; i++) {
+    st = sesion.obtenerEstado();
+    assert.equal(st.fase, 'forma');
+    assert.equal(st.puestoCombate, i + 1);
+    vistos.push({ tecnica: st.cuenta.tecnica, nivel: st.cuenta.nivel, escalon: st.cuenta.escalon });
+    const r = sesion.responder(String(st.huecoForma.valorEsperado));
+    assert.equal(r.acierto, true);
+    sesion.continuar();
+  }
+
+  // Puesto 3 (índice 2): entra a combate sin reloj, misma técnica -> cambioTecnica false
+  st = sesion.obtenerEstado();
+  assert.equal(st.fase, 'combate');
+  assert.equal(st.puestoCombate, 3);
+  assert.equal(st.usaReloj, false);
+  assert.equal(st.restanteMs, null);
+  assert.equal(st.cambioTecnica, false);
+
+  // Fallar en puesto 3: NO consume velas, NO programa repaso, NO avanza aciertosCalma
+  const textoFallado = st.cuenta.texto;
+  const tecFallada = st.cuenta.tecnica;
+  const nivelFallado = st.cuenta.nivel;
+  const escalonFallado = st.cuenta.escalon;
+
+  sesion.listoParaEscribir();
+  reloj.avanzar(120000);
+  assert.equal(sesion.tick(), null);
+
+  const rFail = sesion.responder('999999');
+  assert.equal(rFail.valida, true);
+  assert.equal(rFail.acierto, false);
+  assert.equal(rFail.motivo, 'incorrecta');
+  assert.equal(sesion.obtenerEstado().velas, MAX_VELAS);
+  assert.equal(sesion.obtenerEstado().colaRepasoPendiente, 0);
+  assert.equal(sesion.obtenerEstado().aciertosCalma, 2);
+
+  // Al continuar tras fallo, entrega otra cuenta parecida en el MISMO puesto
+  st = sesion.continuar();
+  assert.equal(st.fase, 'combate');
+  assert.equal(st.puestoCombate, 3);
+  assert.equal(st.cuenta.tecnica, tecFallada);
+  assert.equal(st.cuenta.nivel, nivelFallado);
+  assert.equal(st.cuenta.escalon, escalonFallado);
+  assert.notEqual(st.cuenta.texto, textoFallado);
+
+  // Completar los 6 aciertos restantes (puestos 3..8) y comprobar cambioTecnica
+  let vioCambioADecena = false;
+  let vioCambioAIzquierda = false;
+  for (let p = 3; p <= TOTAL_ACIERTOS_CALMA; p++) {
+    st = sesion.obtenerEstado();
+    assert.equal(st.fase, 'combate');
+    assert.equal(st.puestoCombate, p);
+    if (p === 4) vioCambioADecena = st.cambioTecnica;
+    if (p === 6) vioCambioAIzquierda = st.cambioTecnica;
+    vistos.push({ tecnica: st.cuenta.tecnica, nivel: st.cuenta.nivel, escalon: st.cuenta.escalon });
+    const r = sesion.responder(String(st.cuenta.respuesta));
+    assert.equal(r.acierto, true);
+    sesion.continuar();
+  }
+
+  assert.equal(vioCambioADecena, true, 'Debe marcar cambioTecnica al pasar a suma.decena');
+  assert.equal(vioCambioAIzquierda, true, 'Debe marcar cambioTecnica al pasar a suma.izquierda');
+
+  // Cierra directo a fin sin Guardián
+  st = sesion.obtenerEstado();
+  assert.equal(st.fase, 'fin');
+  assert.equal(st.resumenFinal.modo, 'calma');
+  assert.equal(st.resumenFinal.rondaCalma, 1);
+  assert.equal(st.resumenFinal.siguienteRondaCalma, 2);
+  assert.equal(st.resumenFinal.siguienteNivelCalma, 1);
+  assert.equal(st.resumenFinal.aciertos, 8);
+  assert.equal(st.resumenFinal.comparacion, null);
+
+  // Verificar escalera exacta en los 8 puestos completados
+  assert.deepEqual(vistos, puerta.escalera);
+  // Verificar que generar recibió escalon como 3er argumento (ej. puesto 8 tiene escalon 3)
+  assert.ok(llamadas.some((c) => c.tecnica === 'izquierda' && c.nivel === 0 && c.escalon === 3));
+});
+
+test('siguienteRondaCalma sube de nivel 0 -> 1 -> 2 -> 3 -> 4 todavía sin reloj y sin tocar nivelesPorPuerta', () => {
+  const reloj = crearRelojFalso();
+  const { puerta } = crearPuertaSumaProvisional();
+  const sesion = crearSesion({
+    ahora: reloj.ahora,
+    semilla: 19,
+    modo: 'calma',
+    resolverPuerta: () => puerta,
+  });
+
+  // Ronda 1 (nivel 0) -> Seguir -> Ronda 2 (nivel 1) -> Ronda 3 (nivel 2) -> Ronda 4 (nivel 3) -> Ronda 5 (nivel 4)
+  sesion.jugar();
+  assert.equal(sesion.obtenerEstado().cuenta.nivel, 0);
+
+  for (let rondaEsperada = 2; rondaEsperada <= 5; rondaEsperada++) {
+    const st = sesion.siguienteRondaCalma();
+    assert.equal(st.modo, 'calma');
+    assert.equal(st.rondaCalma, rondaEsperada);
+    assert.equal(st.usaReloj, false);
+    assert.equal(st.cuenta.nivel, rondaEsperada - 1);
+  }
+
+  // Cambiar a reloj arranca en nivel 1 limpio (calma no contaminó nivelesPorPuerta)
+  const stReloj = sesion.elegirPuerta('suma', { modo: 'reloj' });
+  assert.equal(stReloj.modo, 'reloj');
+  assert.equal(stReloj.niveles.parejas, 1);
+  assert.equal(stReloj.niveles.decena, 1);
+  assert.equal(stReloj.niveles.izquierda, 1);
+});
+
+test('con pocas combinaciones en nivel 0 evita repetir la última cuenta y no se cuelga', () => {
+  const { puerta } = crearPuertaSumaProvisional({ pocasCombinaciones: true });
+  const sesion = crearSesion({
+    semilla: 77,
+    modo: 'calma',
+    resolverPuerta: () => puerta,
+  });
+
+  sesion.jugar();
+  // Pasar 2 guiadas
+  for (let i = 0; i < GUIADAS_CALMA; i++) {
+    const st = sesion.obtenerEstado();
+    sesion.responder(String(st.huecoForma.valorEsperado));
+    sesion.continuar();
+  }
+
+  // Fallar 6 veces seguidas en puesto 3 (donde solo existen 2 cuentas posibles)
+  let anterior = sesion.obtenerEstado().cuenta.texto;
+  for (let i = 0; i < 6; i++) {
+    sesion.responder('99999');
+    const st = sesion.continuar();
+    assert.notEqual(st.cuenta.texto, anterior, 'No debe repetir la última cuenta al reintentar');
+    anterior = st.cuenta.texto;
+  }
+});
+
+test('avance: guarda en dojo-avance v1, sube ronda máxima, borra y tolera storage bloqueado o corrupto', () => {
+  const mem = new Map();
+  const fakeStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+
+  let av = leerAvance(fakeStorage);
+  assert.equal(av.v, 1);
+  assert.equal(tieneAvance(av), false);
+
+  av = registrarAvance('suma', { modo: 'calma', ronda: 1 }, fakeStorage);
+  assert.equal(av.puertas.suma.calma, 1);
+  assert.equal(av.puertas.suma.reloj, false);
+  assert.equal(tieneAvance(av), true);
+
+  av = registrarAvance('suma', { modo: 'calma', ronda: 3 }, fakeStorage);
+  assert.equal(av.puertas.suma.calma, 3);
+  // No retrocede si repite ronda 1
+  av = registrarAvance('suma', { modo: 'calma', ronda: 1 }, fakeStorage);
+  assert.equal(av.puertas.suma.calma, 3);
+
+  av = registrarAvance('suma', { modo: 'reloj' }, fakeStorage);
+  assert.equal(av.puertas.suma.calma, 3);
+  assert.equal(av.puertas.suma.reloj, true);
+
+  assert.equal(borrarAvance(fakeStorage), true);
+  assert.equal(tieneAvance(leerAvance(fakeStorage)), false);
+
+  // JSON corrupto o versión vieja no rompe
+  mem.set(CLAVE_AVANCE, '{corrupto');
+  assert.equal(tieneAvance(leerAvance(fakeStorage)), false);
+  mem.set(CLAVE_AVANCE, JSON.stringify({ v: 99, puertas: { suma: { calma: 2 } } }));
+  assert.equal(tieneAvance(leerAvance(fakeStorage)), false);
+
+  // Storage que lanza SecurityError no rompe
+  const bloqueado = {
+    getItem() { throw new Error('blocked'); },
+    setItem() { throw new Error('blocked'); },
+    removeItem() { throw new Error('blocked'); },
+  };
+  assert.equal(tieneAvance(leerAvance(bloqueado)), false);
+  assert.equal(registrarAvance('suma', { modo: 'calma', ronda: 1 }, bloqueado).puertas.suma.calma, 1);
+  assert.equal(borrarAvance(bloqueado), false);
+});
+
+test('textos de portada y calma no contienen amenazas, prisa ni mención de reloj', async () => {
+  const { TEXTOS } = await import('../../docs/academy/math/dojo/textos.js');
+  const clavesCalma = [
+    'portadaFrase',
+    'aciertoCalma',
+    'falloCalma',
+    'pausaFraseCalma',
+    'finTituloCalma',
+    'finSubCalma',
+    'finSubCalmaMax',
+    'anuncioCuentaCalma',
+    'anuncioHuecoCalma',
+    'avanceNota',
+  ];
+  const prohibido = /\b(reloj|clock|alcan[zc]|reach|tiempo agotado|time ran out|castigo|mal|wrong)\b/i;
+  for (const lang of ['es', 'en']) {
+    for (const k of clavesCalma) {
+      const txt = TEXTOS[lang][k];
+      assert.equal(typeof txt, 'string', `Falta clave ${lang}.${k}`);
+      assert.ok(txt.length > 0, `Clave vacía ${lang}.${k}`);
+      assert.equal(prohibido.test(txt), false, `Tono impropio en ${lang}.${k}: "${txt}"`);
+    }
+  }
+});
