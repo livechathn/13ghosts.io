@@ -23,14 +23,17 @@
         <span id="fase-tag" class="fase-tag">Forma</span>
         <span id="progreso" class="progreso"></span>
         <span id="velas" class="velas" role="img" aria-label="3 de 3 velas encendidas"></span>
-        <span id="racha" class="racha"></span>
+        <span id="racha" class="racha" aria-live="polite"></span>
       </div>
-      <div class="hud-group">
+      <div class="hud-group hud-acciones">
         <button id="btn-sonido" class="btn-hud" type="button">Sonido</button>
         <button id="btn-idioma" class="btn-hud" type="button">ES</button>
         <button id="btn-pausa" class="btn-hud" type="button">Pausa</button>
       </div>
     </header>
+
+    <div id="cuenta-ref" class="cuenta-ref" hidden aria-hidden="true"></div>
+    <p id="anuncio-sr" class="sr-only" aria-live="polite"></p>
 
     <main class="hud-bottom">
       <p id="frase" class="frase" role="status" aria-live="polite"></p>

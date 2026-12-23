@@ -236,21 +236,28 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
     if (!w || !h) return;
     const aspect = w / h;
     const vertical = aspect < 0.85;
+    const landscapeMovil = h <= 500 && aspect > 1.3;
     camera.aspect = aspect;
-    camera.fov = vertical ? 60 : aspect < 1.1 ? 52 : 46;
-    camera.position.z = vertical ? 4.35 : 3.1;
+    camera.fov = vertical ? 60 : landscapeMovil ? 54 : aspect < 1.1 ? 52 : 46;
+    camera.position.z = vertical ? 4.35 : landscapeMovil ? 3.55 : 3.1;
     camera.updateProjectionMatrix();
 
-    // En celular vertical subimos fantasma y cifras para despejar la zona de frase + entrada + teclado
-    cifras.grupo.position.y = vertical ? 1.12 : 0.42;
-    fantasma.setBaseY(vertical ? 0.92 : 0.18);
-    corte.grupo.position.y = vertical ? 1.05 : 0.25;
+    // En móvil horizontal desplazamos fantasma y cifras a la mitad izquierda (teclado va a la derecha)
+    const offsetX = landscapeMovil ? -1.15 : 0;
+    cifras.grupo.position.x = offsetX;
+    fantasma.mesh.position.x = offsetX;
+    corte.grupo.position.x = offsetX;
 
-    // Ancho visible real en el plano de las cifras con 14% de margen seguro
+    // En celular vertical subimos fantasma y cifras para despejar la zona de frase + entrada + teclado
+    cifras.grupo.position.y = vertical ? 1.12 : landscapeMovil ? 0.22 : 0.42;
+    fantasma.setBaseY(vertical ? 0.92 : landscapeMovil ? 0.1 : 0.18);
+    corte.grupo.position.y = vertical ? 1.05 : landscapeMovil ? 0.18 : 0.25;
+
+    // Ancho visible real en el plano de las cifras con margen seguro
     const distCifras = camera.position.z - cifras.grupo.position.z;
     const visH = 2 * distCifras * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
     const visW = visH * aspect;
-    cifras.setAnchoMaximo(visW * 0.84);
+    cifras.setAnchoMaximo(landscapeMovil ? visW * 0.5 : visW * 0.84);
 
     // En móvil vertical escalamos el grupo de puertas para que las 2 abiertas quepan completas
     grupoPuertas.scale.setScalar(vertical ? Math.min(1, (visW * 0.92) / 4.4) : 1);

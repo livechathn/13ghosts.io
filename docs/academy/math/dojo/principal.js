@@ -32,6 +32,8 @@ const dom = {
   btnSonido: document.getElementById('btn-sonido'),
   btnIdioma: document.getElementById('btn-idioma'),
   btnPausa: document.getElementById('btn-pausa'),
+  cuentaRef: document.getElementById('cuenta-ref'),
+  anuncioSr: document.getElementById('anuncio-sr'),
   frase: document.getElementById('frase'),
   panelPortada: document.getElementById('panel-portada'),
   btnJugar: document.getElementById('btn-jugar'),
@@ -76,6 +78,21 @@ function cancelarAnimacion() {
 
 function fijarFrase(txt) {
   dom.frase.textContent = txt || '';
+}
+
+function anunciarLector(txt) {
+  dom.anuncioSr.textContent = '';
+  dom.anuncioSr.textContent = txt || '';
+}
+
+function mostrarCuentaRef(texto) {
+  if (texto) {
+    dom.cuentaRef.textContent = texto;
+    dom.cuentaRef.hidden = false;
+  } else {
+    dom.cuentaRef.textContent = '';
+    dom.cuentaRef.hidden = true;
+  }
 }
 
 function renderVelas(n, max) {
@@ -222,8 +239,9 @@ function correrFormaHastaHueco(st) {
     const p = pasosHastaHueco[idx];
     if (vista) vista.mostrarPaso(p, { duracion: 0.26, mostrarHueco: false });
     fijarFrase(textoPaso(st.puertaObj, idioma, p));
+    const esPrevioAlHueco = idx === pasosHastaHueco.length - 2;
     idx++;
-    animTimer = setTimeout(pasoSiguiente, 680);
+    animTimer = setTimeout(pasoSiguiente, esPrevioAlHueco ? 1250 : 760);
   }
   pasoSiguiente();
 }
@@ -253,19 +271,27 @@ function presentarCuentaActual() {
   }
 
   if (st.fase === 'forma' || st.fase === 'forma_repaso') {
+    mostrarCuentaRef(st.cuenta.texto);
+    anunciarLector(interpolar(T().anuncioHueco, { texto: st.cuenta.texto }));
     if (st.fase === 'forma_repaso') {
       fijarFrase(T().sinVelasFrase);
     } else {
-      fijarFrase(interpolar(T().anuncioHueco, { texto: st.cuenta.texto }));
+      fijarFrase('');
     }
     correrFormaHastaHueco(st);
   } else {
+    mostrarCuentaRef('');
     if (vista) vista.mostrarCuenta(st.cuenta.texto);
+    anunciarLector(interpolar(T().anuncioCuenta, { texto: st.cuenta.texto }));
     if (st.fase === 'guardian' && st.rachaGuardian === 0 && st.intentosGuardian === 0) {
       sonido.tocarGuardian();
       fijarFrase(T().guardianEntrada);
+    } else if (st.fase === 'combate' && st.puestoCombate <= 3) {
+      const pack = st.puertaObj.textos[idioma] || st.puertaObj.textos.es;
+      const regla = pack?.tecnicas?.[st.cuenta.tecnica]?.regla || '';
+      fijarFrase(regla);
     } else {
-      fijarFrase(interpolar(T().anuncioCuenta, { texto: st.cuenta.texto }));
+      fijarFrase('');
     }
     habilitarEscritura();
   }
@@ -321,6 +347,8 @@ function actualizarHUD() {
   renderVelas(st.velas, st.maxVelas);
   const rachaVal = st.fase === 'guardian' ? st.rachaGuardian : st.rachaCombate;
   dom.racha.textContent = rachaVal > 0 ? interpolar(textos.racha, { n: rachaVal }) : '';
+  dom.racha.dataset.activa = rachaVal > 0 ? '1' : '0';
+  if (st.estadoReloj === 'pausa' || !enJuego) mostrarCuentaRef('');
 
   if (st.fase === 'fin' && st.resumenFinal) {
     const comp = st.resumenFinal.comparacion;
@@ -453,6 +481,7 @@ function manejarResolucion(res) {
     // Breve freno dramático (460 ms) antes de explicar los pasos (saltable con Enter o toque)
     cancelarAnimacion();
     const iniciarExplicacion = () => {
+      mostrarCuentaRef(st.cuenta.texto);
       if (vista && vista.setAmenaza) vista.setAmenaza(0);
       correrPasos(st.cuenta, {
         duracionTotalMs: Math.min(3200, Math.max(1600, st.cuenta.pasos.length * 750)),

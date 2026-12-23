@@ -148,11 +148,12 @@ function pasosBase(cuenta) {
     });
   }
   const huecoId = `r${ultimoNoCero}`;
+  const ultimoDig = cifras[ultimoNoCero].d;
 
   return [
     { clave: 'resta.base.inicio', datos: { a, b }, fichas: fichas0, hueco: null },
     { clave: 'resta.base.nueves', datos: { a, b }, fichas: fichas1, hueco: null },
-    { clave: 'resta.base.cifras', pregunta: 'resta.base.cifras.pregunta', datos: { resultado: cuenta.respuesta }, fichas: fichas2, hueco: huecoId },
+    { clave: 'resta.base.cifras', pregunta: 'resta.base.cifras.pregunta', datos: { resultado: cuenta.respuesta, ultimoDig }, fichas: fichas2, hueco: huecoId },
     pasoFinal(cuenta.respuesta, fichas2.map((f) => f.id)),
   ];
 }
@@ -346,6 +347,8 @@ function pasosVinculum(cuenta) {
   }
 
   const primerNeg = diffs.findIndex((v) => v < 0);
+  const daNeg = digA[primerNeg];
+  const dbNeg = digB[primerNeg];
   // Sin doble negación: aquí ya hay signo '−', así que p_neg va con neg:false
   const fichas2 = [
     { id: 'p_pos', txt: String(posVal), rol: 'dato', neg: false, de: fichas1.filter((f) => !f.neg).map((f) => f.id), fila: 0, col: 0, grupo: 'pos' },
@@ -355,7 +358,7 @@ function pasosVinculum(cuenta) {
 
   return [
     { clave: 'resta.vinculum.inicio', datos: { a, b }, fichas: fichas0, hueco: null },
-    { clave: 'resta.vinculum.cifras', pregunta: 'resta.vinculum.cifras.pregunta', datos: { a, b }, fichas: fichas1, hueco: `v${primerNeg}` },
+    { clave: 'resta.vinculum.cifras', pregunta: 'resta.vinculum.cifras.pregunta', datos: { a, b, daNeg, dbNeg }, fichas: fichas1, hueco: `v${primerNeg}` },
     { clave: 'resta.vinculum.resolver', datos: { posVal, negVal }, fichas: fichas2, hueco: null },
     pasoFinal(cuenta.respuesta, ['p_pos', 'p_neg']),
   ];
@@ -395,14 +398,14 @@ const puertaResta = {
         'resta.base.inicio': 'Prepara el complemento sobre {a}.',
         'resta.base.nueves': 'Todos de 9; la última cifra distinta de cero, de 10.',
         'resta.base.cifras': 'Lee las cifras de izquierda a derecha.',
-        'resta.base.cifras.pregunta': '¿Qué cifra queda al restar de 10 la última distinta de cero?',
+        'resta.base.cifras.pregunta': '10 − {ultimoDig} = ?',
         'resta.multiplo.inicio': 'Separa el múltiplo de la potencia de 10.',
         'resta.multiplo.nueves': 'Baja 1 al frente y aplica todos de 9, último no cero de 10.',
         'resta.multiplo.bajar': 'Baja {k} a {prefijo} y complementa hasta {complemento}.',
-        'resta.multiplo.bajar.pregunta': 'Al bajar 1 a {k}, ¿qué número queda al frente?',
+        'resta.multiplo.bajar.pregunta': '{k} − 1 = ?',
         'resta.vinculum.inicio': 'Resta cada columna sin pedir prestado todavía.',
         'resta.vinculum.cifras': 'Las cifras con barra restan; anota la diferencia.',
-        'resta.vinculum.cifras.pregunta': 'En la columna marcada, ¿cuánto falta con barra?',
+        'resta.vinculum.cifras.pregunta': '{daNeg} − {dbNeg} = ? (lo que falta lleva barra)',
         'resta.vinculum.resolver': 'Resuelve {posVal} − {negVal}.',
         'resta.final': 'Resultado: {resultado}.',
       },
@@ -429,14 +432,14 @@ const puertaResta = {
         'resta.base.inicio': 'Prepare the complement against {a}.',
         'resta.base.nueves': 'All from 9; last non-zero digit from 10.',
         'resta.base.cifras': 'Read the digits from left to right.',
-        'resta.base.cifras.pregunta': 'What digit comes from subtracting the last non-zero digit from 10?',
+        'resta.base.cifras.pregunta': '10 − {ultimoDig} = ?',
         'resta.multiplo.inicio': 'Split the multiple from the power of 10.',
         'resta.multiplo.nueves': 'Drop the lead by 1 and apply all from 9, last non-zero from 10.',
         'resta.multiplo.bajar': 'Drop {k} to {prefijo} and complement to {complemento}.',
-        'resta.multiplo.bajar.pregunta': 'Drop {k} by 1 — what number leads?',
+        'resta.multiplo.bajar.pregunta': '{k} − 1 = ?',
         'resta.vinculum.inicio': 'Subtract each column without borrowing yet.',
         'resta.vinculum.cifras': 'Barred digits are negative; record each difference.',
-        'resta.vinculum.cifras.pregunta': 'In the marked column, what is the barred deficit?',
+        'resta.vinculum.cifras.pregunta': '{daNeg} − {dbNeg} = ? (the deficit takes a bar)',
         'resta.vinculum.resolver': 'Resolve {posVal} − {negVal}.',
         'resta.final': 'Result: {resultado}.',
       },
