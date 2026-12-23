@@ -50,3 +50,9 @@ export function puertasAbiertas() {
 export function puertasSelladas() {
   return PUERTAS.filter((p) => p.estado === 'sellada');
 }
+
+export function resolverPuertaParam(id) {
+  if (typeof id !== 'string' || !id) return null;
+  const p = MAPA_PUERTAS.get(id.trim());
+  return p && p.estado === 'abierta' ? p.id : null;
+}

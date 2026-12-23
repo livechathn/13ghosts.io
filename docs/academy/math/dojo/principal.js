@@ -6,7 +6,7 @@
 
 import { crearSesion } from './motor/sesion.js';
 import { leerAvance, registrarAvance, borrarAvance, tieneAvance, storageDisponible } from './motor/avance.js';
-import { PUERTAS, puertasAbiertas } from './motor/registro.js';
+import { PUERTAS, puertasAbiertas, resolverPuertaParam } from './motor/registro.js';
 import { TEXTOS, PUERTAS_EXPLICACION, interpolar, pistaTecnica, textoPaso, textoPregunta } from './textos.js';
 import { crearSonido } from './arena/sonido.js';
 import { montarControles, debeHabilitarOpciones } from './arena/controles.js';
@@ -14,6 +14,7 @@ import { montarSimple } from './arena/simple.js';
 
 const params = new URLSearchParams(window.location.search);
 const modoPrueba = params.get('prueba') === '1';
+const puertaInicialParam = resolverPuertaParam(params.get('puerta'));
 const tieneSeedUrl = params.has('seed');
 const semillaParam = Number(params.get('seed'));
 const semillaFijaUrl = tieneSeedUrl && Number.isFinite(semillaParam) && semillaParam > 0 ? semillaParam : undefined;
@@ -416,6 +417,13 @@ async function iniciarVista() {
     vista = await montarEscena(dom.stage, opts);
   } catch {
     vista = montarSimple(dom.stage, opts);
+  }
+  if (puertaInicialParam) {
+    // Entrada directa a una puerta en «Con calma» (p. ej. desde página compartida)
+    const desbloquearPrimerGesto = () => sonido.desbloquear();
+    window.addEventListener('pointerdown', desbloquearPrimerGesto, { once: true, passive: true });
+    window.addEventListener('keydown', desbloquearPrimerGesto, { once: true });
+    sesion.elegirPuerta(puertaInicialParam, { modo: 'calma' });
   }
   sincronizarTodo();
 }

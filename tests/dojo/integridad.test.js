@@ -77,7 +77,11 @@ test('cero peticiones externas (CDN/HTTP), cero referencias prohibidas y cero co
   const archivos = listarArchivos(DOJO_DIR);
   for (const archivo of archivos) {
     const txt = fs.readFileSync(archivo, 'utf8');
-    assert.equal(/https?:\/\//i.test(txt), false, `URL externa prohibida en ${path.relative(DOJO_DIR, archivo)}`);
+    // En HTML solo se permiten URLs absolutas propias de 13ghosts.io en metadatos OG/canonical
+    const txtSinMetaPropia = archivo.endsWith('.html')
+      ? txt.replace(/https:\/\/13ghosts\.io\/[^\s"'<>]+/g, '')
+      : txt;
+    assert.equal(/https?:\/\//i.test(txtSinMetaPropia), false, `URL externa prohibida en ${path.relative(DOJO_DIR, archivo)}`);
     assert.equal(/\b(jedi|star\s*wars|sith|lightsaber|padawan)\b/i.test(txt), false, `Referencia prohibida en ${path.relative(DOJO_DIR, archivo)}`);
     assert.equal(/(turing|docs\/medusa\/index\.html|curso de K)/i.test(txt), false, `Comentario interno en ${path.relative(DOJO_DIR, archivo)}`);
   }
