@@ -93,7 +93,8 @@ let fraseFnActual = () => '';
 let fraseFnAntesDePausa = () => '';
 let anuncioFnActual = () => '';
 let anuncioFnAntesDePausa = () => '';
-let cuentaRefAntesDePausa = '';
+let cuentaRefFnActual = () => '';
+let cuentaRefFnAntesDePausa = () => '';
 let viendoPasoPrevio = false;
 let velasPrevias = 3;
 let relojInterval = null;
@@ -161,9 +162,16 @@ function reglaTecnicaCuenta(puertaObj, cuenta) {
   return info.regla || '';
 }
 
+function textoCuenta(cuenta) {
+  if (!cuenta) return '';
+  return idioma === 'en' && cuenta.textoEn ? cuenta.textoEn : (cuenta.texto || '');
+}
+
 function mostrarCuentaRef(texto) {
-  if (texto) {
-    dom.cuentaRef.textContent = texto;
+  cuentaRefFnActual = typeof texto === 'function' ? texto : () => (texto || '');
+  const val = cuentaRefFnActual();
+  if (val) {
+    dom.cuentaRef.textContent = val;
     dom.cuentaRef.hidden = false;
   } else {
     dom.cuentaRef.textContent = '';
@@ -385,8 +393,9 @@ function presentarCuentaActual() {
   }
 
   if (st.fase === 'forma' || st.fase === 'forma_repaso') {
-    mostrarCuentaRef(st.cuenta.texto);
-    anunciarLector(() => interpolar(T().anuncioHueco, { texto: st.cuenta.texto }));
+    const cuentaRef = st.cuenta;
+    mostrarCuentaRef(() => textoCuenta(cuentaRef));
+    anunciarLector(() => interpolar(T().anuncioHueco, { texto: textoCuenta(cuentaRef) }));
     if (st.fase === 'forma_repaso') {
       fijarFrase(() => T().sinVelasFrase);
     } else {
@@ -394,9 +403,10 @@ function presentarCuentaActual() {
     }
     correrFormaHastaHueco(st);
   } else {
+    const cuentaRef = st.cuenta;
     mostrarCuentaRef('');
-    if (vista) vista.mostrarCuenta(st.cuenta.texto);
-    anunciarLector(() => interpolar(T().anuncioCuenta, { texto: st.cuenta.texto }));
+    if (vista) vista.mostrarCuenta(st.cuenta.texto, { textoEn: st.cuenta.textoEn });
+    anunciarLector(() => interpolar(T().anuncioCuenta, { texto: textoCuenta(cuentaRef) }));
     if (st.fase === 'guardian' && st.rachaGuardian === 0 && st.intentosGuardian === 0) {
       sonido.tocarGuardian();
       fijarFrase(() => T().guardianEntrada);
@@ -631,7 +641,7 @@ function manejarResolucion(res) {
         animSuspendidaCb = iniciarExplicacion;
         return;
       }
-      mostrarCuentaRef(st.cuenta.texto);
+      mostrarCuentaRef(() => textoCuenta(st.cuenta));
       if (vista && vista.setAmenaza) vista.setAmenaza(0);
       correrPasos(st.cuenta, {
         duracionTotalMs: Math.min(3200, Math.max(1600, st.cuenta.pasos.length * 750)),
@@ -653,7 +663,7 @@ function pausarUI() {
   if (st.fase === 'portada' || st.fase === 'seleccion' || st.fase === 'fin') return false;
   fraseFnAntesDePausa = fraseFnActual;
   anuncioFnAntesDePausa = anuncioFnActual;
-  cuentaRefAntesDePausa = dom.cuentaRef.hidden ? '' : dom.cuentaRef.textContent;
+  cuentaRefFnAntesDePausa = cuentaRefFnActual;
   suspenderAnimacion();
   const ok = sesion.pausar();
   if (ok) {
@@ -670,7 +680,7 @@ function reanudarUI() {
   const ok = sesion.reanudar();
   if (!ok) return false;
   if (vista) vista.ocultarCuenta(false);
-  mostrarCuentaRef(cuentaRefAntesDePausa);
+  mostrarCuentaRef(cuentaRefFnAntesDePausa);
   fijarFrase(fraseFnAntesDePausa);
   anunciarLector(anuncioFnAntesDePausa);
   actualizarHUD();
@@ -818,9 +828,10 @@ dom.btnIdioma.addEventListener('click', () => {
     configurarControlesPuerta(st.puertaObj);
     controles.setOpcionesHabilitadas(estabaHab);
   }
-  // Re-traduce al instante la frase visible, #anuncio-sr y también la frase guardada en pausa
+  // Re-traduce al instante la frase visible, la etiqueta superior, #anuncio-sr y también lo guardado en pausa
   dom.frase.textContent = fraseFnActual() || '';
   if (st.estadoReloj !== 'pausa') {
+    mostrarCuentaRef(cuentaRefFnActual);
     anunciarLector(anuncioFnActual);
   }
   actualizarHUD();

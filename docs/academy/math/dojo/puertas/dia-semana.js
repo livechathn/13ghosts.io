@@ -7,6 +7,7 @@ const DIAS_ES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes'
 const DIAS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const MESES_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MESES_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function normalizarTexto(s) {
   return s
@@ -86,8 +87,9 @@ function calcularDoomsday(anio, mes, dia) {
   };
 }
 
-function formatearFechaTexto(anio, mes, dia) {
-  return `${dia}-${MESES_ES[mes - 1]}-${anio}`;
+function formatearFechaTexto(anio, mes, dia, idioma = 'es') {
+  const meses = idioma === 'en' ? MESES_EN : MESES_ES;
+  return `${dia}-${meses[mes - 1]}-${anio}`;
 }
 
 function claveReglaMes(mes, bisiesto) {
@@ -109,6 +111,8 @@ function construirPasosFecha(cuenta) {
   const respEn = DIAS_EN[d.respuesta];
   const diffTxt = d.diff === 0 ? '+0' : (d.diff > 0 ? `+${d.diff}` : `−${Math.abs(d.diff)}`);
   const mesTxt = MESES_ES[d.mes - 1];
+  const mesTxtEn = MESES_EN[d.mes - 1];
+  const fechaEn = formatearFechaTexto(d.anio, d.mes, d.dia, 'en');
   const yyTxt = String(d.yy).padStart(2, '0');
 
   const vezEs = d.docenas === 1 ? 'vez' : 'veces';
@@ -120,7 +124,7 @@ function construirPasosFecha(cuenta) {
   const diasPalEn = Math.abs(d.diff) === 1 ? 'day' : 'days';
 
   const fichas0 = [
-    { id: 'f0', txt: cuenta.texto, rol: 'dato', neg: false, fila: 0, col: 0, grupo: 'fecha' },
+    { id: 'f0', txt: cuenta.texto, txtEn: fechaEn, rol: 'dato', neg: false, fila: 0, col: 0, grupo: 'fecha' },
   ];
 
   // Paso 1: cuántas docenas caben en yy y cuánto sobra
@@ -156,14 +160,14 @@ function construirPasosFecha(cuenta) {
 
   // Paso 4: regla explícita del día ancla del mes y desplazamiento
   const fichas4 = [
-    { id: 'am4', txt: `${d.anclaMes}-${mesTxt}`, rol: 'apoyo', neg: false, de: ['anc3'], fila: 0, col: 0, grupo: 'mes' },
+    { id: 'am4', txt: `${d.anclaMes}-${mesTxt}`, txtEn: `${d.anclaMes}-${mesTxtEn}`, rol: 'apoyo', neg: false, de: ['anc3'], fila: 0, col: 0, grupo: 'mes' },
     { id: 'df4', txt: diffTxt, rol: 'apoyo', neg: d.diff < 0, de: ['anc3'], fila: 0, col: 1, grupo: 'diff' },
   ];
 
   return [
     {
       clave: 'dia.inicio',
-      datos: { fecha: cuenta.texto, siglo: d.siglo * 100, anclaSigloEs, anclaSigloEn, yyTxt },
+      datos: { fecha: cuenta.texto, fechaEn, siglo: d.siglo * 100, anclaSigloEs, anclaSigloEn, yyTxt },
       fichas: fichas0,
       hueco: null,
     },
@@ -199,6 +203,7 @@ function construirPasosFecha(cuenta) {
         anio: d.anio,
         mes: d.mes,
         mesTxt,
+        mesTxtEn,
         anclaMes: d.anclaMes,
         diffTxt,
         diasPalEs,
@@ -261,7 +266,8 @@ function generarAncla(rng, nivel) {
   const info = calcularDoomsday(anio, mes, dia);
   return {
     datos: info,
-    texto: formatearFechaTexto(anio, mes, dia),
+    texto: formatearFechaTexto(anio, mes, dia, 'es'),
+    textoEn: formatearFechaTexto(anio, mes, dia, 'en'),
     respuesta: info.respuesta,
   };
 }
@@ -297,7 +303,8 @@ function generarCompleta(rng, nivel) {
   const info = calcularDoomsday(anio, mes, dia);
   return {
     datos: info,
-    texto: formatearFechaTexto(anio, mes, dia),
+    texto: formatearFechaTexto(anio, mes, dia, 'es'),
+    textoEn: formatearFechaTexto(anio, mes, dia, 'en'),
     respuesta: info.respuesta,
   };
 }
@@ -359,16 +366,16 @@ const puertaDiaSemana = {
         },
       },
       pasos: {
-        'dia.inicio': 'Century {siglo} ({anclaSigloEn}) and year ending {yyTxt} in {fecha}.',
+        'dia.inicio': 'Century {siglo} ({anclaSigloEn}) and year ending {yyTxt} in {fechaEn}.',
         'dia.docenas': '12 fits {docenas} {vezEn} into {yy} with {resto} left over.',
         'dia.bisiestos': 'Inside the remainder ({resto}) there are {cuartos} {bisEn}.',
         'dia.ancla': 'Add {anclaSiglo} + {docenas} + {resto} + {cuartos} = {sumaAncla} and cast out sevens.',
         'dia.ancla.pregunta': 'Which anchor day corresponds to {anio}?',
-        'dia.mes.par': 'Even month ({mes}/{mes}): anchor is {anclaMes}-{mesTxt}; shift {diffTxt} {diasPalEn}.',
-        'dia.mes.nueveCinco': 'Rule "9-to-5 at 7-11": anchor is {anclaMes}-{mesTxt}; shift {diffTxt} {diasPalEn}.',
-        'dia.mes.marzo': 'March anchors on 14-mar; shift {diffTxt} {diasPalEn}.',
-        'dia.mes.enefeb.bisiesto': '{anio} is a leap year (Jan 4, Feb 29): anchor {anclaMes}-{mesTxt}; shift {diffTxt} {diasPalEn}.',
-        'dia.mes.enefeb.comun': '{anio} is a common year (Jan 3, Feb 28): anchor {anclaMes}-{mesTxt}; shift {diffTxt} {diasPalEn}.',
+        'dia.mes.par': 'Even month ({mes}/{mes}): anchor is {anclaMes}-{mesTxtEn}; shift {diffTxt} {diasPalEn}.',
+        'dia.mes.nueveCinco': 'Rule "9-to-5 at 7-11": anchor is {anclaMes}-{mesTxtEn}; shift {diffTxt} {diasPalEn}.',
+        'dia.mes.marzo': 'March anchors on 14-Mar; shift {diffTxt} {diasPalEn}.',
+        'dia.mes.enefeb.bisiesto': '{anio} is a leap year (Jan 4, Feb 29): anchor {anclaMes}-{mesTxtEn}; shift {diffTxt} {diasPalEn}.',
+        'dia.mes.enefeb.comun': '{anio} is a common year (Jan 3, Feb 28): anchor {anclaMes}-{mesTxtEn}; shift {diffTxt} {diasPalEn}.',
         'dia.final': 'Day: {respEn}.',
       },
     },

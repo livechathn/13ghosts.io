@@ -72,11 +72,13 @@ export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegir
       fichasEl.hidden = false;
       caja.dataset.guardian = guardian ? '1' : '0';
     },
-    mostrarCuenta(texto) {
+    mostrarCuenta(texto, { textoEn = null } = {}) {
       const partes = texto.split(/\s+/).filter(Boolean);
+      const partesEn = textoEn ? String(textoEn).split(/\s+/).filter(Boolean) : null;
       const fichas = partes.map((p, i) => ({
         id: `q_${i}`,
         txt: p,
+        txtEn: partesEn && partesEn[i] ? partesEn[i] : undefined,
         rol: p === '+' || p === '−' || p === '×' || p === '÷' ? 'op' : 'dato',
         neg: false,
         fila: 0,

@@ -257,9 +257,9 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
       fantasma.embestir();
       activarLoop();
     },
-    mostrarCuenta(texto) {
+    mostrarCuenta(texto, { textoEn = null } = {}) {
       cifras.limpiar();
-      cifras.mostrarTextoDirecto(texto, { inmediato: reduced });
+      cifras.mostrarTextoDirecto(texto, { inmediato: reduced, textoEn });
       activarLoop();
     },
     limpiarCifras() {

@@ -372,11 +372,13 @@ export function crearCifras(THREE, { idioma: idiomaInicial = 'es' } = {}) {
     }
   }
 
-  function mostrarTextoDirecto(texto, { inmediato = false } = {}) {
+  function mostrarTextoDirecto(texto, { inmediato = false, textoEn = null } = {}) {
     const partes = texto.split(/\s+/).filter(Boolean);
+    const partesEn = textoEn ? String(textoEn).split(/\s+/).filter(Boolean) : null;
     const fichas = partes.map((p, i) => ({
       id: `q_${i}`,
       txt: p,
+      txtEn: partesEn && partesEn[i] ? partesEn[i] : undefined,
       rol: p === '+' || p === '−' || p === '×' || p === '÷' ? 'op' : 'dato',
       neg: false,
       fila: 0,

@@ -247,6 +247,7 @@ export function crearSesion(opciones = {}) {
       seed: seedUsada,
       datos: generada.datos,
       texto: generada.texto,
+      textoEn: generada.textoEn || null,
       respuesta: generada.respuesta,
       pasos: [],
     };

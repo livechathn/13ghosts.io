@@ -325,3 +325,35 @@ for (const puerta of PUERTAS_FASE2) {
     }
   }
 }
+
+test('dia-semana expone fecha en inglés (textoEn y txtEn) con mes abreviado EN como 3-Aug-2016', () => {
+  const rng = crearRng(42);
+  for (const tec of puertaDiaSemana.tecnicas) {
+    const g = tec.generar(rng, 2);
+    assert.match(g.texto, /^\d{1,2}-[a-z]{3}-\d{4}$/);
+    assert.match(g.textoEn, /^\d{1,2}-[A-Z][a-z]{2}-\d{4}$/);
+    const cuenta = {
+      id: 'test',
+      puerta: 'dia-semana',
+      tecnica: tec.id,
+      nivel: 2,
+      seed: 42,
+      datos: g.datos,
+      texto: g.texto,
+      textoEn: g.textoEn,
+      respuesta: g.respuesta,
+    };
+    const pasos = tec.pasos(cuenta);
+    assert.equal(pasos[0].fichas[0].txtEn, g.textoEn);
+    assert.equal(pasos[0].datos.fechaEn, g.textoEn);
+    // Caso explícito: 3-ago-2016 -> 3-Aug-2016
+    const pasoAgosto = tec.pasos({
+      ...cuenta,
+      texto: '3-ago-2016',
+      textoEn: '3-Aug-2016',
+      datos: { ...g.datos, anio: 2016, mes: 8, dia: 3 },
+    });
+    assert.equal(pasoAgosto[0].fichas[0].txtEn, '3-Aug-2016');
+    assert.match(pasoAgosto[4].fichas[0].txtEn, /-Aug$/);
+  }
+});
