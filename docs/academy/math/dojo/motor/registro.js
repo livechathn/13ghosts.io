@@ -5,6 +5,12 @@
 
 import puertaSuma from '../puertas/suma.js';
 import puertaResta from '../puertas/resta.js';
+import puertaMultiplicacion from '../puertas/multiplicacion.js';
+import puertaDivisionNueves from '../puertas/division-nueves.js';
+import puertaDivisionDirecta from '../puertas/division-directa.js';
+import puertaDivisionTransponer from '../puertas/division-transponer.js';
+import puertaCuadrados from '../puertas/cuadrados.js';
+import puertaDiaSemana from '../puertas/dia-semana.js';
 import PUERTAS_SELLADAS from '../puertas/selladas.js';
 
 export function fusionarPuertas(lista) {
@@ -22,6 +28,12 @@ export function fusionarPuertas(lista) {
 export const PUERTAS = fusionarPuertas([
   puertaSuma,
   puertaResta,
+  puertaMultiplicacion,
+  puertaDivisionNueves,
+  puertaDivisionDirecta,
+  puertaDivisionTransponer,
+  puertaCuadrados,
+  puertaDiaSemana,
   ...PUERTAS_SELLADAS,
 ]);
 

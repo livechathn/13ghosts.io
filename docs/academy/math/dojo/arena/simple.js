@@ -5,6 +5,8 @@
 
 export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegirPuerta = null } = {}) {
   let lang = idioma;
+  let ultimasFichas = null;
+  let ultimoHueco = null;
 
   const caja = document.createElement('div');
   caja.className = 'dojo-simple';
@@ -36,6 +38,8 @@ export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegir
   renderPuertas();
 
   function renderFichas(fichas, huecoId = null) {
+    ultimasFichas = fichas;
+    ultimoHueco = huecoId;
     fichasEl.innerHTML = '';
     const filas = new Map();
     for (const f of fichas) {
@@ -50,7 +54,8 @@ export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegir
         const span = document.createElement('span');
         const esHueco = huecoId && f.id === huecoId;
         span.className = `simple-ficha rol-${f.rol}${f.neg ? ' neg' : ''}${esHueco ? ' hueco' : ''}`;
-        span.textContent = esHueco ? '?' : f.txt;
+        const txt = lang === 'en' && f.txtEn ? f.txtEn : f.txt;
+        span.textContent = esHueco ? '?' : txt;
         row.appendChild(span);
       }
       fichasEl.appendChild(row);
@@ -72,7 +77,7 @@ export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegir
       const fichas = partes.map((p, i) => ({
         id: `q_${i}`,
         txt: p,
-        rol: p === '+' || p === '−' || p === '×' ? 'op' : 'dato',
+        rol: p === '+' || p === '−' || p === '×' || p === '÷' ? 'op' : 'dato',
         neg: false,
         fila: 0,
       }));
@@ -104,6 +109,7 @@ export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegir
     cambiarIdioma(nuevoLang) {
       lang = nuevoLang;
       renderPuertas();
+      if (ultimasFichas) renderFichas(ultimasFichas, ultimoHueco);
     },
     dispose() {
       contenedor.innerHTML = '';

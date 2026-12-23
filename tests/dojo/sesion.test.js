@@ -479,3 +479,36 @@ test('una partida larga (múltiples fallos en Guardián) nunca repite una cuenta
   }
 });
 
+
+test('fase 2 en sesion: factorTiempo escala plazos y entradas cociente y opcion funcionan en Forma y combate', () => {
+  const reloj = crearRelojFalso(0);
+  const sesion = crearSesion({ ahora: reloj.ahora, semilla: 2026 });
+
+  // 1) Puerta cociente (division-directa)
+  sesion.elegirPuerta('division-directa');
+  let st = sesion.obtenerEstado();
+  const ftDiv = st.puertaObj.factorTiempo || 1;
+  assert.ok(ftDiv >= 1 && ftDiv <= 3);
+  sesion.saltarForma();
+  st = sesion.obtenerEstado();
+  assert.equal(st.plazoActualMs, Math.round(PLAZO_INICIAL_MS * ftDiv));
+  sesion.listoParaEscribir();
+  reloj.avanzar(1500);
+  const respDiv = st.cuenta.respuesta;
+  const txtDiv = respDiv.r === 0 ? `${respDiv.q}` : `${respDiv.q} r ${respDiv.r}`;
+  assert.equal(sesion.responder(txtDiv).acierto, true);
+
+  // 2) Puerta opcion (dia-semana) en Forma y combate
+  sesion.elegirPuerta('dia-semana');
+  st = sesion.obtenerEstado();
+  const ftDia = st.puertaObj.factorTiempo || 1;
+  assert.ok(ftDia > 1 && ftDia <= 3);
+  const esperadoForma = st.huecoForma.valorEsperado;
+  assert.equal(sesion.responder(String(esperadoForma + 1)).acierto, true);
+  sesion.saltarForma();
+  st = sesion.obtenerEstado();
+  assert.equal(st.plazoActualMs, Math.round(PLAZO_INICIAL_MS * ftDia));
+  sesion.listoParaEscribir();
+  reloj.avanzar(2000);
+  assert.equal(sesion.responder(String(st.cuenta.respuesta + 1)).acierto, true);
+});

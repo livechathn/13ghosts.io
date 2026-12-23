@@ -90,6 +90,12 @@ export function crearSesion(opciones = {}) {
   const suscriptores = new Set();
   if (onEvento) suscriptores.add(onEvento);
 
+  function factorTiempoActual() {
+    const f = Number(puerta && puerta.factorTiempo);
+    if (!Number.isFinite(f) || f <= 0) return 1;
+    return clamp(f, 1, 3);
+  }
+
   function inicializarContadores() {
     if (!semillaFija && partidasIniciadas > 0) {
       semillaActual = ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff) ^ (partidasIniciadas * 2654435761)) >>> 0) || 13;
@@ -104,7 +110,8 @@ export function crearSesion(opciones = {}) {
     rachaGuardian = 0;
     intentosGuardian = 0;
     fallosGuardian = 0;
-    plazoMs = PLAZO_INICIAL_MS;
+    const ft = factorTiempoActual();
+    plazoMs = Math.round(PLAZO_INICIAL_MS * ft);
     tiemposRitmo = [];
     niveles = {};
     rachaRapida = {};
@@ -119,7 +126,7 @@ export function crearSesion(opciones = {}) {
     contadorCuentas = 0;
     cuentaActual = null;
     esRepasoActual = false;
-    plazoActualMs = PLAZO_INICIAL_MS;
+    plazoActualMs = Math.round(PLAZO_INICIAL_MS * ft);
     intentoResuelto = false;
     esperandoContinuar = false;
     acumuladoMs = 0;
@@ -366,11 +373,15 @@ export function crearSesion(opciones = {}) {
 
   function calcularPlazoParaNivel(nivel) {
     const p = pesoNivel(nivel);
+    const ft = factorTiempoActual();
+    const minBase = PLAZO_MIN_MS * ft;
+    const maxBase = PLAZO_MAX_MS * ft;
+    const iniBase = PLAZO_INICIAL_MS * ft;
     if (tiemposRitmo.length < 3) {
-      return Math.min(PLAZO_MAX_MS, Math.round(PLAZO_INICIAL_MS * p));
+      return Math.min(Math.round(maxBase), Math.round(iniBase * p));
     }
     const med = mediana(tiemposRitmo);
-    return clamp(Math.round(1.8 * med * p), Math.round(PLAZO_MIN_MS * p), PLAZO_MAX_MS);
+    return clamp(Math.round(1.8 * med * p), Math.round(minBase * p), Math.round(maxBase));
   }
 
   function recalcularPlazo() {

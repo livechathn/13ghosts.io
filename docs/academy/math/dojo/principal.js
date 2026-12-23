@@ -57,10 +57,12 @@ const dom = {
   panelPortada: document.getElementById('panel-portada'),
   btnJugar: document.getElementById('btn-jugar'),
   panelEntrada: document.getElementById('panel-entrada'),
+  entradaFila: document.getElementById('entrada-fila'),
   input: document.getElementById('respuesta'),
   btnConfirmar: document.getElementById('btn-confirmar'),
   btnSaltarForma: document.getElementById('btn-saltar-forma'),
   keypad: document.getElementById('keypad'),
+  opcionesDias: document.getElementById('opciones-dias'),
   panelPausa: document.getElementById('panel-pausa'),
   btnReanudar: document.getElementById('btn-reanudar'),
   btnPuertasPausa: document.getElementById('btn-puertas-pausa'),
@@ -197,7 +199,16 @@ const sesion = crearSesion({
 const controles = montarControles({
   input: dom.input,
   keypad: dom.keypad,
+  opcionesEl: dom.opcionesDias,
   onConfirmar: manejarConfirmar,
+  onElegirOpcion: (idx) => {
+    sonido.desbloquear();
+    const st = sesion.obtenerEstado();
+    if (st.estadoReloj === 'pausa' || animSaltarCb || st.esperandoContinuar) return;
+    const res = sesion.responder(String(idx + 1));
+    if (!res.valida) return;
+    manejarResolucion(res);
+  },
   onDigito: () => sonido.tocarTecla(),
   onEscape: manejarEscape,
   onElegirIndice: (idx) => {
@@ -337,13 +348,24 @@ function correrFormaHastaHueco(st) {
 
 function habilitarEscritura() {
   viendoPasoPrevio = false;
+  const st = sesion.obtenerEstado();
+  const esOpcion = st.puertaObj?.entrada?.tipo === 'opcion';
   dom.input.placeholder = T().inputPlaceholder;
-  dom.input.disabled = false;
-  dom.btnConfirmar.disabled = false;
+  dom.input.disabled = esOpcion;
+  dom.btnConfirmar.disabled = esOpcion;
+  controles.setOpcionesHabilitadas(esOpcion);
   controles.limpiar();
   sesion.listoParaEscribir();
   controles.enfocar();
   actualizarBarraTiempo();
+}
+
+function configurarControlesPuerta(puertaObj) {
+  const ent = puertaObj.entrada;
+  const esOpcion = ent.tipo === 'opcion';
+  if (dom.entradaFila) dom.entradaFila.hidden = esOpcion;
+  const opciones = esOpcion && ent.opciones ? (ent.opciones[idioma] || ent.opciones.es) : null;
+  controles.poblarTeclado(ent.teclas || [], { tipo: ent.tipo || 'entero', opciones });
 }
 
 function presentarCuentaActual() {
@@ -351,7 +373,8 @@ function presentarCuentaActual() {
   if (!st.cuenta) return;
   dom.input.disabled = true;
   dom.btnConfirmar.disabled = true;
-  controles.poblarTeclado(st.puertaObj.entrada.teclas);
+  controles.setOpcionesHabilitadas(false);
+  configurarControlesPuerta(st.puertaObj);
 
   if (vista) {
     if (vista.limpiarCifras) vista.limpiarCifras();
@@ -540,6 +563,7 @@ function manejarResolucion(res) {
   if (res.acierto) {
     dom.input.disabled = true;
     dom.btnConfirmar.disabled = true;
+    controles.setOpcionesHabilitadas(false);
     const rachaActual = st.fase === 'guardian' ? st.rachaGuardian : st.rachaCombate;
     sonido.tocarCorte(Math.max(1, rachaActual));
     if (vista) {
@@ -580,6 +604,7 @@ function manejarResolucion(res) {
 
     dom.input.disabled = true;
     dom.btnConfirmar.disabled = true;
+    controles.setOpcionesHabilitadas(false);
     // Consecuencia visible: el fantasma embiste, la pantalla acusa el golpe, la vela suelta humo y todo se frena antes de explicar
     if (vista && vista.embestir) vista.embestir();
     if (dom.app) {
@@ -587,13 +612,15 @@ function manejarResolucion(res) {
       void dom.app.offsetWidth;
       dom.app.classList.add('golpe-rojo');
     }
-    const respCorrecta = st.cuenta.respuesta;
+    const respObj = st.cuenta.respuesta;
+    const puertaRef = st.puertaObj;
+    const fmtResp = () => (puertaRef.entrada.formato ? puertaRef.entrada.formato(respObj, idioma) : String(respObj));
     if (st.fase === 'guardian') {
       fijarFrase(() => T().guardianReinicia);
     } else if (res.motivo === 'tiempo') {
-      fijarFrase(() => interpolar(T().falloTiempo, { resp: respCorrecta }));
+      fijarFrase(() => interpolar(T().falloTiempo, { resp: fmtResp() }));
     } else {
-      fijarFrase(() => interpolar(T().falloIncorrecta, { resp: respCorrecta }));
+      fijarFrase(() => interpolar(T().falloIncorrecta, { resp: fmtResp() }));
     }
     actualizarHUD();
 
@@ -785,9 +812,15 @@ dom.btnIdioma.addEventListener('click', () => {
   document.documentElement.lang = idioma;
   try { window.localStorage?.setItem('dojo-lang', idioma); } catch { /* bloqueado */ }
   if (vista) vista.cambiarIdioma(idioma);
+  const st = sesion.obtenerEstado();
+  if (st.puertaObj?.entrada?.tipo === 'opcion') {
+    const estabaHab = st.estadoReloj === 'respondiendo' && !st.esperandoContinuar;
+    configurarControlesPuerta(st.puertaObj);
+    controles.setOpcionesHabilitadas(estabaHab);
+  }
   // Re-traduce al instante la frase visible, #anuncio-sr y también la frase guardada en pausa
   dom.frase.textContent = fraseFnActual() || '';
-  if (sesion.obtenerEstado().estadoReloj !== 'pausa') {
+  if (st.estadoReloj !== 'pausa') {
     anunciarLector(anuncioFnActual);
   }
   actualizarHUD();

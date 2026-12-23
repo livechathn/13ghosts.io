@@ -1,14 +1,30 @@
 /**
- * Controles de teclado físico y teclado numérico táctil propio para el Dojo.
- * Enter confirma o salta pasos; Escape pausa/puertas; teclas 1..N eligen puertas abiertas.
- * Las teclas permitidas salen de `puerta.entrada.teclas`.
+ * Controles de teclado físico, teclado táctil propio (entero y cociente con 'r')
+ * y botones de opciones (7 días de la semana) para el Dojo.
+ * Enter confirma o salta pasos; Escape pausa/puertas; teclas 1..N eligen puertas u opciones.
  */
 
-export function montarControles({ input, keypad, onConfirmar, onDigito, onEscape, onElegirIndice }) {
+export function montarControles({
+  input,
+  keypad,
+  opcionesEl,
+  onConfirmar,
+  onElegirOpcion,
+  onDigito,
+  onEscape,
+  onElegirIndice,
+}) {
   let teclasPermitidas = new Set(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
+  let tipoActual = 'entero'; // 'entero' | 'cociente' | 'opcion'
+  let opcionesHabilitadas = false;
+
+  function normalizarChar(ch) {
+    if (tipoActual === 'cociente' && (ch === 'R' || ch === 'r')) return 'r';
+    return ch;
+  }
 
   function agregarTexto(ch) {
-    if (input.disabled) return;
+    if (input.disabled || tipoActual === 'opcion') return;
     if (ch === '⌫') {
       input.value = input.value.slice(0, -1);
       if (onDigito) onDigito();
@@ -18,31 +34,78 @@ export function montarControles({ input, keypad, onConfirmar, onDigito, onEscape
       if (onConfirmar) onConfirmar();
       return;
     }
-    if (teclasPermitidas.has(ch) && input.value.length < 10) {
-      input.value += ch;
+    const norm = normalizarChar(ch);
+    const maxLen = tipoActual === 'cociente' ? 12 : 10;
+    const ok = teclasPermitidas.has(norm) || (tipoActual === 'cociente' && norm === ' ');
+    if (ok && input.value.length < maxLen) {
+      if (norm === 'r' && input.value.includes('r')) return;
+      input.value += norm === 'r' && input.value.length > 0 && !input.value.endsWith(' ') ? ' r ' : norm;
       if (onDigito) onDigito();
     }
   }
 
-  function poblarTeclado(teclas) {
+  function poblarTeclado(teclas, { tipo = 'entero', opciones = null } = {}) {
+    tipoActual = tipo || 'entero';
     keypad.innerHTML = '';
+    if (opcionesEl) opcionesEl.innerHTML = '';
+
+    keypad.classList.toggle('keypad-cociente', tipoActual === 'cociente');
+
+    if (tipoActual === 'opcion' && opcionesEl && Array.isArray(opciones)) {
+      teclasPermitidas = new Set();
+      keypad.hidden = true;
+      opcionesEl.hidden = false;
+      opciones.forEach((etiqueta, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'opcion-btn';
+        btn.dataset.opcionIdx = String(idx);
+        btn.innerHTML = `<span class="opcion-num">${idx + 1}</span><span class="opcion-lbl"></span>`;
+        btn.querySelector('.opcion-lbl').textContent = etiqueta;
+        btn.setAttribute('aria-label', `${idx + 1} ${etiqueta}`);
+        btn.addEventListener('click', () => {
+          if (!opcionesHabilitadas) return;
+          if (onDigito) onDigito();
+          if (onElegirOpcion) onElegirOpcion(idx);
+        });
+        opcionesEl.appendChild(btn);
+      });
+      return;
+    }
+
+    if (opcionesEl) opcionesEl.hidden = true;
+    keypad.hidden = false;
     teclasPermitidas = new Set(teclas.filter((t) => t !== '⌫' && t !== '↵'));
     for (const tecla of teclas) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = tecla === '↵' ? 'key key-enter' : tecla === '⌫' ? 'key key-back' : 'key';
+      btn.className = tecla === '↵'
+        ? 'key key-enter'
+        : tecla === '⌫'
+          ? 'key key-back'
+          : tecla === 'r'
+            ? 'key key-resto'
+            : 'key';
       btn.textContent = tecla;
       btn.dataset.tecla = tecla;
       btn.setAttribute(
         'aria-label',
-        tecla === '↵' ? 'Confirmar' : tecla === '⌫' ? 'Borrar' : tecla,
+        tecla === '↵' ? 'Confirmar' : tecla === '⌫' ? 'Borrar' : tecla === 'r' ? 'Resto' : tecla,
       );
       btn.addEventListener('pointerdown', (ev) => {
-        ev.preventDefault(); // evita perder el foco o disparar doble clic en móvil
+        ev.preventDefault();
         agregarTexto(tecla);
       });
       keypad.appendChild(btn);
     }
+  }
+
+  function setOpcionesHabilitadas(habilitadas) {
+    opcionesHabilitadas = Boolean(habilitadas);
+    if (!opcionesEl) return;
+    opcionesEl.querySelectorAll('button').forEach((b) => {
+      b.disabled = !opcionesHabilitadas;
+    });
   }
 
   function onKeyDown(ev) {
@@ -56,6 +119,13 @@ export function montarControles({ input, keypad, onConfirmar, onDigito, onEscape
       if (onConfirmar) onConfirmar();
       return;
     }
+    // En puertas de opciones (1..7 = domingo..sábado), las teclas 1-7 eligen directamente
+    if (tipoActual === 'opcion' && opcionesHabilitadas && /^[1-7]$/.test(ev.key)) {
+      ev.preventDefault();
+      if (onDigito) onDigito();
+      if (onElegirOpcion) onElegirOpcion(Number(ev.key) - 1);
+      return;
+    }
     if (document.activeElement !== input) {
       if (/^[1-9]$/.test(ev.key)) {
         if (onElegirIndice && onElegirIndice(Number(ev.key) - 1)) {
@@ -63,10 +133,11 @@ export function montarControles({ input, keypad, onConfirmar, onDigito, onEscape
           return;
         }
       }
-      if (teclasPermitidas.has(ev.key) && !input.disabled) {
+      const norm = normalizarChar(ev.key);
+      if ((teclasPermitidas.has(norm) || (tipoActual === 'cociente' && norm === ' ')) && !input.disabled) {
         ev.preventDefault();
         input.focus();
-        agregarTexto(ev.key);
+        agregarTexto(norm);
         return;
       }
       if (ev.key === 'Backspace' && !input.disabled) {
@@ -78,8 +149,13 @@ export function montarControles({ input, keypad, onConfirmar, onDigito, onEscape
   }
 
   function onInputClean() {
-    // Mantiene solo los caracteres definidos por puerta.entrada.teclas
-    const limpio = [...input.value].filter((ch) => teclasPermitidas.has(ch)).join('').slice(0, 10);
+    if (tipoActual === 'opcion') return;
+    const maxLen = tipoActual === 'cociente' ? 12 : 10;
+    const limpio = [...input.value]
+      .map(normalizarChar)
+      .filter((ch) => teclasPermitidas.has(ch) || (tipoActual === 'cociente' && ch === ' '))
+      .join('')
+      .slice(0, maxLen);
     if (limpio !== input.value) input.value = limpio;
     if (onDigito) onDigito();
   }
@@ -89,9 +165,10 @@ export function montarControles({ input, keypad, onConfirmar, onDigito, onEscape
 
   return {
     poblarTeclado,
+    setOpcionesHabilitadas,
     limpiar() { input.value = ''; },
     enfocar() {
-      if (!input.disabled && window.innerWidth >= 768) {
+      if (tipoActual !== 'opcion' && !input.disabled && window.innerWidth >= 768) {
         input.focus({ preventScroll: true });
       }
     },

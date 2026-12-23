@@ -86,11 +86,52 @@ function crearTexturaHueco(THREE) {
   return { texture: tex, aspect: w / h };
 }
 
+const SUPER_MAP = {
+  '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4',
+  '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
+};
+
+function textoFicha(ficha, idioma) {
+  if (!ficha) return '';
+  return idioma === 'en' && ficha.txtEn ? String(ficha.txtEn) : String(ficha.txt ?? '');
+}
+
+function dibujarTextoConSuperindice(ctx, txt, cx, cy, fontSize) {
+  const s = String(txt);
+  const tieneSuper = /[⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(s);
+  if (!tieneSuper) {
+    ctx.font = `900 ${fontSize}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(s, cx, cy);
+    return;
+  }
+  const supSize = Math.round(fontSize * 0.56);
+  const segs = [];
+  let totalW = 0;
+  for (const ch of s) {
+    const esSup = ch in SUPER_MAP;
+    const sz = esSup ? supSize : fontSize;
+    const disp = esSup ? SUPER_MAP[ch] : ch;
+    ctx.font = `900 ${sz}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+    const w = ctx.measureText(disp).width;
+    segs.push({ disp, sz, w, esSup });
+    totalW += w;
+  }
+  ctx.textAlign = 'left';
+  let x = cx - totalW / 2;
+  for (const seg of segs) {
+    ctx.font = `900 ${seg.sz}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+    ctx.fillText(seg.disp, x, seg.esSup ? cy - fontSize * 0.28 : cy);
+    x += seg.w;
+  }
+  ctx.textAlign = 'center';
+}
+
 function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
   if (esHueco) return crearTexturaHueco(THREE);
 
   const chars = Math.max(1, txt.length);
-  const w = Math.min(640, Math.max(140, chars * 96 + 64));
+  const w = Math.min(720, Math.max(140, chars * 92 + 64));
   const h = 192;
 
   const canvas = document.createElement('canvas');
@@ -100,8 +141,7 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
   ctx.clearRect(0, 0, w, h);
 
   const pal = PALETA_LUZ[rol] || PALETA_LUZ.dato;
-  const fontSize = chars > 4 ? 76 : chars > 2 ? 92 : 114;
-  ctx.font = `900 ${fontSize}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+  const fontSize = chars > 7 ? 62 : chars > 4 ? 76 : chars > 2 ? 92 : 114;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -127,7 +167,7 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
   ctx.shadowColor = 'rgba(4, 2, 8, 0.95)';
   ctx.shadowBlur = 22;
   ctx.fillStyle = 'rgba(4, 2, 8, 0.85)';
-  ctx.fillText(txt, w / 2, cy);
+  dibujarTextoConSuperindice(ctx, txt, w / 2, cy, fontSize);
   ctx.restore();
 
   // Resplandor exterior del mismo color que el fantasma / energía
@@ -135,7 +175,7 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
   ctx.shadowColor = pal.halo;
   ctx.shadowBlur = 30;
   ctx.fillStyle = pal.inner;
-  ctx.fillText(txt, w / 2, cy);
+  dibujarTextoConSuperindice(ctx, txt, w / 2, cy, fontSize);
   ctx.restore();
 
   // Núcleo incandescente nítido
@@ -143,7 +183,7 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
   ctx.shadowColor = pal.inner;
   ctx.shadowBlur = 10;
   ctx.fillStyle = pal.core;
-  ctx.fillText(txt, w / 2, cy);
+  dibujarTextoConSuperindice(ctx, txt, w / 2, cy, fontSize);
   ctx.restore();
 
   // Barra superior de luz dorada para vinculum (neg: true)
@@ -169,7 +209,7 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
   return { texture: tex, aspect: w / h };
 }
 
-function calcularLayout(fichas, maxAncho = 5.2) {
+function calcularLayout(fichas, maxAncho = 5.2, idioma = 'es') {
   const filas = new Map();
   for (const f of fichas) {
     const r = f.fila ?? 0;
@@ -179,15 +219,16 @@ function calcularLayout(fichas, maxAncho = 5.2) {
   const filasOrdenadas = [...filas.keys()].sort((a, b) => a - b);
   const posiciones = new Map();
   const totalFilas = filasOrdenadas.length;
-  const altoFila = 1.08;
+  const altoFila = totalFilas >= 3 ? 0.96 : 1.08;
 
   filasOrdenadas.forEach((filaKey, idxFila) => {
     const lista = filas.get(filaKey);
+    const densa = lista.length >= 6;
     const anchos = lista.map((f) => {
-      const len = Math.max(1, String(f.txt).length);
-      return f.rol === 'op' ? 0.44 : Math.min(2.75, 0.52 + len * 0.44);
+      const len = Math.max(1, textoFicha(f, idioma).length);
+      return f.rol === 'op' ? (densa ? 0.34 : 0.44) : Math.min(2.75, (densa ? 0.44 : 0.52) + len * (densa ? 0.38 : 0.44));
     });
-    const gap = 0.14;
+    const gap = densa ? 0.08 : 0.14;
     const totalW = anchos.reduce((a, b) => a + b, 0) + gap * Math.max(0, lista.length - 1);
     const escala = totalW > maxAncho ? maxAncho / totalW : 1.0;
     let cursor = (-totalW / 2) * escala;
@@ -208,20 +249,22 @@ function calcularLayout(fichas, maxAncho = 5.2) {
   return posiciones;
 }
 
-export function crearCifras(THREE) {
+export function crearCifras(THREE, { idioma: idiomaInicial = 'es' } = {}) {
   const grupo = new THREE.Group();
   grupo.position.set(0, 0.42, -1.65);
 
   const activas = new Map();
   const geoBase = new THREE.PlaneGeometry(1, 1);
   let anchoMaximo = 5.0;
+  let idiomaActual = idiomaInicial;
   let ultimoPaso = null;
   let ultimoMostrarHueco = false;
 
   function crearEntrada(ficha, esHueco, inicioPos, destinoPos, dur) {
-    const key = `${ficha.txt}|${ficha.rol}|${ficha.neg}|${esHueco}`;
+    const txt = textoFicha(ficha, idiomaActual);
+    const key = `${txt}|${ficha.rol}|${ficha.neg}|${esHueco}`;
     const { texture, aspect } = crearTexturaFicha(THREE, {
-      txt: ficha.txt,
+      txt,
       rol: ficha.rol,
       neg: Boolean(ficha.neg),
       esHueco,
@@ -259,7 +302,7 @@ export function crearCifras(THREE) {
     ultimoPaso = paso;
     ultimoMostrarHueco = mostrarHueco;
     const dur = inmediato ? 0.01 : duracion;
-    const layout = calcularLayout(paso.fichas, anchoMaximo);
+    const layout = calcularLayout(paso.fichas, anchoMaximo, idiomaActual);
     const nuevosIds = new Set(paso.fichas.map((f) => f.id));
 
     const prevPos = new Map();
@@ -290,7 +333,8 @@ export function crearCifras(THREE) {
     for (const f of paso.fichas) {
       const dest = layout.get(f.id);
       const esHueco = Boolean(mostrarHueco && paso.hueco === f.id);
-      const key = `${f.txt}|${f.rol}|${f.neg}|${esHueco}`;
+      const txt = textoFicha(f, idiomaActual);
+      const key = `${txt}|${f.rol}|${f.neg}|${esHueco}`;
       const existente = activas.get(f.id);
 
       if (existente && !existente.saliendo) {
@@ -301,7 +345,7 @@ export function crearCifras(THREE) {
         existente.esHueco = esHueco;
         if (existente.key !== key) {
           existente.tex.dispose();
-          const nueva = crearTexturaFicha(THREE, { txt: f.txt, rol: f.rol, neg: Boolean(f.neg), esHueco });
+          const nueva = crearTexturaFicha(THREE, { txt, rol: f.rol, neg: Boolean(f.neg), esHueco });
           existente.tex = nueva.texture;
           existente.aspect = nueva.aspect;
           existente.mesh.material.map = nueva.texture;
@@ -333,12 +377,19 @@ export function crearCifras(THREE) {
     const fichas = partes.map((p, i) => ({
       id: `q_${i}`,
       txt: p,
-      rol: p === '+' || p === '−' || p === '×' ? 'op' : 'dato',
+      rol: p === '+' || p === '−' || p === '×' || p === '÷' ? 'op' : 'dato',
       neg: false,
       fila: 0,
       col: i,
     }));
     aplicarPaso({ clave: 'directo', fichas, hueco: null }, { duracion: 0.2, inmediato });
+  }
+
+  function setIdioma(nuevoIdioma) {
+    idiomaActual = nuevoIdioma === 'en' ? 'en' : 'es';
+    if (ultimoPaso) {
+      aplicarPaso(ultimoPaso, { duracion: 0.01, mostrarHueco: ultimoMostrarHueco, inmediato: true });
+    }
   }
 
   function limpiar() {
@@ -401,6 +452,7 @@ export function crearCifras(THREE) {
     aplicarPaso,
     mostrarTextoDirecto,
     setAnchoMaximo,
+    setIdioma,
     limpiar,
     actualizar,
     dispose,

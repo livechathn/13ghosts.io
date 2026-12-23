@@ -50,7 +50,7 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
   const portales = crearPortales(THREE, { atlas, mobile, puertas, idioma });
   const fantasma = crearFantasma(THREE, { atlas, mobile });
   const corte = crearCorte(THREE, { mobile });
-  const cifras = crearCifras(THREE);
+  const cifras = crearCifras(THREE, { idioma });
 
   portales.grupo.visible = false;
   scene.add(lugar.grupo, portales.grupo, fantasma.mesh, corte.grupo, cifras.grupo);
@@ -285,6 +285,7 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
     },
     cambiarIdioma(lang) {
       portales.setIdioma(lang);
+      cifras.setIdioma(lang);
       activarLoop();
     },
     dispose() {

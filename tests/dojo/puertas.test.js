@@ -21,14 +21,14 @@ function evaluarExpresion(texto) {
   throw new Error(`Expresión no reconocida: ${texto}`);
 }
 
-test('registro expone 2 puertas abiertas y 6 selladas en orden 1..8', () => {
+test('registro expone las 8 puertas abiertas en orden 1..8 (fase 2 completa)', () => {
   assert.equal(PUERTAS.length, 8);
   assert.deepEqual(PUERTAS.map((p) => p.orden), [1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.deepEqual(puertasAbiertas().map((p) => p.id), ['suma', 'resta']);
   assert.deepEqual(
-    puertasSelladas().map((p) => p.id),
-    ['multiplicacion', 'division-nueves', 'division-directa', 'division-transponer', 'cuadrados', 'dia-semana'],
+    puertasAbiertas().map((p) => p.id),
+    ['suma', 'resta', 'multiplicacion', 'division-nueves', 'division-directa', 'division-transponer', 'cuadrados', 'dia-semana'],
   );
+  assert.deepEqual(puertasSelladas(), []);
   assert.equal(puertaPorId('suma'), puertaSuma);
   assert.equal(puertaPorId('resta'), puertaResta);
   assert.equal(puertaPorId('inexistente'), null);

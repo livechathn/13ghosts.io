@@ -432,6 +432,70 @@ input:focus-visible {
   color: var(--amber);
 }
 
+.key-resto {
+  color: #7df8d5;
+  border-color: rgba(125, 248, 213, 0.36);
+}
+
+.keypad-cociente .key-enter {
+  grid-column: 1 / -1;
+}
+
+.opciones-dias {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.opcion-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 6px;
+  background: rgba(24, 18, 32, 0.92);
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  color: var(--text);
+  font: 600 0.84rem/1.1 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.opcion-btn:hover:not(:disabled) {
+  border-color: var(--red-soft);
+  background: rgba(255, 46, 76, 0.16);
+}
+
+.opcion-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.opcion-num {
+  font: 700 0.72rem/1 var(--mono);
+  color: var(--amber);
+}
+
+.opcion-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .opciones-dias {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .opcion-btn:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (min-width: 768px) and (pointer: fine) {
   .keypad {
     display: none;
