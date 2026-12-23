@@ -13,8 +13,9 @@ import { montarSimple } from './arena/simple.js';
 
 const params = new URLSearchParams(window.location.search);
 const modoPrueba = params.get('prueba') === '1';
+const tieneSeedUrl = params.has('seed');
 const semillaParam = Number(params.get('seed'));
-const semillaInicial = Number.isFinite(semillaParam) && semillaParam > 0 ? semillaParam : (Date.now() & 0x7fffffff);
+const semillaFijaUrl = tieneSeedUrl && Number.isFinite(semillaParam) && semillaParam > 0 ? semillaParam : undefined;
 
 function detectarIdiomaInicial() {
   try {
@@ -82,7 +83,10 @@ const sonido = crearSonido();
 let vista = null;
 let animTimer = null;
 let animSaltarCb = null;
+let animReanudarCb = null;
+let animSuspendidaCb = null;
 let fraseAntesDePausa = '';
+let cuentaRefAntesDePausa = '';
 let velasPrevias = 3;
 let relojInterval = null;
 
@@ -92,6 +96,24 @@ function cancelarAnimacion() {
     animTimer = null;
   }
   animSaltarCb = null;
+  animReanudarCb = null;
+  animSuspendidaCb = null;
+}
+
+function suspenderAnimacion() {
+  if (animTimer) {
+    clearTimeout(animTimer);
+    animTimer = null;
+    animSuspendidaCb = animReanudarCb;
+  }
+}
+
+function reanudarAnimacion() {
+  if (animSuspendidaCb) {
+    const fn = animSuspendidaCb;
+    animSuspendidaCb = null;
+    fn();
+  }
 }
 
 function fijarFrase(txt) {
@@ -131,8 +153,9 @@ function formatearSeg(ms) {
 }
 
 const sesion = crearSesion({
-  puertaId: 'suma',
-  semilla: semillaInicial,
+  puertaId: puertasAbiertas()[0]?.id || 'suma',
+  semilla: semillaFijaUrl,
+  semillaFija: semillaFijaUrl !== undefined,
   primeraVisita: true,
   ahora: () => performance.now(),
 });
@@ -211,6 +234,10 @@ function correrPasos(cuenta, { duracionTotalMs = 950, alTerminar = null, incluir
   animSaltarCb = finalizar;
 
   function siguiente() {
+    if (sesion.obtenerEstado().estadoReloj === 'pausa') {
+      animSuspendidaCb = siguiente;
+      return;
+    }
     if (idx >= pasos.length) {
       finalizar();
       return;
@@ -224,6 +251,7 @@ function correrPasos(cuenta, { duracionTotalMs = 950, alTerminar = null, incluir
       if (f) fijarFrase(f);
     }
     idx++;
+    animReanudarCb = siguiente;
     animTimer = setTimeout(siguiente, porPaso);
   }
   siguiente();
@@ -241,6 +269,10 @@ function correrFormaHastaHueco(st) {
   let idx = 0;
 
   const abrirHueco = () => {
+    if (sesion.obtenerEstado().estadoReloj === 'pausa') {
+      animSuspendidaCb = abrirHueco;
+      return;
+    }
     cancelarAnimacion();
     const pasoHueco = cuenta.pasos[info.indicePaso];
     if (vista) vista.mostrarPaso(pasoHueco, { duracion: 0.25, mostrarHueco: true });
@@ -250,6 +282,10 @@ function correrFormaHastaHueco(st) {
   animSaltarCb = abrirHueco;
 
   function pasoSiguiente() {
+    if (sesion.obtenerEstado().estadoReloj === 'pausa') {
+      animSuspendidaCb = pasoSiguiente;
+      return;
+    }
     if (idx >= pasosHastaHueco.length - 1) {
       abrirHueco();
       return;
@@ -259,6 +295,7 @@ function correrFormaHastaHueco(st) {
     fijarFrase(textoPaso(st.puertaObj, idioma, p));
     const esPrevioAlHueco = idx === pasosHastaHueco.length - 2;
     idx++;
+    animReanudarCb = pasoSiguiente;
     animTimer = setTimeout(pasoSiguiente, esPrevioAlHueco ? 1250 : 760);
   }
   pasoSiguiente();
@@ -434,7 +471,8 @@ function sincronizarTodo() {
   if (st.fase === 'seleccion') {
     controles.limpiar();
     if (vista) vista.mostrarPuertas(true);
-    fijarFrase(esTactil() ? T().seleccionFraseTactil : T().seleccionFrase);
+    const nAbiertas = puertasAbiertas().length;
+    fijarFrase(esTactil() ? T().seleccionFraseTactil : interpolar(T().seleccionFrase, { n: nAbiertas }));
     return;
   }
 
@@ -507,9 +545,13 @@ function manejarResolucion(res) {
     }
     actualizarHUD();
 
-    // Breve freno dramático (460 ms) antes de explicar los pasos (saltable con Enter o toque)
+    // Breve freno dramático (460 ms) antes de explicar los pasos (se suspende si se pausa)
     cancelarAnimacion();
     const iniciarExplicacion = () => {
+      if (sesion.obtenerEstado().estadoReloj === 'pausa') {
+        animSuspendidaCb = iniciarExplicacion;
+        return;
+      }
       mostrarCuentaRef(st.cuenta.texto);
       if (vista && vista.setAmenaza) vista.setAmenaza(0);
       correrPasos(st.cuenta, {
@@ -522,13 +564,53 @@ function manejarResolucion(res) {
       });
     };
     animSaltarCb = iniciarExplicacion;
+    animReanudarCb = iniciarExplicacion;
     animTimer = setTimeout(iniciarExplicacion, 460);
   }
+}
+
+function pausarUI() {
+  const st = sesion.obtenerEstado();
+  if (st.estadoReloj === 'pausa') return false;
+  if (st.fase === 'portada' || st.fase === 'seleccion' || st.fase === 'fin') return false;
+  fraseAntesDePausa = dom.frase.textContent;
+  cuentaRefAntesDePausa = dom.cuentaRef.hidden ? '' : dom.cuentaRef.textContent;
+  suspenderAnimacion();
+  const ok = sesion.pausar();
+  if (ok) {
+    if (vista) vista.ocultarCuenta(true);
+    mostrarCuentaRef('');
+    anunciarLector('');
+    fijarFrase(T().pausaFrase);
+    actualizarHUD();
+  }
+  return ok;
+}
+
+function reanudarUI() {
+  const ok = sesion.reanudar();
+  if (!ok) return false;
+  if (vista) vista.ocultarCuenta(false);
+  if (cuentaRefAntesDePausa) mostrarCuentaRef(cuentaRefAntesDePausa);
+  if (fraseAntesDePausa) fijarFrase(fraseAntesDePausa);
+  actualizarHUD();
+  if (animSuspendidaCb) {
+    reanudarAnimacion();
+  } else {
+    controles.enfocar();
+  }
+  return true;
 }
 
 function manejarConfirmar() {
   sonido.desbloquear();
   const st = sesion.obtenerEstado();
+
+  // La pausa SIEMPRE va antes que animSaltarCb para no saltar pasos ni avanzar estando pausado
+  if (st.estadoReloj === 'pausa') {
+    reanudarUI();
+    return;
+  }
 
   if (st.fase === 'portada') {
     sesion.jugar();
@@ -538,15 +620,6 @@ function manejarConfirmar() {
 
   if (animSaltarCb) {
     animSaltarCb();
-    return;
-  }
-
-  if (st.estadoReloj === 'pausa') {
-    sesion.reanudar();
-    if (vista) vista.ocultarCuenta(false);
-    if (fraseAntesDePausa) fijarFrase(fraseAntesDePausa);
-    actualizarHUD();
-    controles.enfocar();
     return;
   }
 
@@ -575,18 +648,9 @@ function manejarEscape() {
     return;
   }
   if (st.estadoReloj === 'pausa') {
-    sesion.reanudar();
-    if (vista) vista.ocultarCuenta(false);
-    if (fraseAntesDePausa) fijarFrase(fraseAntesDePausa);
-    actualizarHUD();
-    controles.enfocar();
+    reanudarUI();
   } else {
-    fraseAntesDePausa = dom.frase.textContent;
-    sesion.pausar();
-    if (vista) vista.ocultarCuenta(true);
-    anunciarLector('');
-    fijarFrase(T().pausaFrase);
-    actualizarHUD();
+    pausarUI();
   }
 }
 
@@ -610,19 +674,10 @@ relojInterval = setInterval(() => {
   if (vencido) manejarResolucion(vencido);
 }, 80);
 
-// Ocultar la pestaña congela el tiempo automáticamente
+// Ocultar la pestaña pausa el reloj y suspende cualquier animación de pasos (también en Forma)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    const st = sesion.obtenerEstado();
-    if (st.fase === 'combate' || st.fase === 'guardian') {
-      fraseAntesDePausa = dom.frase.textContent;
-      if (sesion.pausar()) {
-        if (vista) vista.ocultarCuenta(true);
-        anunciarLector('');
-        fijarFrase(T().pausaFrase);
-        actualizarHUD();
-      }
-    }
+    pausarUI();
   }
 });
 
@@ -647,11 +702,7 @@ dom.btnSaltarForma.addEventListener('click', () => {
 dom.btnPausa.addEventListener('click', manejarEscape);
 
 dom.btnReanudar.addEventListener('click', () => {
-  sesion.reanudar();
-  if (vista) vista.ocultarCuenta(false);
-  if (fraseAntesDePausa) fijarFrase(fraseAntesDePausa);
-  actualizarHUD();
-  controles.enfocar();
+  reanudarUI();
 });
 
 dom.btnPuertasPausa.addEventListener('click', () => {
@@ -683,12 +734,13 @@ dom.btnIdioma.addEventListener('click', () => {
   if (vista) vista.cambiarIdioma(idioma);
   const st = sesion.obtenerEstado();
   if (st.fase === 'portada') fijarFrase(T().portadaFrase);
-  else if (st.fase === 'seleccion') fijarFrase(esTactil() ? T().seleccionFraseTactil : T().seleccionFrase);
+  else if (st.fase === 'seleccion') fijarFrase(esTactil() ? T().seleccionFraseTactil : interpolar(T().seleccionFrase, { n: puertasAbiertas().length }));
   actualizarHUD();
 });
 
-// Un toque en el escenario salta pasos cuando están corriendo
+// Un toque en el escenario salta pasos solo si NO está pausado
 dom.stage.addEventListener('click', () => {
+  if (sesion.obtenerEstado().estadoReloj === 'pausa') return;
   if (animSaltarCb) animSaltarCb();
 });
 
@@ -713,21 +765,8 @@ if (modoPrueba) {
       else { sesion.continuar(); sincronizarTodo(); }
       return sesion.obtenerEstado();
     },
-    pausar: () => {
-      fraseAntesDePausa = dom.frase.textContent;
-      const ok = sesion.pausar();
-      if (ok && vista) vista.ocultarCuenta(true);
-      if (ok) anunciarLector('');
-      actualizarHUD();
-      return ok;
-    },
-    reanudar: () => {
-      const ok = sesion.reanudar();
-      if (ok && vista) vista.ocultarCuenta(false);
-      if (ok && fraseAntesDePausa) fijarFrase(fraseAntesDePausa);
-      actualizarHUD();
-      return ok;
-    },
+    pausar: () => pausarUI(),
+    reanudar: () => reanudarUI(),
   };
 }
 

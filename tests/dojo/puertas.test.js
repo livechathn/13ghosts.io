@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { crearRng } from '../../docs/academy/math/dojo/motor/azar.js';
-import { PUERTAS, puertaPorId, puertasAbiertas, puertasSelladas } from '../../docs/academy/math/dojo/motor/registro.js';
+import { PUERTAS, fusionarPuertas, puertaPorId, puertasAbiertas, puertasSelladas } from '../../docs/academy/math/dojo/motor/registro.js';
 import { textoPregunta } from '../../docs/academy/math/dojo/textos.js';
 import puertaSuma from '../../docs/academy/math/dojo/puertas/suma.js';
 import puertaResta from '../../docs/academy/math/dojo/puertas/resta.js';
@@ -32,6 +32,26 @@ test('registro expone 2 puertas abiertas y 6 selladas en orden 1..8', () => {
   assert.equal(puertaPorId('suma'), puertaSuma);
   assert.equal(puertaPorId('resta'), puertaResta);
   assert.equal(puertaPorId('inexistente'), null);
+});
+
+test('fusionarPuertas prioriza la puerta abierta sobre una sellada con el mismo id', () => {
+  const sellada = { id: 'cuadrados', orden: 7, estado: 'sellada' };
+  const abierta = { id: 'cuadrados', orden: 7, estado: 'abierta' };
+  const res = fusionarPuertas([sellada, abierta]);
+  assert.equal(res.length, 1);
+  assert.equal(res[0].estado, 'abierta');
+  const resInv = fusionarPuertas([abierta, sellada]);
+  assert.equal(resInv.length, 1);
+  assert.equal(resInv[0].estado, 'abierta');
+});
+
+test('textos de resta explican los ceros finales y vinculum pregunta cuánto falta', () => {
+  assert.match(puertaResta.textos.es.tecnicas.base.regla, /ceros finales/i);
+  assert.match(puertaResta.textos.en.tecnicas.base.regla, /trailing zeros/i);
+  assert.match(puertaResta.textos.es.pasos['resta.base.nueves'], /ceros finales/i);
+  assert.match(puertaResta.textos.es.pasos['resta.multiplo.nueves'], /ceros finales/i);
+  assert.match(puertaResta.textos.es.pasos['resta.vinculum.cifras.pregunta'], /falta/i);
+  assert.match(puertaResta.textos.en.pasos['resta.vinculum.cifras.pregunta'], /how far/i);
 });
 
 test('entrada.leer rechaza vacías, letras, negativos y decimales', () => {

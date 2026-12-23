@@ -1,7 +1,7 @@
 /**
  * Escena Three.js principal del Dojo (primera persona, negro con rojo 13ghosts).
  * Carga three.js local desde ../../../../board/vendor/three.module.min.js (r180, sin CDN).
- * Comparte un único atlas de glifos entre fantasma, lugar (Turing) y portales (Turing).
+ * Comparte un único atlas de glifos entre el santuario, los portales y los espectros.
  * Recuperación de webglcontextlost y DPR acotado (1.75 escritorio / 1.5 móvil).
  */
 

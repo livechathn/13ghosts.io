@@ -1,5 +1,5 @@
 /**
- * Motor de sonido Web Audio del Dojo (reutiliza el enfoque master + compresor + ruido de docs/medusa/index.html).
+ * Motor de sonido Web Audio del Dojo (master, compresor y síntesis en tiempo real).
  * Cero archivos externos, se desbloquea en el primer gesto del usuario y soporta silencio limpio.
  */
 

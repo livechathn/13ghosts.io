@@ -1,9 +1,12 @@
 /**
  * Controles de teclado físico y teclado numérico táctil propio para el Dojo.
- * Enter confirma o salta pasos; Escape abre pausa/puertas; 1 y 2 eligen puertas abiertas.
+ * Enter confirma o salta pasos; Escape pausa/puertas; teclas 1..N eligen puertas abiertas.
+ * Las teclas permitidas salen de `puerta.entrada.teclas`.
  */
 
 export function montarControles({ input, keypad, onConfirmar, onDigito, onEscape, onElegirIndice }) {
+  let teclasPermitidas = new Set(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
+
   function agregarTexto(ch) {
     if (input.disabled) return;
     if (ch === '⌫') {
@@ -15,7 +18,7 @@ export function montarControles({ input, keypad, onConfirmar, onDigito, onEscape
       if (onConfirmar) onConfirmar();
       return;
     }
-    if (/^\d$/.test(ch) && input.value.length < 10) {
+    if (teclasPermitidas.has(ch) && input.value.length < 10) {
       input.value += ch;
       if (onDigito) onDigito();
     }
@@ -23,6 +26,7 @@ export function montarControles({ input, keypad, onConfirmar, onDigito, onEscape
 
   function poblarTeclado(teclas) {
     keypad.innerHTML = '';
+    teclasPermitidas = new Set(teclas.filter((t) => t !== '⌫' && t !== '↵'));
     for (const tecla of teclas) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -53,13 +57,13 @@ export function montarControles({ input, keypad, onConfirmar, onDigito, onEscape
       return;
     }
     if (document.activeElement !== input) {
-      if (ev.key === '1' || ev.key === '2') {
+      if (/^[1-9]$/.test(ev.key)) {
         if (onElegirIndice && onElegirIndice(Number(ev.key) - 1)) {
           ev.preventDefault();
           return;
         }
       }
-      if (/^\d$/.test(ev.key) && !input.disabled) {
+      if (teclasPermitidas.has(ev.key) && !input.disabled) {
         ev.preventDefault();
         input.focus();
         agregarTexto(ev.key);
@@ -74,8 +78,8 @@ export function montarControles({ input, keypad, onConfirmar, onDigito, onEscape
   }
 
   function onInputClean() {
-    // Mantiene solo dígitos sin revelar cuántas cifras tiene la respuesta
-    const limpio = input.value.replace(/[^\d]/g, '').slice(0, 10);
+    // Mantiene solo los caracteres definidos por puerta.entrada.teclas
+    const limpio = [...input.value].filter((ch) => teclasPermitidas.has(ch)).join('').slice(0, 10);
     if (limpio !== input.value) input.value = limpio;
     if (onDigito) onDigito();
   }

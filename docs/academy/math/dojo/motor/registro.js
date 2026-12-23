@@ -1,17 +1,29 @@
 /**
  * Registro central de puertas del Dojo.
- * Para añadir una puerta nueva: crear su archivo en puertas/ y agregar una línea aquí.
+ * Fusiona por id: si una puerta abierta coincide con una sellada, la abierta prevalece.
  */
 
 import puertaSuma from '../puertas/suma.js';
 import puertaResta from '../puertas/resta.js';
 import PUERTAS_SELLADAS from '../puertas/selladas.js';
 
-export const PUERTAS = [
+export function fusionarPuertas(lista) {
+  const mapa = new Map();
+  for (const puerta of lista) {
+    if (!puerta || !puerta.id) continue;
+    const previa = mapa.get(puerta.id);
+    if (!previa || (previa.estado !== 'abierta' && puerta.estado === 'abierta')) {
+      mapa.set(puerta.id, puerta);
+    }
+  }
+  return [...mapa.values()].sort((a, b) => a.orden - b.orden);
+}
+
+export const PUERTAS = fusionarPuertas([
   puertaSuma,
   puertaResta,
   ...PUERTAS_SELLADAS,
-].sort((a, b) => a.orden - b.orden);
+]);
 
 const MAPA_PUERTAS = new Map(PUERTAS.map((p) => [p.id, p]));
 

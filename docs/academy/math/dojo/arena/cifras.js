@@ -94,13 +94,20 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
 
   const cy = h / 2 + (neg ? 14 : 4);
 
-  // Halo radial oscuro suave detrás de la cifra (sin bordes rectos ni aspecto de caja)
-  const bgRad = ctx.createRadialGradient(w / 2, cy, 10, w / 2, cy, Math.max(w * 0.46, h * 0.46));
-  bgRad.addColorStop(0, 'rgba(7, 5, 10, 0.88)');
-  bgRad.addColorStop(0.58, 'rgba(7, 5, 10, 0.56)');
+  // Halo elíptico oscuro suave dentro de la textura (se desvanece antes de tocar cualquier borde)
+  ctx.save();
+  ctx.translate(w / 2, cy);
+  ctx.scale(w * 0.45, h * 0.44);
+  const bgRad = ctx.createRadialGradient(0, 0, 0.14, 0, 0, 1);
+  bgRad.addColorStop(0, 'rgba(7, 5, 10, 0.90)');
+  bgRad.addColorStop(0.54, 'rgba(7, 5, 10, 0.56)');
+  bgRad.addColorStop(0.86, 'rgba(7, 5, 10, 0.08)');
   bgRad.addColorStop(1, 'rgba(7, 5, 10, 0)');
   ctx.fillStyle = bgRad;
-  ctx.fillRect(0, 0, w, h);
+  ctx.beginPath();
+  ctx.arc(0, 0, 1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
   // Sombra oscura sutil para separar la cifra de luz sobre el fantasma sin usar cajas
   ctx.save();

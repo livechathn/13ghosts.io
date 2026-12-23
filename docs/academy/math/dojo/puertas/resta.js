@@ -383,7 +383,7 @@ const puertaResta = {
       tecnicas: {
         base: {
           nombre: 'Todos de 9, último de 10',
-          regla: 'Resta cada cifra de 9 y la última distinta de cero de 10.',
+          regla: 'Resta de 9 cada cifra; la última que no sea cero, de 10. Los ceros finales se quedan.',
         },
         multiplo: {
           nombre: 'Múltiplo de base',
@@ -396,16 +396,16 @@ const puertaResta = {
       },
       pasos: {
         'resta.base.inicio': 'Prepara el complemento sobre {a}.',
-        'resta.base.nueves': 'Todos de 9; la última cifra distinta de cero, de 10.',
+        'resta.base.nueves': 'Resta de 9 cada cifra; la última que no sea cero, de 10. Los ceros finales se quedan.',
         'resta.base.cifras': 'Lee las cifras de izquierda a derecha.',
         'resta.base.cifras.pregunta': '10 − {ultimoDig} = ?',
         'resta.multiplo.inicio': 'Separa el múltiplo de la potencia de 10.',
-        'resta.multiplo.nueves': 'Baja 1 al frente y aplica todos de 9, último no cero de 10.',
+        'resta.multiplo.nueves': 'Baja 1 al frente; resta de 9 cada cifra y la última que no sea cero, de 10. Los ceros finales se quedan.',
         'resta.multiplo.bajar': 'Baja {k} a {prefijo} y complementa hasta {complemento}.',
         'resta.multiplo.bajar.pregunta': '{k} − 1 = ?',
         'resta.vinculum.inicio': 'Resta cada columna sin pedir prestado todavía.',
         'resta.vinculum.cifras': 'Las cifras con barra restan; anota la diferencia.',
-        'resta.vinculum.cifras.pregunta': '{daNeg} − {dbNeg} = ? (lo que falta lleva barra)',
+        'resta.vinculum.cifras.pregunta': '¿Cuánto le falta a {daNeg} para llegar a {dbNeg}? Se escribe con barra.',
         'resta.vinculum.resolver': 'Resuelve {posVal} − {negVal}.',
         'resta.final': 'Resultado: {resultado}.',
       },
@@ -417,7 +417,7 @@ const puertaResta = {
       tecnicas: {
         base: {
           nombre: 'All from 9, last from 10',
-          regla: 'Subtract each digit from 9 and the last non-zero digit from 10.',
+          regla: 'Subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
         },
         multiplo: {
           nombre: 'Base multiple',
@@ -430,16 +430,16 @@ const puertaResta = {
       },
       pasos: {
         'resta.base.inicio': 'Prepare the complement against {a}.',
-        'resta.base.nueves': 'All from 9; last non-zero digit from 10.',
+        'resta.base.nueves': 'Subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
         'resta.base.cifras': 'Read the digits from left to right.',
         'resta.base.cifras.pregunta': '10 − {ultimoDig} = ?',
         'resta.multiplo.inicio': 'Split the multiple from the power of 10.',
-        'resta.multiplo.nueves': 'Drop the lead by 1 and apply all from 9, last non-zero from 10.',
+        'resta.multiplo.nueves': 'Drop the lead by 1; subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
         'resta.multiplo.bajar': 'Drop {k} to {prefijo} and complement to {complemento}.',
         'resta.multiplo.bajar.pregunta': '{k} − 1 = ?',
         'resta.vinculum.inicio': 'Subtract each column without borrowing yet.',
         'resta.vinculum.cifras': 'Barred digits are negative; record each difference.',
-        'resta.vinculum.cifras.pregunta': '{daNeg} − {dbNeg} = ? (the deficit takes a bar)',
+        'resta.vinculum.cifras.pregunta': 'How far is {daNeg} from {dbNeg}? It is written with a bar.',
         'resta.vinculum.resolver': 'Resolve {posVal} − {negVal}.',
         'resta.final': 'Result: {resultado}.',
       },

@@ -367,3 +367,73 @@ test('0 velas en Guardián lleva a Forma de técnica más floja y retoma Guardi�
   assert.equal(st.velas, MAX_VELAS);
   assert.equal(st.rachaGuardian, 0);
 });
+
+test('pausa tras acierto, tras fallo, en Forma y con pestaña oculta bloquea continuar() y no arranca el reloj', () => {
+  const reloj = crearRelojFalso(0);
+  const sesion = crearSesion({ ahora: reloj.ahora, semilla: 1234 });
+  sesion.jugar();
+
+  // 1) Pausa en Forma
+  assert.equal(sesion.obtenerEstado().fase, 'forma');
+  assert.equal(sesion.pausar(), true);
+  assert.equal(sesion.obtenerEstado().estadoReloj, 'pausa');
+  assert.equal(sesion.responder(String(sesion.obtenerEstado().huecoForma.valorEsperado)).valida, false);
+  assert.equal(sesion.reanudar(), true);
+  assert.equal(sesion.responder(String(sesion.obtenerEstado().huecoForma.valorEsperado)).acierto, true);
+
+  // Pausa en Forma esperando continuar -> continuar() NO avanza
+  const turnoAntes = sesion.obtenerEstado().turno;
+  assert.equal(sesion.pausar(), true);
+  sesion.continuar();
+  assert.equal(sesion.obtenerEstado().turno, turnoAntes);
+  assert.equal(sesion.reanudar(), true);
+  sesion.saltarForma();
+
+  // 2) Pausa tras acierto en combate (estado mostrando, durante los pasos)
+  assert.equal(sesion.obtenerEstado().fase, 'combate');
+  sesion.listoParaEscribir();
+  reloj.avanzar(1500);
+  assert.equal(sesion.responder(String(sesion.obtenerEstado().cuenta.respuesta)).acierto, true);
+  assert.equal(sesion.obtenerEstado().estadoReloj, 'mostrando');
+  assert.equal(sesion.pausar(), true);
+  reloj.avanzar(30000);
+  // Si un timer intentara llamar continuar() durante pausa, NO debe avanzar ni arrancar reloj
+  sesion.continuar();
+  assert.equal(sesion.obtenerEstado().puestoCombate, 1);
+  assert.equal(sesion.obtenerEstado().estadoReloj, 'pausa');
+  assert.equal(sesion.reanudar(), true);
+  sesion.continuar();
+  assert.equal(sesion.obtenerEstado().puestoCombate, 2);
+  assert.equal(sesion.obtenerEstado().estadoReloj, 'mostrando');
+  assert.equal(sesion.obtenerEstado().transcurridoMs, 0);
+
+  // 3) Pausa tras fallo (freno de 460 ms / pasos) y pestaña oculta
+  sesion.listoParaEscribir();
+  reloj.avanzar(1200);
+  assert.equal(sesion.responder(String(sesion.obtenerEstado().cuenta.respuesta + 9)).acierto, false);
+  assert.equal(sesion.pausar(), true);
+  reloj.avanzar(45000);
+  sesion.continuar();
+  assert.equal(sesion.obtenerEstado().puestoCombate, 2);
+  assert.equal(sesion.obtenerEstado().estadoReloj, 'pausa');
+  assert.equal(sesion.reanudar(), true);
+  sesion.continuar();
+  assert.equal(sesion.obtenerEstado().puestoCombate, 3);
+  assert.equal(sesion.obtenerEstado().transcurridoMs, 0);
+});
+
+test('semilla nueva en cada partida normal cuando semillaFija es false, y fija cuando se pasa semilla explícita', () => {
+  const sFija = crearSesion({ semilla: 9001 });
+  sFija.jugar();
+  const c1 = sFija.obtenerEstado().cuenta.texto;
+  sFija.jugar();
+  assert.equal(sFija.obtenerEstado().cuenta.texto, c1);
+
+  const sLibre = crearSesion({ semillaFija: false });
+  sLibre.jugar();
+  const sem1 = sLibre.obtenerEstado().semilla;
+  sLibre.jugar();
+  const sem2 = sLibre.obtenerEstado().semilla;
+  assert.notEqual(sem1, sem2);
+});
+

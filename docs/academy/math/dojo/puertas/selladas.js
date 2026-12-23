@@ -1,5 +1,5 @@
 /**
- * Puertas selladas (siguen las secciones del curso de K; se abrirán en fases futuras).
+ * Puertas selladas para próximas técnicas del Dojo.
  * Módulo puro ESM sin DOM ni three.js.
  */
 

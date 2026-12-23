@@ -34,9 +34,12 @@ export function crearSesion(opciones = {}) {
   const ahora = typeof opciones.ahora === 'function' ? opciones.ahora : () => Date.now();
   const onEvento = typeof opciones.onEvento === 'function' ? opciones.onEvento : null;
   const primeraVisita = opciones.primeraVisita !== false;
-  const semillaBase = opciones.semilla ?? 13;
+  const tieneSemillaExplicita = opciones.semilla !== undefined && opciones.semilla !== null;
+  const semillaFija = opciones.semillaFija !== undefined ? Boolean(opciones.semillaFija) : tieneSemillaExplicita;
+  let semillaActual = tieneSemillaExplicita ? opciones.semilla : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+  let partidasIniciadas = 0;
 
-  let rng = crearRng(semillaBase);
+  let rng = crearRng(semillaActual);
   let puerta = puertaPorId(opciones.puertaId || 'suma');
   if (!puerta || puerta.estado !== 'abierta') {
     throw new Error(`Puerta inválida o sellada: ${opciones.puertaId}`);
@@ -69,6 +72,7 @@ export function crearSesion(opciones = {}) {
   let paresCongelados = []; // puestos 1..5 -> { tecnica, nivel, plazoMs, inicioMs, inicioAcierto, guardianMs, guardianAcierto }
   let guardianParActual = 0;
   let textosVistos = new Set();
+  let ultimasCinco = [];
   let contadorCuentas = 0;
 
   let cuentaActual = null;
@@ -87,7 +91,10 @@ export function crearSesion(opciones = {}) {
   if (onEvento) suscriptores.add(onEvento);
 
   function inicializarContadores() {
-    rng = crearRng(semillaBase);
+    if (!semillaFija && partidasIniciadas > 0) {
+      semillaActual = ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff) ^ (partidasIniciadas * 2654435761)) >>> 0) || 13;
+    }
+    rng = crearRng(semillaActual);
     turno = 0;
     puestoCombate = 0;
     indiceForma = 0;
@@ -108,6 +115,7 @@ export function crearSesion(opciones = {}) {
     paresCongelados = [];
     guardianParActual = 0;
     textosVistos = new Set();
+    ultimasCinco = [];
     contadorCuentas = 0;
     cuentaActual = null;
     esRepasoActual = false;
@@ -194,12 +202,24 @@ export function crearSesion(opciones = {}) {
       }
     }
     if (!generada) {
-      // Garantía absoluta de avance incluso en espacios pequeños
+      // Si se agota el espacio de cuentas únicas, evita al menos repetir las últimas 5
+      for (let i = 0; i < 32; i++) {
+        seedUsada = ((rng.entero(1, 0x7fffffff) ^ (++contadorCuentas * 2654435761)) >>> 0) || 1;
+        const cand = tec.generar(crearRng(seedUsada), nivel);
+        if (!ultimasCinco.includes(cand.texto)) {
+          generada = cand;
+          break;
+        }
+      }
+    }
+    if (!generada) {
       seedUsada = (++contadorCuentas * 2654435761) >>> 0;
       generada = tec.generar(crearRng(seedUsada), nivel);
     }
 
     textosVistos.add(generada.texto);
+    ultimasCinco.push(generada.texto);
+    if (ultimasCinco.length > 5) ultimasCinco.shift();
     const cuenta = {
       id: `${puerta.id}.${tec.id}:${seedUsada.toString(16)}`,
       puerta: puerta.id,
@@ -274,6 +294,7 @@ export function crearSesion(opciones = {}) {
       throw new Error(`Puerta inválida o sellada: ${puertaId}`);
     }
     puerta = p;
+    partidasIniciadas++;
     inicializarContadores();
     emitir('inicio', { ms: 0, motivo: null });
     cambiarFase('forma');
@@ -610,7 +631,7 @@ export function crearSesion(opciones = {}) {
   }
 
   function continuar() {
-    if (!esperandoContinuar) return obtenerEstado();
+    if (!esperandoContinuar || estadoReloj === 'pausa') return obtenerEstado();
     esperandoContinuar = false;
 
     if (fase === 'forma') {
@@ -698,6 +719,7 @@ export function crearSesion(opciones = {}) {
     return {
       puerta: puerta.id,
       puertaObj: puerta,
+      semilla: semillaActual,
       fase,
       estadoReloj,
       turno,

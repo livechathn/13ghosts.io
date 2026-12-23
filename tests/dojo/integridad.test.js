@@ -55,8 +55,11 @@ test('index.html tiene todos sus recursos locales y todos los IDs que usa princi
     assert.ok(html.includes(`id="${id}"`), `Falta id="${id}" en index.html`);
   }
 
-  // window.__dojo solo bajo modoPrueba
+  // window.__dojo solo bajo modoPrueba y pausa antes que animSaltarCb en manejarConfirmar
   assert.ok(principal.includes('if (modoPrueba) {\n  window.__dojo'), 'window.__dojo debe condicionarse a ?prueba=1');
+  const idxPausa = principal.indexOf("if (st.estadoReloj === 'pausa') {\n    reanudarUI();");
+  const idxSaltar = principal.indexOf('if (animSaltarCb) {\n    animSaltarCb();');
+  assert.ok(idxPausa > 0 && idxSaltar > idxPausa, 'En manejarConfirmar, la pausa debe comprobarse ANTES que animSaltarCb');
 });
 
 test('CSS garantiza [hidden] !important y controles acotados para móvil 320px/390px', () => {
@@ -67,11 +70,12 @@ test('CSS garantiza [hidden] !important y controles acotados para móvil 320px/3
   assert.ok(html.includes('size="1"'), 'El input de respuesta debe llevar size="1" para no desbordar 320px');
 });
 
-test('cero peticiones externas (CDN/HTTP) y cero referencias prohibidas (Jedi / Star Wars)', () => {
+test('cero peticiones externas (CDN/HTTP), cero referencias prohibidas y cero comentarios internos', () => {
   const archivos = listarArchivos(DOJO_DIR);
   for (const archivo of archivos) {
     const txt = fs.readFileSync(archivo, 'utf8');
     assert.equal(/https?:\/\//i.test(txt), false, `URL externa prohibida en ${path.relative(DOJO_DIR, archivo)}`);
     assert.equal(/\b(jedi|star\s*wars|sith|lightsaber|padawan)\b/i.test(txt), false, `Referencia prohibida en ${path.relative(DOJO_DIR, archivo)}`);
+    assert.equal(/(turing|docs\/medusa\/index\.html|curso de K)/i.test(txt), false, `Comentario interno en ${path.relative(DOJO_DIR, archivo)}`);
   }
 });
