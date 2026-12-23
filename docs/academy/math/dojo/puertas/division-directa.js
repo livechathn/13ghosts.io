@@ -55,7 +55,54 @@ function pasoFinalCociente(q, r, deQ, deR) {
 // Nivel 4: 4 cifras grandes ÷ 6..9
 // ---------------------------------------------------------------------------
 
-function generarUna(rng, nivel) {
+function generarUna(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let divisor, dividendo;
+    if (esc === 1) {
+      // 2 cifras exactas sin acarreo: 48 ÷ 4, 63 ÷ 3
+      const pares = [];
+      for (const div of [2, 3, 4, 5]) {
+        for (let d = div; d <= 9; d += div) {
+          for (let u = 0; u <= 9; u += div) {
+            pares.push([d * 10 + u, div]);
+          }
+        }
+      }
+      [dividendo, divisor] = rng.elegir(pares);
+    } else if (esc === 2) {
+      // 2 cifras con decena exacta y resto pequeño en unidades: 49 ÷ 4, 65 ÷ 3
+      const pares = [];
+      for (const div of [2, 3, 4, 5]) {
+        for (let d = div; d <= 9; d += div) {
+          for (let u = 1; u <= 9; u++) {
+            if (u % div !== 0) pares.push([d * 10 + u, div]);
+          }
+        }
+      }
+      [dividendo, divisor] = rng.elegir(pares);
+    } else {
+      // 3 cifras exactas sin acarreo: 248 ÷ 2, 369 ÷ 3
+      const pares = [];
+      for (const div of [2, 3, 4]) {
+        for (let c = div; c <= 9; c += div) {
+          for (let d = 0; d <= 9; d += div) {
+            for (let u = 0; u <= 9; u += div) {
+              pares.push([c * 100 + d * 10 + u, div]);
+            }
+          }
+        }
+      }
+      [dividendo, divisor] = rng.elegir(pares);
+    }
+    return {
+      datos: { dividendo, divisor },
+      texto: `${dividendo} ÷ ${divisor}`,
+      respuesta: { q: Math.floor(dividendo / divisor), r: dividendo % divisor },
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let divisor, dividendo;
   if (lv === 1) {
@@ -228,7 +275,64 @@ function pasosUna(cuenta) {
 // Nivel 4: cociente de 2 cifras (21..89) ÷ 31..85 (bandera 1..5)
 // ---------------------------------------------------------------------------
 
-function generarBandera(rng, nivel) {
+function generarBandera(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let p, b, dividendo, divisor, qObj, rObj;
+    if (esc === 1) {
+      // 2 cifras exactas (r === 0): 84 ÷ 21, 63 ÷ 21, 93 ÷ 31
+      const validos = [];
+      for (let pb = 2; pb <= 4; pb++) {
+        for (let fb = 1; fb <= 2; fb++) {
+          for (let q = 2; q * pb <= 9; q++) {
+            const u = q * fb;
+            if (u <= 9) validos.push([pb, fb, q * pb * 10 + u, q, 0]);
+          }
+        }
+      }
+      [p, b, dividendo, qObj, rObj] = rng.elegir(validos);
+      divisor = p * 10 + b;
+    } else if (esc === 2) {
+      // 2 cifras con resto sin ajuste: 65 ÷ 21, 87 ÷ 42
+      const validos = [];
+      for (let pb = 2; pb <= 4; pb++) {
+        for (let fb = 1; fb <= 2; fb++) {
+          for (let q = 2; q * pb <= 9; q++) {
+            for (let u = q * fb + 1; u <= 9; u++) {
+              validos.push([pb, fb, q * pb * 10 + u, q, u - q * fb]);
+            }
+          }
+        }
+      }
+      [p, b, dividendo, qObj, rObj] = rng.elegir(validos);
+      divisor = p * 10 + b;
+    } else {
+      // 3 cifras entre 21 o 31 con cociente 11..23 y resto pequeño 0..3
+      const validos = [];
+      for (const pb of [2, 3]) {
+        const fb = 1;
+        const div = pb * 10 + fb;
+        for (let q1 = 1; q1 <= 2; q1++) {
+          for (let q0 = 1; q0 <= 3; q0++) {
+            const q = q1 * 10 + q0;
+            for (let r = 0; r <= 3; r++) {
+              const n = div * q + r;
+              if (n >= 100 && n <= 999) validos.push([pb, fb, n, q, r]);
+            }
+          }
+        }
+      }
+      [p, b, dividendo, qObj, rObj] = rng.elegir(validos);
+      divisor = p * 10 + b;
+    }
+    return {
+      datos: { dividendo, divisor, principal: p, bandera: b },
+      texto: `${dividendo} ÷ ${divisor}`,
+      respuesta: { q: qObj, r: rObj },
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let p, b, qObj;
 
@@ -487,16 +591,16 @@ const puertaDivisionDirecta = {
         },
       },
       pasos: {
-        'divdir.una.inicio': 'Divide {dividendo} entre {divisor} cifra a cifra.',
-        'divdir.una.cifra': '{divisor} cabe {qDig} {vezEs} en {cur}, sobra {rDig} y pasa delante de {sig} ({prox}).',
-        'divdir.una.ultima': '{divisor} cabe {qDig} {vezEs} en {cur} y queda resto {rDig}.',
-        'divdir.una.primero.pregunta': '¿Cuántas veces cabe {divisor} en {cur}?',
-        'divdir.band.inicio': 'Separa la última cifra; divide entre {principal} con bandera {bandera}.',
-        'divdir.band.pasoCifra': '{principal} cabe {qDig} {vezEs} en {curVal} (sobra {rem} → {bruto}); resta {qDig}×{bandera} ({prod}) = {ajTxt}.',
-        'divdir.band.principal.pregunta': '¿Cuántas veces cabe {principal} en {curVal}?',
-        'divdir.band.ajusteLocal': 'Quedó negativo: baja {baja} a {qDig}, suma {principal} al resto ({bruto}) y resta {prod} = {ajustado}.',
-        'divdir.band.ajustePos': 'El resto alcanza {divisor}: suma {absDelta} al cociente ({q}) y deja resto {r}.',
-        'divdir.final': 'Cociente {q}, resto {r}.',
+        'divdir.una.inicio': "Divide {dividendo} entre {divisor} empezando por la izquierda.",
+        'divdir.una.cifra': "{divisor} cabe {qDig} {vezEs} en {cur} y al juntar el resto {rDig} con {sig} queda {prox}.",
+        'divdir.una.ultima': "{divisor} cabe {qDig} {vezEs} en {cur} y el resto es {rDig}.",
+        'divdir.una.primero.pregunta': "¿Cuántas veces cabe {divisor} en {cur}?",
+        'divdir.band.inicio': "Divide primero entre {principal} y guarda el {bandera} para ajustar.",
+        'divdir.band.pasoCifra': "Prueba con {qDig} y ajusta lo que queda con {bruto} − {qDig} × {bandera} = {ajTxt}.",
+        'divdir.band.principal.pregunta': "¿Cuántas veces cabe {principal} en {curVal} si solo puedes contar hasta 9?",
+        'divdir.band.ajusteLocal': "Reduce la cifra en {baja} hasta {qDig} y calcula {bruto} − {prod} = {ajustado}.",
+        'divdir.band.ajustePos': "Suma {absDelta} para obtener {q} con resto {r}.",
+        'divdir.final': "Resultado: {q}, con resto {r}.",
       },
     },
     en: {
@@ -514,22 +618,79 @@ const puertaDivisionDirecta = {
         },
       },
       pasos: {
-        'divdir.una.inicio': 'Divide {dividendo} by {divisor} digit by digit.',
-        'divdir.una.cifra': '{divisor} fits {qDig} {vezEn} into {cur}, leaving {rDig} before {sig} ({prox}).',
-        'divdir.una.ultima': '{divisor} fits {qDig} {vezEn} into {cur}, leaving remainder {rDig}.',
-        'divdir.una.primero.pregunta': 'How many times does {divisor} fit into {cur}?',
-        'divdir.band.inicio': 'Split off the last digit; divide by {principal} with flag {bandera}.',
-        'divdir.band.pasoCifra': '{principal} fits {qDig} {vezEn} into {curVal} (rem {rem} → {bruto}); subtract {qDig}×{bandera} ({prod}) = {ajTxt}.',
-        'divdir.band.principal.pregunta': 'How many times does {principal} fit into {curVal}?',
-        'divdir.band.ajusteLocal': 'Negative result: lower by {baja} to {qDig}, add {principal} to remainder ({bruto}) and subtract {prod} = {ajustado}.',
-        'divdir.band.ajustePos': 'Remainder reaches {divisor}: add {absDelta} to quotient ({q}) leaving remainder {r}.',
-        'divdir.final': 'Quotient {q}, remainder {r}.',
+        'divdir.una.inicio': "Divide {dividendo} by {divisor}, starting on the left.",
+        'divdir.una.cifra': "{divisor} fits into {cur} {qDig} {vezEn} and the leftover {rDig} joins {sig} to make {prox}.",
+        'divdir.una.ultima': "{divisor} fits into {cur} {qDig} {vezEn} with {rDig} left.",
+        'divdir.una.primero.pregunta': "How many times does {divisor} fit into {cur}?",
+        'divdir.band.inicio': "Divide by {principal} first and save the {bandera} for the next step.",
+        'divdir.band.pasoCifra': "Try {qDig} and adjust what’s left with {bruto} − {qDig} × {bandera} = {ajTxt}.",
+        'divdir.band.principal.pregunta': "How many times does {principal} fit into {curVal}, counting up to 9?",
+        'divdir.band.ajusteLocal': "Reduce the digit by {baja} to {qDig} and work out {bruto} − {prod} = {ajustado}.",
+        'divdir.band.ajustePos': "Add {absDelta} to get {q} with remainder {r}.",
+        'divdir.final': "Result: {q}, remainder {r}.",
       },
     },
   },
   tecnicas: [
     { id: 'una', generar: generarUna, pasos: pasosUna },
     { id: 'bandera', generar: generarBandera, pasos: pasosBandera },
+  ],
+  escaleras: [
+    // Ronda 1 (nivel 0): abre exacta, 2 -> 3 cifras
+    [
+      { tecnica: 'una', nivel: 0, escalon: 1 },
+      { tecnica: 'una', nivel: 0, escalon: 1 },
+      { tecnica: 'una', nivel: 0, escalon: 2 },
+      { tecnica: 'bandera', nivel: 0, escalon: 1 },
+      { tecnica: 'bandera', nivel: 0, escalon: 2 },
+      { tecnica: 'bandera', nivel: 0, escalon: 2 },
+      { tecnica: 'una', nivel: 0, escalon: 3 },
+      { tecnica: 'bandera', nivel: 0, escalon: 3 },
+    ],
+    // Ronda 2: 3 -> 4 cifras
+    [
+      { tecnica: 'una', nivel: 1, escalon: 1 },
+      { tecnica: 'una', nivel: 1, escalon: 1 },
+      { tecnica: 'una', nivel: 2, escalon: 1 },
+      { tecnica: 'bandera', nivel: 1, escalon: 1 },
+      { tecnica: 'bandera', nivel: 1, escalon: 1 },
+      { tecnica: 'bandera', nivel: 2, escalon: 1 },
+      { tecnica: 'una', nivel: 3, escalon: 1 },
+      { tecnica: 'una', nivel: 3, escalon: 1 },
+    ],
+    // Ronda 3: 3 -> 4 cifras con divisores mayores
+    [
+      { tecnica: 'una', nivel: 2, escalon: 1 },
+      { tecnica: 'una', nivel: 2, escalon: 1 },
+      { tecnica: 'bandera', nivel: 1, escalon: 1 },
+      { tecnica: 'bandera', nivel: 2, escalon: 1 },
+      { tecnica: 'bandera', nivel: 2, escalon: 1 },
+      { tecnica: 'bandera', nivel: 3, escalon: 1 },
+      { tecnica: 'una', nivel: 3, escalon: 1 },
+      { tecnica: 'una', nivel: 4, escalon: 1 },
+    ],
+    // Ronda 4: bandera 2-3 -> una 3-4
+    [
+      { tecnica: 'bandera', nivel: 2, escalon: 1 },
+      { tecnica: 'bandera', nivel: 2, escalon: 1 },
+      { tecnica: 'bandera', nivel: 3, escalon: 1 },
+      { tecnica: 'bandera', nivel: 3, escalon: 1 },
+      { tecnica: 'una', nivel: 3, escalon: 1 },
+      { tecnica: 'una', nivel: 3, escalon: 1 },
+      { tecnica: 'una', nivel: 4, escalon: 1 },
+      { tecnica: 'una', nivel: 4, escalon: 1 },
+    ],
+    // Ronda 5: niveles 3 y 4 sostenidos
+    [
+      { tecnica: 'bandera', nivel: 3, escalon: 1 },
+      { tecnica: 'bandera', nivel: 4, escalon: 1 },
+      { tecnica: 'bandera', nivel: 4, escalon: 1 },
+      { tecnica: 'bandera', nivel: 4, escalon: 1 },
+      { tecnica: 'una', nivel: 4, escalon: 1 },
+      { tecnica: 'una', nivel: 4, escalon: 1 },
+      { tecnica: 'una', nivel: 4, escalon: 1 },
+      { tecnica: 'una', nivel: 4, escalon: 1 },
+    ],
   ],
 };
 

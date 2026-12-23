@@ -49,7 +49,33 @@ function pasoFinalCociente(q, r, deQ, deR) {
 // Nivel 4: 5 cifras ÷ 9 (manejable de cabeza)
 // ---------------------------------------------------------------------------
 
-function generarNueve(rng, nivel) {
+function generarNueve(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let dividendo;
+    if (esc === 1) {
+      // 2 cifras exactas entre 9 (r === 0): 18, 27, ..., 81
+      dividendo = rng.entero(2, 9) * 9;
+    } else if (esc === 2) {
+      // 2 cifras con suma de cifras <= 8 (sin ajuste): 21 ÷ 9, 30 ÷ 9
+      const d0 = rng.entero(1, 8);
+      const d1 = rng.entero(0, 8 - d0);
+      dividendo = d0 * 10 + d1;
+    } else {
+      // 3 cifras con suma de cifras <= 8 (sin ajuste): 123 ÷ 9, 210 ÷ 9
+      const d0 = rng.entero(1, 4);
+      const d1 = rng.entero(0, 7 - d0);
+      const d2 = rng.entero(0, 8 - d0 - d1);
+      dividendo = d0 * 100 + d1 * 10 + d2;
+    }
+    return {
+      datos: { dividendo, divisor: 9 },
+      texto: `${dividendo} ÷ 9`,
+      respuesta: { q: Math.floor(dividendo / 9), r: dividendo % 9 },
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let dividendo;
 
@@ -120,9 +146,9 @@ function pasosNueve(cuenta) {
   fichas1.push({
     id: 'rp1',
     txt: String(rProv),
-    rol: 'apoyo',
+    rol: k === 2 ? 'resultado' : 'apoyo',
     neg: false,
-    de: [`d${k - 1}`, 'div0'],
+    de: k === 2 ? ['d0', 'd1', 'div0'] : [`d${k - 1}`, 'div0'],
     fila: 0,
     col: pref.length + 1,
     grupo: 'rem',
@@ -135,7 +161,7 @@ function pasosNueve(cuenta) {
       pregunta: 'div9.nueve.sumas.pregunta',
       datos: { d0: digs[0], d1: digs[1], rProv },
       fichas: fichas1,
-      hueco: 's1',
+      hueco: k === 2 ? 'rp1' : 's1',
     },
   ];
 
@@ -237,7 +263,43 @@ function pasosNueve(cuenta) {
 // Nivel 4: 4 cifras ÷ 999, 998, 997, 989 (base 1000, 1 cifra a la izquierda)
 // ---------------------------------------------------------------------------
 
-function generarNoventa(rng, nivel) {
+function generarNoventa(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    const base = 100;
+    const ceros = 2;
+    let divisor = 99;
+    let dividendo;
+    if (esc === 1) {
+      // 3 cifras exactas entre 99 (r === 0): 198, 297, ..., 891
+      dividendo = rng.entero(2, 9) * 99;
+    } else if (esc === 2) {
+      // 3 cifras entre 99 con resto fácil sin acarreo: 105 ÷ 99, 210 ÷ 99
+      const validos = [];
+      for (let c = 1; c <= 5; c++) {
+        for (let r0 = 1; r0 <= 30; r0++) {
+          if ((r0 % 10) + c <= 9) validos.push(c * 100 + r0);
+        }
+      }
+      dividendo = rng.elegir(validos);
+    } else {
+      // 3 cifras entre 99 o 98 con resto sin ajuste: 210 ÷ 98
+      divisor = rng.elegir([99, 98]);
+      const comp0 = 100 - divisor;
+      const c = rng.entero(1, 4);
+      const r0 = rng.entero(1, 40);
+      dividendo = c * 100 + r0;
+      if (r0 + c * comp0 >= divisor) dividendo = c * 100 + 10;
+    }
+    const comp = base - divisor;
+    return {
+      datos: { dividendo, divisor, base, ceros, comp },
+      texto: `${dividendo} ÷ ${divisor}`,
+      respuesta: { q: Math.floor(dividendo / divisor), r: dividendo % divisor },
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let divisor, base, ceros, dividendo;
 
@@ -377,17 +439,17 @@ const puertaDivisionNueves = {
         },
       },
       pasos: {
-        'div9.nueve.inicio': 'Separa la última cifra de {dividendo} para dividir entre 9.',
-        'div9.nueve.sumas': 'Acumula cifras a la izquierda y suma la última para el resto ({rProv}).',
-        'div9.nueve.sumas.pregunta': '{d0} + {d1} = ?',
-        'div9.nueve.ajusteResto': 'Divide el resto {rProv} entre 9: suma {extra} a la última columna y deja {r}.',
-        'div9.nueve.acarreoPaso': 'De {orig} queda {queda} y sube {sube} a la columna izquierda.',
-        'div9.nov.inicio': 'Separa las últimas {ceros} cifras de {dividendo} frente a la base {base}.',
-        'div9.nov.comp': 'El complemento de {divisor} a {base} es {comp}.',
-        'div9.nov.comp.pregunta': '{base} − {divisor} = ?',
-        'div9.nov.sumar': 'Suma {qProv}×{comp} ({sumaComp}) a {der} para obtener resto provisional {rProv}.',
-        'div9.nov.ajuste': 'Como {rProv} ≥ {divisor}, suma {extra} al cociente y deja resto {r}.',
-        'div9.final': 'Cociente {q}, resto {r}.',
+        'div9.nueve.inicio': "Separa la última cifra de {dividendo}.",
+        'div9.nueve.sumas': "Suma las cifras de izquierda a derecha hasta llegar a {rProv}.",
+        'div9.nueve.sumas.pregunta': "{d0} + {d1} = ?",
+        'div9.nueve.ajusteResto': "Suma {extra} al resultado porque {rProv} = {extra} × 9 + {r}.",
+        'div9.nueve.acarreoPaso': "De {orig}, deja {queda} y pasa {sube} a la izquierda.",
+        'div9.nov.inicio': "Separa las últimas {ceros} cifras de {dividendo}.",
+        'div9.nov.comp': "Calcula cuánto falta para llegar a {base} con {base} − {divisor} = {comp}.",
+        'div9.nov.comp.pregunta': "{base} − {divisor} = ?",
+        'div9.nov.sumar': "Calcula {der} + {qProv} × {comp} = {rProv} para ver qué queda.",
+        'div9.nov.ajuste': "Suma {extra} al resultado porque {rProv} = {extra} × {divisor} + {r}.",
+        'div9.final': "Resultado: {q}, con resto {r}.",
       },
     },
     en: {
@@ -405,23 +467,80 @@ const puertaDivisionNueves = {
         },
       },
       pasos: {
-        'div9.nueve.inicio': 'Split off the last digit of {dividendo} to divide by 9.',
-        'div9.nueve.sumas': 'Accumulate digits on the left and add the last for remainder ({rProv}).',
-        'div9.nueve.sumas.pregunta': '{d0} + {d1} = ?',
-        'div9.nueve.ajusteResto': 'Divide remainder {rProv} by 9: add {extra} to the last column leaving {r}.',
-        'div9.nueve.acarreoPaso': 'From {orig}, keep {queda} and carry {sube} to the left column.',
-        'div9.nov.inicio': 'Split off the last {ceros} digits of {dividendo} for base {base}.',
-        'div9.nov.comp': 'The complement of {divisor} to {base} is {comp}.',
-        'div9.nov.comp.pregunta': '{base} − {divisor} = ?',
-        'div9.nov.sumar': 'Add {qProv}×{comp} ({sumaComp}) to {der} for provisional remainder {rProv}.',
-        'div9.nov.ajuste': 'Since {rProv} ≥ {divisor}, add {extra} to the quotient leaving remainder {r}.',
-        'div9.final': 'Quotient {q}, remainder {r}.',
+        'div9.nueve.inicio': "Separate the last digit of {dividendo}.",
+        'div9.nueve.sumas': "Keep adding digits from left to right until you get {rProv}.",
+        'div9.nueve.sumas.pregunta': "{d0} + {d1} = ?",
+        'div9.nueve.ajusteResto': "Add {extra} to the answer because {rProv} = {extra} × 9 + {r}.",
+        'div9.nueve.acarreoPaso': "From {orig}, keep {queda} and carry {sube} to the left.",
+        'div9.nov.inicio': "Separate the last {ceros} digits of {dividendo}.",
+        'div9.nov.comp': "Find the gap using {base} − {divisor} = {comp}.",
+        'div9.nov.comp.pregunta': "{base} − {divisor} = ?",
+        'div9.nov.sumar': "Work out {der} + {qProv} × {comp} = {rProv} to see what’s left.",
+        'div9.nov.ajuste': "Add {extra} to the answer because {rProv} = {extra} × {divisor} + {r}.",
+        'div9.final': "Result: {q}, remainder {r}.",
       },
     },
   },
   tecnicas: [
     { id: 'nueve', generar: generarNueve, pasos: pasosNueve },
     { id: 'noventa', generar: generarNoventa, pasos: pasosNoventa },
+  ],
+  escaleras: [
+    // Ronda 1 (nivel 0): abre exacta, 2 -> 3 cifras
+    [
+      { tecnica: 'nueve', nivel: 0, escalon: 1 },
+      { tecnica: 'nueve', nivel: 0, escalon: 2 },
+      { tecnica: 'nueve', nivel: 0, escalon: 2 },
+      { tecnica: 'nueve', nivel: 0, escalon: 3 },
+      { tecnica: 'noventa', nivel: 0, escalon: 1 },
+      { tecnica: 'noventa', nivel: 0, escalon: 2 },
+      { tecnica: 'noventa', nivel: 0, escalon: 2 },
+      { tecnica: 'noventa', nivel: 0, escalon: 3 },
+    ],
+    // Ronda 2: 3 -> 4 cifras
+    [
+      { tecnica: 'nueve', nivel: 1, escalon: 1 },
+      { tecnica: 'nueve', nivel: 2, escalon: 1 },
+      { tecnica: 'noventa', nivel: 1, escalon: 1 },
+      { tecnica: 'noventa', nivel: 1, escalon: 1 },
+      { tecnica: 'noventa', nivel: 2, escalon: 1 },
+      { tecnica: 'noventa', nivel: 2, escalon: 1 },
+      { tecnica: 'nueve', nivel: 3, escalon: 1 },
+      { tecnica: 'noventa', nivel: 3, escalon: 1 },
+    ],
+    // Ronda 3: 3 -> 4 -> 5 cifras
+    [
+      { tecnica: 'nueve', nivel: 2, escalon: 1 },
+      { tecnica: 'noventa', nivel: 1, escalon: 1 },
+      { tecnica: 'noventa', nivel: 2, escalon: 1 },
+      { tecnica: 'nueve', nivel: 3, escalon: 1 },
+      { tecnica: 'nueve', nivel: 3, escalon: 1 },
+      { tecnica: 'noventa', nivel: 3, escalon: 1 },
+      { tecnica: 'noventa', nivel: 4, escalon: 1 },
+      { tecnica: 'nueve', nivel: 4, escalon: 1 },
+    ],
+    // Ronda 4: 4 -> 5 cifras
+    [
+      { tecnica: 'nueve', nivel: 3, escalon: 1 },
+      { tecnica: 'nueve', nivel: 3, escalon: 1 },
+      { tecnica: 'noventa', nivel: 3, escalon: 1 },
+      { tecnica: 'noventa', nivel: 3, escalon: 1 },
+      { tecnica: 'noventa', nivel: 4, escalon: 1 },
+      { tecnica: 'noventa', nivel: 4, escalon: 1 },
+      { tecnica: 'nueve', nivel: 4, escalon: 1 },
+      { tecnica: 'nueve', nivel: 4, escalon: 1 },
+    ],
+    // Ronda 5: 4 -> 5 cifras sostenidas
+    [
+      { tecnica: 'noventa', nivel: 3, escalon: 1 },
+      { tecnica: 'noventa', nivel: 4, escalon: 1 },
+      { tecnica: 'noventa', nivel: 4, escalon: 1 },
+      { tecnica: 'noventa', nivel: 4, escalon: 1 },
+      { tecnica: 'nueve', nivel: 4, escalon: 1 },
+      { tecnica: 'nueve', nivel: 4, escalon: 1 },
+      { tecnica: 'nueve', nivel: 4, escalon: 1 },
+      { tecnica: 'nueve', nivel: 4, escalon: 1 },
+    ],
   ],
 };
 

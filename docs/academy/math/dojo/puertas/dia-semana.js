@@ -101,7 +101,116 @@ function claveReglaMes(mes, bisiesto) {
   return 'dia.mes.nueveCinco';
 }
 
+function construirPasosSalto(cuenta) {
+  const { d1, w1, d2, avance, semanas, saltoSem, dAncla, resto, respuesta } = cuenta.datos;
+  const w1Es = DIAS_ES[w1];
+  const w1En = DIAS_EN[w1];
+  const respEs = DIAS_ES[respuesta];
+  const respEn = DIAS_EN[respuesta];
+  const diasAvEs = avance === 1 ? 'día' : 'días';
+  const diasAvEn = avance === 1 ? 'day' : 'days';
+  const diasRestoEs = resto === 1 ? 'día' : 'días';
+  const diasRestoEn = resto === 1 ? 'day' : 'days';
+
+  const fichas0 = [
+    { id: 'd1_0', txt: `${d1} (${w1Es})`, txtEn: `${d1} (${w1En})`, rol: 'dato', neg: false, fila: 0, col: 0, grupo: 'a' },
+    { id: 'op0', txt: '→', rol: 'op', neg: false, fila: 0, col: 1, grupo: 'op' },
+    { id: 'd2_0', txt: `${d2}`, rol: 'dato', neg: false, fila: 0, col: 2, grupo: 'b' },
+  ];
+
+  const fichas1 = [
+    { id: 'av1', txt: `+${avance}`, rol: 'apoyo', neg: false, de: ['d1_0', 'd2_0'], fila: 0, col: 0, grupo: 'av' },
+  ];
+
+  const pasos = [
+    {
+      clave: 'dia.salto.inicio',
+      datos: { d1, w1Es, w1En, d2 },
+      fichas: fichas0,
+      hueco: null,
+    },
+    {
+      clave: 'dia.salto.avance',
+      datos: { d1, d2, avance, diasAvEs, diasAvEn },
+      fichas: fichas1,
+      hueco: null,
+    },
+  ];
+
+  let ultimosIds;
+  if (semanas === 0) {
+    const dMid = d1 + 1;
+    const wMid = (w1 + 1) % 7;
+    const wMidEs = DIAS_ES[wMid];
+    const wMidEn = DIAS_EN[wMid];
+    const falta = d2 - dMid;
+    const fichas2 = [
+      { id: 'mid2', txt: wMidEs, txtEn: wMidEn, rol: 'resultado', neg: false, de: ['av1'], fila: 0, col: 0, grupo: 'mid' },
+      { id: 'fal2', txt: `+${falta}`, rol: 'apoyo', neg: false, de: ['av1'], fila: 0, col: 1, grupo: 'rem' },
+    ];
+    pasos.push({
+      clave: 'dia.salto.siguiente',
+      pregunta: 'dia.salto.siguiente.pregunta',
+      datos: { d1, dMid, wMidEs, wMidEn, falta },
+      fichas: fichas2,
+      hueco: 'mid2',
+    });
+    ultimosIds = ['mid2', 'fal2'];
+  } else {
+    const semTxtEs = semanas === 1 ? '1 semana' : `${semanas} semanas`;
+    const semTxtEn = semanas === 1 ? '1 week' : `${semanas} weeks`;
+    const fichas2 = [
+      { id: 'da2', txt: `${dAncla}`, rol: 'apoyo', neg: false, de: ['av1'], fila: 0, col: 0, grupo: 'da' },
+      { id: 'sep2', txt: '=', rol: 'op', neg: false, de: ['av1'], fila: 0, col: 1, grupo: 'op' },
+      { id: 'anc2', txt: w1Es, txtEn: w1En, rol: 'resultado', neg: false, de: ['av1'], fila: 0, col: 2, grupo: 'ancla' },
+    ];
+    pasos.push({
+      clave: 'dia.salto.semana',
+      pregunta: 'dia.salto.semana.pregunta',
+      datos: { d1, saltoSem, semTxtEs, semTxtEn, dAncla, w1Es, w1En },
+      fichas: fichas2,
+      hueco: 'anc2',
+    });
+
+    const fichas3 = [
+      { id: 'anc3', txt: w1Es, txtEn: w1En, rol: 'apoyo', neg: false, de: ['anc2'], fila: 0, col: 0, grupo: 'ancla' },
+      { id: 'rem3', txt: `+${resto}`, rol: 'apoyo', neg: false, de: ['da2'], fila: 0, col: 1, grupo: 'rem' },
+    ];
+    pasos.push({
+      clave: 'dia.salto.resto',
+      datos: { dAncla, d2, resto, diasRestoEs, diasRestoEn, w1Es, w1En },
+      fichas: fichas3,
+      hueco: null,
+    });
+    ultimosIds = ['anc3', 'rem3'];
+  }
+
+  pasos.push({
+    clave: 'dia.final',
+    datos: { respEs, respEn },
+    fichas: [
+      {
+        id: 'res',
+        txt: respEs,
+        txtEn: respEn,
+        rol: 'resultado',
+        neg: false,
+        de: ultimosIds,
+        fila: 0,
+        col: 0,
+        grupo: 'r',
+      },
+    ],
+    hueco: null,
+  });
+
+  return pasos;
+}
+
 function construirPasosFecha(cuenta) {
+  if (cuenta.datos && cuenta.datos.tipo === 'salto') {
+    return construirPasosSalto(cuenta);
+  }
   const d = cuenta.datos;
   const anclaSigloEs = DIAS_ES[d.anclaSiglo];
   const anclaSigloEn = DIAS_EN[d.anclaSiglo];
@@ -237,7 +346,42 @@ function construirPasosFecha(cuenta) {
 // Técnica 1: dia-semana.ancla (entrena ancla del año + desplazamiento corto)
 // ---------------------------------------------------------------------------
 
-function generarAncla(rng, nivel) {
+function generarAncla(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let d1, avance;
+    if (esc === 1) {
+      // Misma semana, ambos días de 1 cifra (2..6 días de avance): si el 1 es lunes -> ¿día 4?
+      d1 = rng.entero(1, 6);
+      avance = rng.entero(2, Math.min(6, 9 - d1));
+    } else if (esc === 2) {
+      // 1 semana + 0..6 días (d2 de 2 cifras, 10..22): si el 1 es lunes -> ¿día 10? (9 días de avance)
+      d1 = rng.entero(1, 9);
+      const minAv = Math.max(7, 10 - d1);
+      avance = rng.entero(minAv, 13);
+    } else {
+      // 2 semanas + 0..5 días (d2 de 2 cifras, 15..28): si el 5 es martes -> ¿día 21?
+      d1 = rng.entero(1, 9);
+      avance = rng.entero(14, 19);
+    }
+    const w1 = rng.entero(0, 6);
+    const d2 = d1 + avance;
+    const semanas = Math.floor(avance / 7);
+    const saltoSem = semanas * 7;
+    const dAncla = d1 + saltoSem;
+    const resto = avance % 7;
+    const respuesta = (w1 + avance) % 7;
+    const w1Es = DIAS_ES[w1];
+    const w1En = DIAS_EN[w1];
+    return {
+      datos: { tipo: 'salto', d1, w1, d2, avance, semanas, saltoSem, dAncla, resto, respuesta },
+      texto: `Si el ${d1} es ${w1Es}, ¿qué día es el ${d2}?`,
+      textoEn: `If the ${d1} is ${w1En}, what day is the ${d2}?`,
+      respuesta,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let anio, mes, dia;
 
@@ -338,17 +482,24 @@ const puertaDiaSemana = {
         },
       },
       pasos: {
-        'dia.inicio': 'Siglo {siglo} ({anclaSigloEs}) y terminación {yyTxt} en {fecha}.',
-        'dia.docenas': '12 cabe {docenas} {vezEs} en {yy} y {sobraEs} {resto}.',
-        'dia.bisiestos': 'En el sobrante ({resto}) hay {cuartos} {bisEs}.',
-        'dia.ancla': 'Suma {anclaSiglo} + {docenas} + {resto} + {cuartos} = {sumaAncla} y quita sietes.',
-        'dia.ancla.pregunta': '¿Qué día ancla corresponde al año {anio}? (residuo 0 = domingo, 1 = lunes…; el número del botón es solo atajo)',
-        'dia.mes.par': 'Mes par ({mes}/{mes}): el ancla es {anclaMes}-{mesTxt}; ajusta {diffTxt} {diasPalEs}.',
-        'dia.mes.nueveCinco': 'Regla «9 a 5 en 7-11»: el ancla es {anclaMes}-{mesTxt}; ajusta {diffTxt} {diasPalEs}.',
-        'dia.mes.marzo': 'Marzo ancla en 14-mar; ajusta {diffTxt} {diasPalEs}.',
-        'dia.mes.enefeb.bisiesto': '{anio} es bisiesto (enero 4, febrero 29): ancla {anclaMes}-{mesTxt}; ajusta {diffTxt} {diasPalEs}.',
-        'dia.mes.enefeb.comun': '{anio} es común (enero 3, febrero 28): ancla {anclaMes}-{mesTxt}; ajusta {diffTxt} {diasPalEs}.',
-        'dia.final': 'Día: {respEs}.',
+        'dia.inicio': "Para {fecha}, empieza en {anclaSigloEs} y usa {yyTxt} del año.",
+        'dia.docenas': "Divide {yy} entre 12 para obtener {docenas} con resto {resto}.",
+        'dia.bisiestos': "Divide {resto} entre 4 y toma solo la parte entera ({cuartos}).",
+        'dia.ancla': "Suma {anclaSiglo} + {docenas} + {resto} + {cuartos} = {sumaAncla} y cuenta desde domingo (0) en ciclos de 7.",
+        'dia.ancla.pregunta': "¿Qué día de la semana es el 4 de abril de {anio}?",
+        'dia.mes.par': "Desde el {anclaMes}-{mesTxt}, muévete {diffTxt} {diasPalEs}.",
+        'dia.mes.nueveCinco': "Desde el {anclaMes}-{mesTxt}, muévete {diffTxt} {diasPalEs}.",
+        'dia.mes.marzo': "Desde el 14 de marzo, muévete {diffTxt} {diasPalEs}.",
+        'dia.mes.enefeb.bisiesto': "En este año bisiesto, muévete {diffTxt} {diasPalEs} desde el {anclaMes}-{mesTxt}.",
+        'dia.mes.enefeb.comun': "Muévete {diffTxt} {diasPalEs} desde el {anclaMes}-{mesTxt}.",
+        'dia.salto.inicio': "Empieza el {d1}, que es {w1Es}, y avanza hasta el {d2}.",
+        'dia.salto.avance': "Del {d1} al {d2} avanzas {d2} − {d1} = {avance} {diasAvEs}.",
+        'dia.salto.siguiente': "Avanza al {dMid} ({wMidEs}) y cuenta {falta} más.",
+        'dia.salto.siguiente.pregunta': "Un día después del {d1}, ¿qué día de la semana es el {dMid}?",
+        'dia.salto.semana': "Avanza {saltoSem} días y el {dAncla} también será {w1Es}.",
+        'dia.salto.semana.pregunta': "Tras avanzar {saltoSem} días, ¿qué día de la semana es el {dAncla}?",
+        'dia.salto.resto': "Del {dAncla} al {d2} hay {resto} {diasRestoEs}.",
+        'dia.final': "Día: {respEs}.",
       },
     },
     en: {
@@ -366,23 +517,87 @@ const puertaDiaSemana = {
         },
       },
       pasos: {
-        'dia.inicio': 'Century {siglo} ({anclaSigloEn}) and year ending {yyTxt} in {fechaEn}.',
-        'dia.docenas': '12 fits {docenas} {vezEn} into {yy} with {resto} left over.',
-        'dia.bisiestos': 'Inside the remainder ({resto}) there are {cuartos} {bisEn}.',
-        'dia.ancla': 'Add {anclaSiglo} + {docenas} + {resto} + {cuartos} = {sumaAncla} and cast out sevens.',
-        'dia.ancla.pregunta': 'Which anchor day corresponds to {anio}? (remainder 0 = Sunday, 1 = Monday…; button number is only a shortcut)',
-        'dia.mes.par': 'Even month ({mes}/{mes}): anchor is {anclaMes}-{mesTxtEn}; shift {diffTxt} {diasPalEn}.',
-        'dia.mes.nueveCinco': 'Rule "9-to-5 at 7-11": anchor is {anclaMes}-{mesTxtEn}; shift {diffTxt} {diasPalEn}.',
-        'dia.mes.marzo': 'March anchors on 14-Mar; shift {diffTxt} {diasPalEn}.',
-        'dia.mes.enefeb.bisiesto': '{anio} is a leap year (Jan 4, Feb 29): anchor {anclaMes}-{mesTxtEn}; shift {diffTxt} {diasPalEn}.',
-        'dia.mes.enefeb.comun': '{anio} is a common year (Jan 3, Feb 28): anchor {anclaMes}-{mesTxtEn}; shift {diffTxt} {diasPalEn}.',
-        'dia.final': 'Day: {respEn}.',
+        'dia.inicio': "For {fechaEn}, start on {anclaSigloEn} and use {yyTxt} from the year.",
+        'dia.docenas': "Divide {yy} by 12 to get {docenas} with remainder {resto}.",
+        'dia.bisiestos': "Divide {resto} by 4 and keep the whole number ({cuartos}).",
+        'dia.ancla': "Add {anclaSiglo} + {docenas} + {resto} + {cuartos} = {sumaAncla}, skip full weeks and count from Sunday (0).",
+        'dia.ancla.pregunta': "What day of the week does April 4, {anio} fall on?",
+        'dia.mes.par': "From {anclaMes} {mesTxtEn}, move {diffTxt} {diasPalEn}.",
+        'dia.mes.nueveCinco': "From {anclaMes} {mesTxtEn}, move {diffTxt} {diasPalEn}.",
+        'dia.mes.marzo': "From March 14, move {diffTxt} {diasPalEn}.",
+        'dia.mes.enefeb.bisiesto': "In this leap year, move {diffTxt} {diasPalEn} from {anclaMes} {mesTxtEn}.",
+        'dia.mes.enefeb.comun': "Move {diffTxt} {diasPalEn} from {anclaMes} {mesTxtEn}.",
+        'dia.salto.inicio': "Start on day {d1} ({w1En}) and count forward to day {d2}.",
+        'dia.salto.avance': "From day {d1} to day {d2} is {d2} − {d1} = {avance} {diasAvEn}.",
+        'dia.salto.siguiente': "Move to day {dMid} ({wMidEn}) and count {falta} more.",
+        'dia.salto.siguiente.pregunta': "One day after day {d1}, what day of the week is day {dMid}?",
+        'dia.salto.semana': "Go forward {saltoSem} days and day {dAncla} is also {w1En}.",
+        'dia.salto.semana.pregunta': "After {saltoSem} days, what day of the week is day {dAncla}?",
+        'dia.salto.resto': "From day {dAncla} to day {d2} is {resto} {diasRestoEn}.",
+        'dia.final': "Day: {respEn}.",
       },
     },
   },
   tecnicas: [
     { id: 'ancla', generar: generarAncla, pasos: construirPasosFecha },
     { id: 'completa', generar: generarCompleta, pasos: construirPasosFecha },
+  ],
+  escaleras: [
+    // Ronda 1 (nivel 0): solo ancla (saltos de 7 en 7), 1 -> 2 cifras
+    [
+      { tecnica: 'ancla', nivel: 0, escalon: 1 },
+      { tecnica: 'ancla', nivel: 0, escalon: 1 },
+      { tecnica: 'ancla', nivel: 0, escalon: 2 },
+      { tecnica: 'ancla', nivel: 0, escalon: 2 },
+      { tecnica: 'ancla', nivel: 0, escalon: 2 },
+      { tecnica: 'ancla', nivel: 0, escalon: 3 },
+      { tecnica: 'ancla', nivel: 0, escalon: 3 },
+      { tecnica: 'ancla', nivel: 0, escalon: 3 },
+    ],
+    // Ronda 2: entra completa (nivel 1) tras ancla (nivel 1)
+    [
+      { tecnica: 'ancla', nivel: 1, escalon: 1 },
+      { tecnica: 'ancla', nivel: 1, escalon: 1 },
+      { tecnica: 'ancla', nivel: 1, escalon: 1 },
+      { tecnica: 'ancla', nivel: 1, escalon: 1 },
+      { tecnica: 'completa', nivel: 1, escalon: 1 },
+      { tecnica: 'completa', nivel: 1, escalon: 1 },
+      { tecnica: 'completa', nivel: 1, escalon: 1 },
+      { tecnica: 'completa', nivel: 1, escalon: 1 },
+    ],
+    // Ronda 3: ancla L2 -> completa L2
+    [
+      { tecnica: 'ancla', nivel: 2, escalon: 1 },
+      { tecnica: 'ancla', nivel: 2, escalon: 1 },
+      { tecnica: 'ancla', nivel: 2, escalon: 1 },
+      { tecnica: 'ancla', nivel: 2, escalon: 1 },
+      { tecnica: 'completa', nivel: 2, escalon: 1 },
+      { tecnica: 'completa', nivel: 2, escalon: 1 },
+      { tecnica: 'completa', nivel: 2, escalon: 1 },
+      { tecnica: 'completa', nivel: 2, escalon: 1 },
+    ],
+    // Ronda 4: ancla L3 -> completa L3 (incluye siglo 1900 y ene/feb)
+    [
+      { tecnica: 'ancla', nivel: 3, escalon: 1 },
+      { tecnica: 'ancla', nivel: 3, escalon: 1 },
+      { tecnica: 'ancla', nivel: 3, escalon: 1 },
+      { tecnica: 'ancla', nivel: 3, escalon: 1 },
+      { tecnica: 'completa', nivel: 3, escalon: 1 },
+      { tecnica: 'completa', nivel: 3, escalon: 1 },
+      { tecnica: 'completa', nivel: 3, escalon: 1 },
+      { tecnica: 'completa', nivel: 3, escalon: 1 },
+    ],
+    // Ronda 5: ancla L4 -> completa L4 (1900–2099 y bisiestos)
+    [
+      { tecnica: 'ancla', nivel: 4, escalon: 1 },
+      { tecnica: 'ancla', nivel: 4, escalon: 1 },
+      { tecnica: 'ancla', nivel: 4, escalon: 1 },
+      { tecnica: 'completa', nivel: 4, escalon: 1 },
+      { tecnica: 'completa', nivel: 4, escalon: 1 },
+      { tecnica: 'completa', nivel: 4, escalon: 1 },
+      { tecnica: 'completa', nivel: 4, escalon: 1 },
+      { tecnica: 'completa', nivel: 4, escalon: 1 },
+    ],
   ],
 };
 

@@ -54,8 +54,10 @@ test('textos de resta diferencian sustraendo con y sin cero final, y vinculum pr
   assert.match(puertaResta.textos.es.pasos['resta.base.nueves.ceros'], /ceros finales/i);
   assert.equal(/ceros finales/i.test(puertaResta.textos.es.pasos['resta.multiplo.nueves']), false);
   assert.match(puertaResta.textos.es.pasos['resta.multiplo.nueves.ceros'], /ceros finales/i);
-  assert.match(puertaResta.textos.es.pasos['resta.vinculum.cifras.pregunta'], /falta/i);
-  assert.match(puertaResta.textos.en.pasos['resta.vinculum.cifras.pregunta'], /how far/i);
+  assert.match(puertaResta.textos.es.pasos['resta.vinculum.cifras'], /falta/i);
+  assert.match(puertaResta.textos.en.pasos['resta.vinculum.cifras'], /short/i);
+  assert.equal(puertaResta.textos.es.pasos['resta.vinculum.cifras.pregunta'], '{dbNeg} − {daNeg} = ?');
+  assert.equal(puertaResta.textos.en.pasos['resta.vinculum.cifras.pregunta'], '{dbNeg} − {daNeg} = ?');
 
   // Verificar que pasosBase elige clave .ceros SOLO si b termina en 0
   const tecBase = puertaResta.tecnicas.find((t) => t.id === 'base');

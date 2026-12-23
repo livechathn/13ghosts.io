@@ -47,7 +47,34 @@ function pasoFinal(valor, deIds) {
 // Nivel 4: 100000 - b (puede tener ceros finales)
 // ---------------------------------------------------------------------------
 
-function generarBase(rng, nivel) {
+function generarBase(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let base, exp, b;
+    if (esc === 1) {
+      // Base 10: 10 − 4
+      base = 10;
+      exp = 1;
+      b = rng.entero(1, 9);
+    } else if (esc === 2) {
+      // Base 100 menos decenas exactas: 100 − 40
+      base = 100;
+      exp = 2;
+      b = rng.entero(1, 9) * 10;
+    } else {
+      // Base 100 menos terminados en 5: 100 − 35
+      base = 100;
+      exp = 2;
+      b = rng.entero(1, 9) * 10 + 5;
+    }
+    return {
+      datos: { a: base, b, exp },
+      texto: `${base} − ${b}`,
+      respuesta: base - b,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   const exp = lv + 1; // 2..5 -> 100..100000
   const base = 10 ** exp;
@@ -167,7 +194,39 @@ function pasosBase(cuenta) {
 // Nivel 4: 20000..70000 - b (4 cifras)
 // ---------------------------------------------------------------------------
 
-function generarMultiplo(rng, nivel) {
+function generarMultiplo(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let k, exp, base, b;
+    if (esc === 1) {
+      // Múltiplo de 10: 30 − 4 (baja 3 a 2 y de 4 a 10 van 6 -> 26)
+      k = rng.entero(2, 9);
+      exp = 1;
+      base = 10;
+      b = rng.entero(1, 9);
+    } else if (esc === 2) {
+      // Múltiplo de 100 menos decenas exactas: 300 − 40
+      k = rng.entero(2, 9);
+      exp = 2;
+      base = 100;
+      b = rng.entero(1, 9) * 10;
+    } else {
+      // Múltiplo de 100 menos dos cifras sin cero final: 500 − 32
+      k = rng.entero(2, 9);
+      exp = 2;
+      base = 100;
+      b = rng.entero(11, 99);
+      while (b % 10 === 0) b = rng.entero(11, 99);
+    }
+    const a = k * base;
+    return {
+      datos: { a, b, k, exp, prefijo: k - 1, complemento: base - b },
+      texto: `${a} − ${b}`,
+      respuesta: a - b,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let k, exp;
   if (lv === 1) {
@@ -261,7 +320,47 @@ function pasosMultiplo(cuenta) {
 // Nivel 4: 5 cifras, al menos 2 préstamos
 // ---------------------------------------------------------------------------
 
-function generarVinculum(rng, nivel) {
+function generarVinculum(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let a, b, digA, digB;
+    if (esc === 1) {
+      // 2 cifras (decenas 2..4) menos 1 cifra con déficit: 32 − 9
+      const d = rng.entero(2, 4);
+      const u = rng.entero(1, 5);
+      const s = rng.entero(u + 1, 9);
+      a = d * 10 + u;
+      b = s;
+      digA = [d, u];
+      digB = [0, s];
+    } else if (esc === 2) {
+      // 2 cifras (decenas 5..9) menos 1 cifra con déficit: 85 − 9
+      const d = rng.entero(5, 9);
+      const u = rng.entero(1, 8);
+      const s = rng.entero(u + 1, 9);
+      a = d * 10 + u;
+      b = s;
+      digA = [d, u];
+      digB = [0, s];
+    } else {
+      // 2 cifras menos 2 cifras con préstamo en unidades: 52 − 17
+      const d1 = rng.entero(3, 9);
+      const d2 = rng.entero(1, d1 - 1);
+      const u1 = rng.entero(1, 7);
+      const u2 = rng.entero(u1 + 1, 9);
+      a = d1 * 10 + u1;
+      b = d2 * 10 + u2;
+      digA = [d1, u1];
+      digB = [d2, u2];
+    }
+    return {
+      datos: { a, b, digA, digB },
+      texto: `${a} − ${b}`,
+      respuesta: a - b,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   const len = lv + 1; // 2..5 cifras
   const minPrestamos = lv === 4 ? 2 : 1;
@@ -399,21 +498,21 @@ const puertaResta = {
         },
       },
       pasos: {
-        'resta.base.inicio': 'Prepara el complemento sobre {a}.',
-        'resta.base.nueves': 'Resta de 9 cada cifra; la última, de 10.',
-        'resta.base.nueves.ceros': 'Resta de 9 cada cifra; la última que no sea cero, de 10. Los ceros finales se quedan.',
-        'resta.base.cifras': 'Lee las cifras de izquierda a derecha.',
-        'resta.base.cifras.pregunta': '10 − {ultimoDig} = ?',
-        'resta.multiplo.inicio': 'Separa el múltiplo de la potencia de 10.',
-        'resta.multiplo.nueves': 'Baja 1 al frente; resta de 9 cada cifra y la última, de 10.',
-        'resta.multiplo.nueves.ceros': 'Baja 1 al frente; resta de 9 cada cifra y la última que no sea cero, de 10. Los ceros finales se quedan.',
-        'resta.multiplo.bajar': 'Baja {k} a {prefijo} y complementa hasta {complemento}.',
-        'resta.multiplo.bajar.pregunta': '{k} − 1 = ?',
-        'resta.vinculum.inicio': 'Resta cada columna sin pedir prestado todavía.',
-        'resta.vinculum.cifras': 'Las cifras con barra restan; anota la diferencia.',
-        'resta.vinculum.cifras.pregunta': '¿Cuánto le falta a {daNeg} para llegar a {dbNeg}? Se escribe con barra.',
-        'resta.vinculum.resolver': 'Resuelve {posVal} − {negVal}.',
-        'resta.final': 'Resultado: {resultado}.',
+        'resta.base.inicio': "Busca cuánto falta para llegar a {a}.",
+        'resta.base.nueves': "Resta las cifras de 9 y la última de 10.",
+        'resta.base.nueves.ceros': "Sin tocar ceros finales, resta de 10 la última cifra y de 9 las demás.",
+        'resta.base.cifras': "Lee de izquierda a derecha las cifras que te quedaron.",
+        'resta.base.cifras.pregunta': "10 − {ultimoDig} = ?",
+        'resta.multiplo.inicio': "Separa la cifra o las cifras que van antes de los ceros.",
+        'resta.multiplo.nueves': "Quita 1 a la izquierda y resta de 9 cada cifra salvo la última, de 10.",
+        'resta.multiplo.nueves.ceros': "Conserva los ceros finales y quita 1 a la parte izquierda.",
+        'resta.multiplo.bajar': "Escribe {prefijo} a la izquierda y {complemento} a la derecha.",
+        'resta.multiplo.bajar.pregunta': "{k} − 1 = ?",
+        'resta.vinculum.inicio': "Resta por columnas sin pasar nada de una columna a otra.",
+        'resta.vinculum.cifras': "Si falta algo en una columna, escribe cuánto con una rayita encima.",
+        'resta.vinculum.cifras.pregunta': "{dbNeg} − {daNeg} = ?",
+        'resta.vinculum.resolver': "Ahora resta {posVal} − {negVal}.",
+        'resta.final': "Resultado: {resultado}.",
       },
     },
     en: {
@@ -437,21 +536,21 @@ const puertaResta = {
         },
       },
       pasos: {
-        'resta.base.inicio': 'Prepare the complement against {a}.',
-        'resta.base.nueves': 'Subtract each digit from 9, the last one from 10.',
-        'resta.base.nueves.ceros': 'Subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
-        'resta.base.cifras': 'Read the digits from left to right.',
-        'resta.base.cifras.pregunta': '10 − {ultimoDig} = ?',
-        'resta.multiplo.inicio': 'Split the multiple from the power of 10.',
-        'resta.multiplo.nueves': 'Drop the lead by 1; subtract each digit from 9, the last one from 10.',
-        'resta.multiplo.nueves.ceros': 'Drop the lead by 1; subtract each digit from 9, the last non-zero one from 10. Trailing zeros stay.',
-        'resta.multiplo.bajar': 'Drop {k} to {prefijo} and complement to {complemento}.',
-        'resta.multiplo.bajar.pregunta': '{k} − 1 = ?',
-        'resta.vinculum.inicio': 'Subtract each column without borrowing yet.',
-        'resta.vinculum.cifras': 'Barred digits are negative; record each difference.',
-        'resta.vinculum.cifras.pregunta': 'How far is {daNeg} from {dbNeg}? It is written with a bar.',
-        'resta.vinculum.resolver': 'Resolve {posVal} − {negVal}.',
-        'resta.final': 'Result: {resultado}.',
+        'resta.base.inicio': "Find how much is needed to reach {a}.",
+        'resta.base.nueves': "Take each digit from 9 and the last one from 10.",
+        'resta.base.nueves.ceros': "Keep trailing zeros, then subtract the last from 10, others from 9.",
+        'resta.base.cifras': "Read the digits you got from left to right.",
+        'resta.base.cifras.pregunta': "10 − {ultimoDig} = ?",
+        'resta.multiplo.inicio': "Separate the digits before the zeros.",
+        'resta.multiplo.nueves': "Take 1 off the left, then subtract from 9, or 10 for the last digit.",
+        'resta.multiplo.nueves.ceros': "Keep the final zeros and take 1 off the left part.",
+        'resta.multiplo.bajar': "Put {prefijo} on the left and {complemento} on the right.",
+        'resta.multiplo.bajar.pregunta': "{k} − 1 = ?",
+        'resta.vinculum.inicio': "Subtract by columns without borrowing between them.",
+        'resta.vinculum.cifras': "If a column falls short, write how much and draw a line over it.",
+        'resta.vinculum.cifras.pregunta': "{dbNeg} − {daNeg} = ?",
+        'resta.vinculum.resolver': "Now subtract {posVal} − {negVal}.",
+        'resta.final': "Result: {resultado}.",
       },
     },
   },
@@ -459,6 +558,63 @@ const puertaResta = {
     { id: 'base', generar: generarBase, pasos: pasosBase },
     { id: 'multiplo', generar: generarMultiplo, pasos: pasosMultiplo },
     { id: 'vinculum', generar: generarVinculum, pasos: pasosVinculum },
+  ],
+  escaleras: [
+    // Ronda 1 (nivel 0): 10−4 -> 30−4 -> 44−6 -> 57−8 -> 100−40 -> 100−35 -> 300−40 -> 500−32
+    [
+      { tecnica: 'base', nivel: 0, escalon: 1 },
+      { tecnica: 'multiplo', nivel: 0, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 0, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 0, escalon: 2 },
+      { tecnica: 'base', nivel: 0, escalon: 2 },
+      { tecnica: 'base', nivel: 0, escalon: 3 },
+      { tecnica: 'multiplo', nivel: 0, escalon: 2 },
+      { tecnica: 'multiplo', nivel: 0, escalon: 3 },
+    ],
+    // Ronda 2: 2 -> 3 -> 4 cifras
+    [
+      { tecnica: 'vinculum', nivel: 1, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 1, escalon: 1 },
+      { tecnica: 'base', nivel: 1, escalon: 1 },
+      { tecnica: 'multiplo', nivel: 1, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 2, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 2, escalon: 1 },
+      { tecnica: 'base', nivel: 2, escalon: 1 },
+      { tecnica: 'multiplo', nivel: 2, escalon: 1 },
+    ],
+    // Ronda 3: 3 -> 4 -> 5 cifras
+    [
+      { tecnica: 'base', nivel: 1, escalon: 1 },
+      { tecnica: 'multiplo', nivel: 1, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 2, escalon: 1 },
+      { tecnica: 'base', nivel: 2, escalon: 1 },
+      { tecnica: 'multiplo', nivel: 2, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 3, escalon: 1 },
+      { tecnica: 'base', nivel: 3, escalon: 1 },
+      { tecnica: 'multiplo', nivel: 3, escalon: 1 },
+    ],
+    // Ronda 4: 4 -> 5 -> 6 cifras
+    [
+      { tecnica: 'base', nivel: 2, escalon: 1 },
+      { tecnica: 'multiplo', nivel: 2, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 3, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 3, escalon: 1 },
+      { tecnica: 'base', nivel: 3, escalon: 1 },
+      { tecnica: 'multiplo', nivel: 3, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+    ],
+    // Ronda 5: 4 -> 5 -> 6 cifras sostenidas
+    [
+      { tecnica: 'vinculum', nivel: 3, escalon: 1 },
+      { tecnica: 'base', nivel: 3, escalon: 1 },
+      { tecnica: 'multiplo', nivel: 3, escalon: 1 },
+      { tecnica: 'multiplo', nivel: 4, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 4, escalon: 1 },
+      { tecnica: 'vinculum', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+    ],
   ],
 };
 

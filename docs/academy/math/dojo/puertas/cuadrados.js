@@ -47,7 +47,22 @@ function pasoFinal(valor, deIds) {
 // Nivel 4: 205..395 (manejable de cabeza)
 // ---------------------------------------------------------------------------
 
-function generarCinco(rng, nivel) {
+function generarCinco(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let k;
+    if (esc === 1) k = rng.entero(1, 3);
+    else if (esc === 2) k = rng.entero(4, 6);
+    else k = rng.entero(7, 9);
+    const n = k * 10 + 5;
+    return {
+      datos: { n, k, izq: k * (k + 1) },
+      texto: `${n}²`,
+      respuesta: n * n,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let k;
   if (lv === 1) k = rng.entero(1, 5);
@@ -102,7 +117,23 @@ function pasosCinco(cuenta) {
 // Nivel 4: 985..999 y 1001..1015 (base 1000, 3 cifras a la derecha)
 // ---------------------------------------------------------------------------
 
-function generarBase(rng, nivel) {
+function generarBase(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    const base = 100;
+    const ceros = 2;
+    let n;
+    if (esc === 1) n = rng.entero(97, 99);
+    else if (esc === 2) n = rng.entero(95, 99);
+    else n = rng.entero(101, 105);
+    return {
+      datos: { n, base, ceros, d: n - base },
+      texto: `${n}²`,
+      respuesta: n * n,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let base, ceros, n;
 
@@ -193,7 +224,21 @@ function pasosBase(cuenta) {
 // Nivel 4: 3 cifras medianas (251..499, manejable de cabeza)
 // ---------------------------------------------------------------------------
 
-function generarDuplex(rng, nivel) {
+function generarDuplex(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let n;
+    if (esc === 1) n = rng.elegir([11, 12, 13]);
+    else if (esc === 2) n = rng.elegir([21, 22, 31]);
+    else n = rng.elegir([14, 23, 32, 41, 42]);
+    return {
+      datos: { n, digitos: String(n).split('').map(Number) },
+      texto: `${n}²`,
+      respuesta: n * n,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let n;
   if (lv === 1) {
@@ -372,22 +417,22 @@ const puertaCuadrados = {
         },
       },
       pasos: {
-        'cuad.cinco.inicio': 'Número terminado en 5: separa el prefijo.',
-        'cuad.cinco.regla': 'Calcula {k}×{sig} y añade 25 al final.',
-        'cuad.cinco.partes': 'Completa la parte izquierda y pega 25.',
-        'cuad.cinco.partes.pregunta': '{k} × {sig} = ?',
-        'cuad.base.inicio': 'Compara {n} con la base {base}.',
-        'cuad.base.desvio': 'Desvío respecto a {base}: {dTxt}.',
-        'cuad.base.partes': 'Suma el desvío y deja {ceros} cifras para su cuadrado.',
-        'cuad.base.partes.preguntaSuma': '{n} + {absD} = ?',
-        'cuad.base.partes.preguntaResta': '{n} − {absD} = ?',
-        'cuad.base.acarreo': 'Pasa el acarreo {acarreo} a la izquierda y deja {ceros} cifras.',
-        'cuad.duplex.inicio': 'Descompón {n} para calcular sus dúplex.',
-        'cuad.duplex.vals': 'Calcula los dúplex de cada posición.',
-        'cuad.duplex.vals.pregunta2': '2×{a}×{b} = ?',
-        'cuad.duplex.vals.pregunta3': '2×{a}×{c} + {b}² = ?',
-        'cuad.duplex.acarreoPaso': 'De {orig} queda {queda} y sube {sube} a la columna izquierda.',
-        'cuad.final': 'Resultado: {resultado}.',
+        'cuad.cinco.inicio': "Separa el 5 de las cifras que vienen antes.",
+        'cuad.cinco.regla': "Haz {k} × {sig} y pon 25 al final.",
+        'cuad.cinco.partes': "Completa la parte de la izquierda antes del 25.",
+        'cuad.cinco.partes.pregunta': "{k} × {sig} = ?",
+        'cuad.base.inicio': "Compara {n} con {base}.",
+        'cuad.base.desvio': "El cambio desde {base} es {dTxt}.",
+        'cuad.base.partes': "Sigue el signo y reserva {ceros} cifras para el cambio al cuadrado.",
+        'cuad.base.partes.preguntaSuma': "{n} + {absD} = ?",
+        'cuad.base.partes.preguntaResta': "{n} − {absD} = ?",
+        'cuad.base.acarreo': "Pasa {acarreo} a la izquierda y deja {ceros} cifras a la derecha.",
+        'cuad.duplex.inicio': "Separa las cifras de {n} para multiplicarlas por partes.",
+        'cuad.duplex.vals': "Eleva cada cifra al cuadrado y duplica los productos entre parejas.",
+        'cuad.duplex.vals.pregunta2': "2×{a}×{b} = ?",
+        'cuad.duplex.vals.pregunta3': "2×{a}×{c} + {b}² = ?",
+        'cuad.duplex.acarreoPaso': "De {orig}, deja {queda} y pasa {sube} a la izquierda.",
+        'cuad.final': "Resultado: {resultado}.",
       },
     },
     en: {
@@ -409,22 +454,22 @@ const puertaCuadrados = {
         },
       },
       pasos: {
-        'cuad.cinco.inicio': 'Number ending in 5: split off the prefix.',
-        'cuad.cinco.regla': 'Compute {k}×{sig} and append 25.',
-        'cuad.cinco.partes': 'Complete the left part and append 25.',
-        'cuad.cinco.partes.pregunta': '{k} × {sig} = ?',
-        'cuad.base.inicio': 'Compare {n} with base {base}.',
-        'cuad.base.desvio': 'Deviation from {base}: {dTxt}.',
-        'cuad.base.partes': 'Add the deviation and keep {ceros} digits for its square.',
-        'cuad.base.partes.preguntaSuma': '{n} + {absD} = ?',
-        'cuad.base.partes.preguntaResta': '{n} − {absD} = ?',
-        'cuad.base.acarreo': 'Carry {acarreo} to the left and keep {ceros} digits.',
-        'cuad.duplex.inicio': 'Split {n} to compute its duplexes.',
-        'cuad.duplex.vals': 'Compute the duplex for each position.',
-        'cuad.duplex.vals.pregunta2': '2×{a}×{b} = ?',
-        'cuad.duplex.vals.pregunta3': '2×{a}×{c} + {b}² = ?',
-        'cuad.duplex.acarreoPaso': 'From {orig}, keep {queda} and carry {sube} to the left column.',
-        'cuad.final': 'Result: {resultado}.',
+        'cuad.cinco.inicio': "Set the final 5 aside.",
+        'cuad.cinco.regla': "Multiply {k} × {sig} and put 25 at the end.",
+        'cuad.cinco.partes': "Fill in the part before 25.",
+        'cuad.cinco.partes.pregunta': "{k} × {sig} = ?",
+        'cuad.base.inicio': "Compare {n} with {base}.",
+        'cuad.base.desvio': "The change from {base} is {dTxt}.",
+        'cuad.base.partes': "Follow the sign and save {ceros} places for the squared difference.",
+        'cuad.base.partes.preguntaSuma': "{n} + {absD} = ?",
+        'cuad.base.partes.preguntaResta': "{n} − {absD} = ?",
+        'cuad.base.acarreo': "Carry {acarreo} left and keep {ceros} digits on the right.",
+        'cuad.duplex.inicio': "Split {n} into digits so you can multiply in parts.",
+        'cuad.duplex.vals': "Square each digit and double the product of each pair.",
+        'cuad.duplex.vals.pregunta2': "2×{a}×{b} = ?",
+        'cuad.duplex.vals.pregunta3': "2×{a}×{c} + {b}² = ?",
+        'cuad.duplex.acarreoPaso': "From {orig}, keep {queda} and carry {sube} to the left.",
+        'cuad.final': "Result: {resultado}.",
       },
     },
   },
@@ -432,6 +477,63 @@ const puertaCuadrados = {
     { id: 'cinco', generar: generarCinco, pasos: pasosCinco },
     { id: 'base', generar: generarBase, pasos: pasosBase },
     { id: 'duplex', generar: generarDuplex, pasos: pasosDuplex },
+  ],
+  escaleras: [
+    // Ronda 1 (nivel 0): 2 -> 3 cifras
+    [
+      { tecnica: 'cinco', nivel: 0, escalon: 1 },
+      { tecnica: 'cinco', nivel: 0, escalon: 2 },
+      { tecnica: 'duplex', nivel: 0, escalon: 1 },
+      { tecnica: 'duplex', nivel: 0, escalon: 2 },
+      { tecnica: 'base', nivel: 0, escalon: 1 },
+      { tecnica: 'base', nivel: 0, escalon: 2 },
+      { tecnica: 'base', nivel: 0, escalon: 3 },
+      { tecnica: 'base', nivel: 0, escalon: 3 },
+    ],
+    // Ronda 2: 2 -> 3 cifras con acarreos
+    [
+      { tecnica: 'cinco', nivel: 1, escalon: 1 },
+      { tecnica: 'base', nivel: 1, escalon: 1 },
+      { tecnica: 'duplex', nivel: 1, escalon: 1 },
+      { tecnica: 'cinco', nivel: 2, escalon: 1 },
+      { tecnica: 'duplex', nivel: 2, escalon: 1 },
+      { tecnica: 'base', nivel: 2, escalon: 1 },
+      { tecnica: 'cinco', nivel: 3, escalon: 1 },
+      { tecnica: 'duplex', nivel: 3, escalon: 1 },
+    ],
+    // Ronda 3: 2 cifras altas -> 3 cifras
+    [
+      { tecnica: 'cinco', nivel: 2, escalon: 1 },
+      { tecnica: 'duplex', nivel: 2, escalon: 1 },
+      { tecnica: 'base', nivel: 3, escalon: 1 },
+      { tecnica: 'base', nivel: 2, escalon: 1 },
+      { tecnica: 'cinco', nivel: 3, escalon: 1 },
+      { tecnica: 'duplex', nivel: 3, escalon: 1 },
+      { tecnica: 'duplex', nivel: 3, escalon: 1 },
+      { tecnica: 'cinco', nivel: 4, escalon: 1 },
+    ],
+    // Ronda 4: 3 -> 4 cifras (cerca de 1000)
+    [
+      { tecnica: 'base', nivel: 2, escalon: 1 },
+      { tecnica: 'cinco', nivel: 3, escalon: 1 },
+      { tecnica: 'duplex', nivel: 3, escalon: 1 },
+      { tecnica: 'cinco', nivel: 4, escalon: 1 },
+      { tecnica: 'duplex', nivel: 4, escalon: 1 },
+      { tecnica: 'duplex', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+    ],
+    // Ronda 5: 3 -> 4 cifras sostenidas
+    [
+      { tecnica: 'cinco', nivel: 4, escalon: 1 },
+      { tecnica: 'cinco', nivel: 4, escalon: 1 },
+      { tecnica: 'duplex', nivel: 4, escalon: 1 },
+      { tecnica: 'duplex', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+    ],
   ],
 };
 

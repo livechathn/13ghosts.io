@@ -57,7 +57,68 @@ function pasoFinalCociente(q, r, deQ, deR) {
 // Nivel 4: 5 cifras ÷ 1002, 1011, 1012, 1021, 1112 (base 1000, 2 columnas de cociente)
 // ---------------------------------------------------------------------------
 
-function generarTransponer(rng, nivel) {
+function generarTransponer(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    const base = 10;
+    const ceros = 1;
+    let divisor, dividendo;
+    if (esc === 1) {
+      // 2 cifras exactas (r === 0) entre 11, 12 o 13: 22 ÷ 11, 36 ÷ 12, 39 ÷ 13
+      const validos = [];
+      for (const e of [1, 2, 3]) {
+        const div = 10 + e;
+        for (let q = 2; q <= 9; q++) {
+          const u = q * e;
+          if (u <= 9) validos.push([q * 10 + u, div]);
+        }
+      }
+      [dividendo, divisor] = rng.elegir(validos);
+    } else if (esc === 2) {
+      // 2 cifras con resto sin ajuste: 24 ÷ 11, 27 ÷ 13, 49 ÷ 12
+      const validos = [];
+      for (const e of [1, 2, 3]) {
+        const div = 10 + e;
+        for (let q = 2; q <= 9; q++) {
+          for (let u = q * e + 1; u <= 9; u++) {
+            validos.push([q * 10 + u, div]);
+          }
+        }
+      }
+      [dividendo, divisor] = rng.elegir(validos);
+    } else {
+      // 3 cifras entre 11 o 12 sin ajuste negativo: 132 ÷ 11, 254 ÷ 12
+      const validos = [];
+      for (const div of [11, 12]) {
+        const e = div - 10;
+        for (let q1 = 1; q1 <= 3; q1++) {
+          for (let q0 = 1; q0 <= 3; q0++) {
+            const q = q1 * 10 + q0;
+            for (let r = 0; r <= 3; r++) {
+              const n = div * q + r;
+              if (n >= 100 && n <= 499) {
+                const d = String(n).split('').map(Number);
+                const c1 = d[1] - d[0] * e;
+                const c2 = d[2] - c1 * e;
+                if (c1 >= 0 && c1 <= 9 && c2 >= 0 && c2 < div) {
+                  validos.push([n, div]);
+                }
+              }
+            }
+          }
+        }
+      }
+      [dividendo, divisor] = rng.elegir(validos);
+    }
+    const exceso = divisor - base;
+    return {
+      datos: { dividendo, divisor, base, ceros, exceso },
+      texto: `${dividendo} ÷ ${divisor}`,
+      respuesta: { q: Math.floor(dividendo / divisor), r: dividendo % divisor },
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let divisor, base, ceros, dividendo;
 
@@ -283,15 +344,15 @@ const puertaDivisionTransponer = {
         },
       },
       pasos: {
-        'divtr.inicio.una': 'Separa la última cifra de {dividendo} frente a {base}.',
-        'divtr.inicio.varias': 'Separa las últimas {ceros} cifras de {dividendo} frente a {base}.',
-        'divtr.transponer': 'Transpón el exceso de {divisor} sobre {base} con signo contrario ({opuestosTxt}).',
-        'divtr.transponer.pregunta': '{divisor} − {base} = ?',
-        'divtr.columna': 'Baja {qdTxt}, multiplica por ({opuestosTxt}) → suma {aportesTxt} a las columnas siguientes.',
-        'divtr.juntar': 'Junta las columnas en cociente provisional {qProvTxt} y resto {rProvTxt}.',
-        'divtr.ajusteNeg': 'El resto {rProvTxt} es negativo: baja el cociente en {absDelta} y suma {divisor} hasta dejar {r}.',
-        'divtr.ajustePos': 'El resto {rProvTxt} alcanza {divisor}: sube el cociente en {absDelta} y deja resto {r}.',
-        'divtr.final': 'Cociente {q}, resto {r}.',
+        'divtr.inicio.una': "Separa la última cifra de {dividendo}.",
+        'divtr.inicio.varias': "Separa las últimas {ceros} cifras de {dividendo}.",
+        'divtr.transponer': "Calcula {divisor} − {base} y cambia el signo de cada cifra ({opuestosTxt}).",
+        'divtr.transponer.pregunta': "{divisor} − {base} = ?",
+        'divtr.columna': "Multiplica {qdTxt} por cada valor de ({opuestosTxt}) y suma a la derecha.",
+        'divtr.juntar': "Junta las cifras de cada lado para obtener {qProvTxt} y {rProvTxt}.",
+        'divtr.ajusteNeg': "Resta {absDelta} al total y calcula el resto con {rProvTxt} + {absDelta} × {divisor} = {r}.",
+        'divtr.ajustePos': "Suma {absDelta} al total y calcula el resto con {rProvTxt} − {absDelta} × {divisor} = {r}.",
+        'divtr.final': "Resultado: {q}, con resto {r}.",
       },
     },
     en: {
@@ -305,20 +366,77 @@ const puertaDivisionTransponer = {
         },
       },
       pasos: {
-        'divtr.inicio.una': 'Split off the last digit of {dividendo} for base {base}.',
-        'divtr.inicio.varias': 'Split off the last {ceros} digits of {dividendo} for base {base}.',
-        'divtr.transponer': 'Transpose the excess of {divisor} over {base} with opposite sign ({opuestosTxt}).',
-        'divtr.transponer.pregunta': '{divisor} − {base} = ?',
-        'divtr.columna': 'Bring down {qdTxt}, multiply by ({opuestosTxt}) → add {aportesTxt} to the next columns.',
-        'divtr.juntar': 'Combine columns into provisional quotient {qProvTxt} and remainder {rProvTxt}.',
-        'divtr.ajusteNeg': 'Remainder {rProvTxt} is negative: lower the quotient by {absDelta} and add {divisor} to get {r}.',
-        'divtr.ajustePos': 'Remainder {rProvTxt} reaches {divisor}: raise the quotient by {absDelta} leaving {r}.',
-        'divtr.final': 'Quotient {q}, remainder {r}.',
+        'divtr.inicio.una': "Separate the last digit of {dividendo}.",
+        'divtr.inicio.varias': "Separate the last {ceros} digits of {dividendo}.",
+        'divtr.transponer': "Find {divisor} − {base} and flip each digit’s sign ({opuestosTxt}).",
+        'divtr.transponer.pregunta': "{divisor} − {base} = ?",
+        'divtr.columna': "Multiply {qdTxt} by each value in ({opuestosTxt}) and add to the right.",
+        'divtr.juntar': "Combine the digits on each side to get {qProvTxt} and {rProvTxt}.",
+        'divtr.ajusteNeg': "Subtract {absDelta} from the count to leave {rProvTxt} + {absDelta} × {divisor} = {r}.",
+        'divtr.ajustePos': "Add {absDelta} to the count to leave {rProvTxt} − {absDelta} × {divisor} = {r}.",
+        'divtr.final': "Result: {q}, remainder {r}.",
       },
     },
   },
   tecnicas: [
     { id: 'transponer', generar: generarTransponer, pasos: pasosTransponer },
+  ],
+  escaleras: [
+    // Ronda 1 (nivel 0): abre exacta, 2 -> 3 cifras
+    [
+      { tecnica: 'transponer', nivel: 0, escalon: 1 },
+      { tecnica: 'transponer', nivel: 0, escalon: 1 },
+      { tecnica: 'transponer', nivel: 0, escalon: 2 },
+      { tecnica: 'transponer', nivel: 0, escalon: 2 },
+      { tecnica: 'transponer', nivel: 0, escalon: 2 },
+      { tecnica: 'transponer', nivel: 0, escalon: 3 },
+      { tecnica: 'transponer', nivel: 0, escalon: 3 },
+      { tecnica: 'transponer', nivel: 0, escalon: 3 },
+    ],
+    // Ronda 2: 3 -> 4 cifras (base 10)
+    [
+      { tecnica: 'transponer', nivel: 1, escalon: 1 },
+      { tecnica: 'transponer', nivel: 1, escalon: 1 },
+      { tecnica: 'transponer', nivel: 1, escalon: 1 },
+      { tecnica: 'transponer', nivel: 1, escalon: 1 },
+      { tecnica: 'transponer', nivel: 2, escalon: 1 },
+      { tecnica: 'transponer', nivel: 2, escalon: 1 },
+      { tecnica: 'transponer', nivel: 2, escalon: 1 },
+      { tecnica: 'transponer', nivel: 2, escalon: 1 },
+    ],
+    // Ronda 3: 3 -> 4 cifras (entra base 100)
+    [
+      { tecnica: 'transponer', nivel: 1, escalon: 1 },
+      { tecnica: 'transponer', nivel: 1, escalon: 1 },
+      { tecnica: 'transponer', nivel: 2, escalon: 1 },
+      { tecnica: 'transponer', nivel: 2, escalon: 1 },
+      { tecnica: 'transponer', nivel: 2, escalon: 1 },
+      { tecnica: 'transponer', nivel: 3, escalon: 1 },
+      { tecnica: 'transponer', nivel: 3, escalon: 1 },
+      { tecnica: 'transponer', nivel: 3, escalon: 1 },
+    ],
+    // Ronda 4: 4 -> 5 cifras (entra base 1000)
+    [
+      { tecnica: 'transponer', nivel: 2, escalon: 1 },
+      { tecnica: 'transponer', nivel: 2, escalon: 1 },
+      { tecnica: 'transponer', nivel: 2, escalon: 1 },
+      { tecnica: 'transponer', nivel: 3, escalon: 1 },
+      { tecnica: 'transponer', nivel: 3, escalon: 1 },
+      { tecnica: 'transponer', nivel: 3, escalon: 1 },
+      { tecnica: 'transponer', nivel: 4, escalon: 1 },
+      { tecnica: 'transponer', nivel: 4, escalon: 1 },
+    ],
+    // Ronda 5: 4 -> 5 cifras sostenidas
+    [
+      { tecnica: 'transponer', nivel: 3, escalon: 1 },
+      { tecnica: 'transponer', nivel: 3, escalon: 1 },
+      { tecnica: 'transponer', nivel: 3, escalon: 1 },
+      { tecnica: 'transponer', nivel: 4, escalon: 1 },
+      { tecnica: 'transponer', nivel: 4, escalon: 1 },
+      { tecnica: 'transponer', nivel: 4, escalon: 1 },
+      { tecnica: 'transponer', nivel: 4, escalon: 1 },
+      { tecnica: 'transponer', nivel: 4, escalon: 1 },
+    ],
   ],
 };
 

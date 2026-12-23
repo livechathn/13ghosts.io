@@ -51,7 +51,30 @@ function textoDesvio(d) {
 // Nivel 4: cerca de 1000 (debajo, encima y mixtos)
 // ---------------------------------------------------------------------------
 
-function generarBase(rng, nivel) {
+function generarBase(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    const base = 100;
+    const ceros = 2;
+    let a, b;
+    if (esc === 1) {
+      a = rng.entero(97, 99);
+      b = rng.entero(97, 99);
+    } else if (esc === 2) {
+      a = rng.entero(95, 99);
+      b = rng.entero(95, 99);
+    } else {
+      a = rng.entero(101, 105);
+      b = rng.entero(101, 105);
+    }
+    return {
+      datos: { a, b, base, ceros, da: a - base, db: b - base },
+      texto: `${a} × ${b}`,
+      respuesta: a * b,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let base, ceros, a, b;
 
@@ -200,7 +223,36 @@ function pasosBase(cuenta) {
 // Nivel 4: 4 cifras
 // ---------------------------------------------------------------------------
 
-function generarOnce(rng, nivel) {
+function generarOnce(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let n;
+    if (esc === 1) {
+      const d0 = rng.entero(1, 3);
+      const d1 = rng.entero(1, 3);
+      n = d0 * 10 + d1;
+    } else if (esc === 2) {
+      const pares = [];
+      for (let d0 = 1; d0 <= 5; d0++) {
+        for (let d1 = 1; d1 <= 5; d1++) {
+          if (d0 + d1 <= 9 && (d0 >= 4 || d1 >= 4)) pares.push(d0 * 10 + d1);
+        }
+      }
+      n = rng.elegir(pares);
+    } else {
+      const d0 = rng.entero(1, 4);
+      const d1 = rng.entero(1, 4);
+      const d2 = rng.entero(1, 4);
+      n = d0 * 100 + d1 * 10 + d2;
+    }
+    return {
+      datos: { n, digitos: String(n).split('').map(Number) },
+      texto: `${n} × 11`,
+      respuesta: n * 11,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let n;
 
@@ -352,7 +404,50 @@ function pasosOnce(cuenta) {
 // Nivel 4: 3×2 general (123..899 × 12..89)
 // ---------------------------------------------------------------------------
 
-function generarCruzada(rng, nivel) {
+function generarCruzada(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let a, b;
+    if (esc === 1) {
+      a = rng.entero(1, 2) * 10 + rng.entero(1, 2);
+      b = rng.entero(1, 2) * 10 + rng.entero(1, 2);
+    } else if (esc === 2) {
+      const validos = [];
+      for (let a1 = 1; a1 <= 3; a1++) {
+        for (let a0 = 1; a0 <= 3; a0++) {
+          for (let b1 = 1; b1 <= 3; b1++) {
+            for (let b0 = 1; b0 <= 3; b0++) {
+              if (a1 * b0 + a0 * b1 <= 9 && (a1 === 3 || a0 === 3 || b1 === 3 || b0 === 3)) {
+                validos.push([a1 * 10 + a0, b1 * 10 + b0]);
+              }
+            }
+          }
+        }
+      }
+      [a, b] = rng.elegir(validos);
+    } else {
+      const validos = [];
+      for (let a1 = 1; a1 <= 4; a1++) {
+        for (let a0 = 1; a0 <= 4; a0++) {
+          for (let b1 = 1; b1 <= 3; b1++) {
+            for (let b0 = 1; b0 <= 3; b0++) {
+              if (a0 * b0 <= 9 && a1 * b0 + a0 * b1 <= 12) {
+                validos.push([a1 * 10 + a0, b1 * 10 + b0]);
+              }
+            }
+          }
+        }
+      }
+      [a, b] = rng.elegir(validos);
+    }
+    return {
+      datos: { a, b },
+      texto: `${a} × ${b}`,
+      respuesta: a * b,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let a, b;
 
@@ -469,7 +564,25 @@ function pasosCruzada(cuenta) {
 // Nivel 4: prefijo 16..29 (3 cifras, manejable de cabeza)
 // ---------------------------------------------------------------------------
 
-function generarComplemento(rng, nivel) {
+function generarComplemento(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let pref;
+    if (esc === 1) pref = 1;
+    else if (esc === 2) pref = rng.entero(2, 3);
+    else pref = rng.entero(4, 6);
+    const uA = rng.entero(1, 9);
+    const uB = 10 - uA;
+    const a = pref * 10 + uA;
+    const b = pref * 10 + uB;
+    return {
+      datos: { a, b, pref, uA, uB, izq: pref * (pref + 1), der: uA * uB },
+      texto: `${a} × ${b}`,
+      respuesta: a * b,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let pref;
   if (lv === 1) pref = rng.entero(1, 4);
@@ -561,26 +674,26 @@ const puertaMultiplicacion = {
         },
       },
       pasos: {
-        'mult.base.inicio': 'Compara {a} y {b} con la base {base}.',
-        'mult.base.desvios': 'Desvíos respecto a {base}: {daTxt} y {dbTxt}.',
-        'mult.base.partes': 'Suma en cruz y escribe {ceros} cifras a la derecha.',
-        'mult.base.partes.preguntaSuma': '{a} + {absDb} = ?',
-        'mult.base.partes.preguntaResta': '{a} − {absDb} = ?',
-        'mult.base.acarreo': 'Pasa el acarreo {acarreo} a la izquierda y deja {ceros} cifras.',
-        'mult.base.signo': 'Presta {prestamo} de la izquierda para compensar −{absDer} sobre {base}.',
-        'mult.once.inicio': 'Multiplica {n} por 11 usando cifras vecinas.',
-        'mult.once.vecinos': 'Deja los extremos y suma cada par de vecinos.',
-        'mult.once.vecinos.pregunta': '{a} + {b} = ?',
-        'mult.once.acarreoPaso': 'De {orig} queda {queda} y sube {sube} a la columna izquierda.',
-        'mult.cruzada.inicio': 'Alinea {a} y {b} para multiplicar vertical y en cruz.',
-        'mult.cruzada.columnas': 'Calcula cada columna vertical y cruzada.',
-        'mult.cruzada.columnas.pregunta': '{x1}×{y1} + {x2}×{y2} = ?',
-        'mult.cruzada.acarreoPaso': 'De {orig} queda {queda} y sube {sube} a la columna izquierda.',
-        'mult.comp.inicio': 'Mismo prefijo y unidades que suman 10.',
-        'mult.comp.regla': 'Multiplica {pref}×{sig} a la izquierda y {uA}×{uB} a la derecha.',
-        'mult.comp.partes': 'Une las dos partes con dos cifras a la derecha ({derStr}).',
-        'mult.comp.partes.pregunta': '{pref} × {sig} = ?',
-        'mult.final': 'Resultado: {resultado}.',
+        'mult.base.inicio': "Compara {a} y {b} con {base}.",
+        'mult.base.desvios': "Desde {base}, los cambios son {daTxt} y {dbTxt}.",
+        'mult.base.partes': "Suma en cruz y multiplica los cambios para las {ceros} cifras finales.",
+        'mult.base.partes.preguntaSuma': "{a} + {absDb} = ?",
+        'mult.base.partes.preguntaResta': "{a} − {absDb} = ?",
+        'mult.base.acarreo': "Pasa {acarreo} a la izquierda y deja {ceros} cifras a la derecha.",
+        'mult.base.signo': "Quita {prestamo} a la izquierda y calcula {prestamo} × {base} − {absDer} a la derecha.",
+        'mult.once.inicio': "Para multiplicar {n} por 11, mira las cifras vecinas.",
+        'mult.once.vecinos': "Deja los extremos y suma cada pareja de cifras vecinas.",
+        'mult.once.vecinos.pregunta': "{a} + {b} = ?",
+        'mult.once.acarreoPaso': "De {orig}, deja {queda} y pasa {sube} a la izquierda.",
+        'mult.cruzada.inicio': "Pon {a} y {b} uno debajo del otro.",
+        'mult.cruzada.columnas': "Multiplica en cruz y suma los productos de cada columna.",
+        'mult.cruzada.columnas.pregunta': "{x1}×{y1} + {x2}×{y2} = ?",
+        'mult.cruzada.acarreoPaso': "De {orig}, deja {queda} y pasa {sube} a la izquierda.",
+        'mult.comp.inicio': "Las cifras de la izquierda son iguales y las últimas suman 10.",
+        'mult.comp.regla': "Haz {pref} × {sig} para la izquierda y {uA} × {uB} para la derecha.",
+        'mult.comp.partes': "Pon {derStr} como las dos últimas cifras.",
+        'mult.comp.partes.pregunta': "{pref} × {sig} = ?",
+        'mult.final': "Resultado: {resultado}.",
       },
     },
     en: {
@@ -606,26 +719,26 @@ const puertaMultiplicacion = {
         },
       },
       pasos: {
-        'mult.base.inicio': 'Compare {a} and {b} with base {base}.',
-        'mult.base.desvios': 'Deviations from {base}: {daTxt} and {dbTxt}.',
-        'mult.base.partes': 'Cross-add and keep {ceros} digits on the right.',
-        'mult.base.partes.preguntaSuma': '{a} + {absDb} = ?',
-        'mult.base.partes.preguntaResta': '{a} − {absDb} = ?',
-        'mult.base.acarreo': 'Carry {acarreo} to the left and keep {ceros} digits.',
-        'mult.base.signo': 'Borrow {prestamo} from the left to resolve −{absDer} against {base}.',
-        'mult.once.inicio': 'Multiply {n} by 11 using neighbor sums.',
-        'mult.once.vecinos': 'Keep the ends and add each pair of neighbors.',
-        'mult.once.vecinos.pregunta': '{a} + {b} = ?',
-        'mult.once.acarreoPaso': 'From {orig}, keep {queda} and carry {sube} to the left column.',
-        'mult.cruzada.inicio': 'Align {a} and {b} for vertical and crosswise products.',
-        'mult.cruzada.columnas': 'Compute each vertical and cross column.',
-        'mult.cruzada.columnas.pregunta': '{x1}×{y1} + {x2}×{y2} = ?',
-        'mult.cruzada.acarreoPaso': 'From {orig}, keep {queda} and carry {sube} to the left column.',
-        'mult.comp.inicio': 'Same prefix and units that sum to 10.',
-        'mult.comp.regla': 'Compute {pref}×{sig} on the left and {uA}×{uB} on the right.',
-        'mult.comp.partes': 'Join both parts with two digits on the right ({derStr}).',
-        'mult.comp.partes.pregunta': '{pref} × {sig} = ?',
-        'mult.final': 'Result: {resultado}.',
+        'mult.base.inicio': "Compare {a} and {b} with {base}.",
+        'mult.base.desvios': "From {base}, the two changes are {daTxt} and {dbTxt}.",
+        'mult.base.partes': "Add across and multiply the changes for the last {ceros} digits.",
+        'mult.base.partes.preguntaSuma': "{a} + {absDb} = ?",
+        'mult.base.partes.preguntaResta': "{a} − {absDb} = ?",
+        'mult.base.acarreo': "Carry {acarreo} left and keep {ceros} digits on the right.",
+        'mult.base.signo': "Take {prestamo} off the left and use {prestamo} × {base} − {absDer} on the right.",
+        'mult.once.inicio': "To multiply {n} by 11, look at its neighboring digits.",
+        'mult.once.vecinos': "Keep the outer digits and add each pair of neighbors.",
+        'mult.once.vecinos.pregunta': "{a} + {b} = ?",
+        'mult.once.acarreoPaso': "From {orig}, keep {queda} and carry {sube} to the left.",
+        'mult.cruzada.inicio': "Line up {a} and {b}, one above the other.",
+        'mult.cruzada.columnas': "Multiply diagonally and add the products in each column.",
+        'mult.cruzada.columnas.pregunta': "{x1}×{y1} + {x2}×{y2} = ?",
+        'mult.cruzada.acarreoPaso': "From {orig}, keep {queda} and carry {sube} to the left.",
+        'mult.comp.inicio': "The left parts match and the last digits add up to 10.",
+        'mult.comp.regla': "Use {pref} × {sig} on the left and {uA} × {uB} on the right.",
+        'mult.comp.partes': "Put {derStr} at the end.",
+        'mult.comp.partes.pregunta': "{pref} × {sig} = ?",
+        'mult.final': "Result: {resultado}.",
       },
     },
   },
@@ -634,6 +747,63 @@ const puertaMultiplicacion = {
     { id: 'once', generar: generarOnce, pasos: pasosOnce },
     { id: 'cruzada', generar: generarCruzada, pasos: pasosCruzada },
     { id: 'complemento', generar: generarComplemento, pasos: pasosComplemento },
+  ],
+  escaleras: [
+    // Ronda 1 (nivel 0): 2 -> 3 cifras
+    [
+      { tecnica: 'once', nivel: 0, escalon: 1 },
+      { tecnica: 'once', nivel: 0, escalon: 2 },
+      { tecnica: 'cruzada', nivel: 0, escalon: 1 },
+      { tecnica: 'cruzada', nivel: 0, escalon: 2 },
+      { tecnica: 'complemento', nivel: 0, escalon: 1 },
+      { tecnica: 'complemento', nivel: 0, escalon: 2 },
+      { tecnica: 'base', nivel: 0, escalon: 1 },
+      { tecnica: 'base', nivel: 0, escalon: 3 },
+    ],
+    // Ronda 2: 2 -> 3 cifras con acarreo
+    [
+      { tecnica: 'once', nivel: 1, escalon: 1 },
+      { tecnica: 'once', nivel: 2, escalon: 1 },
+      { tecnica: 'cruzada', nivel: 1, escalon: 1 },
+      { tecnica: 'complemento', nivel: 1, escalon: 1 },
+      { tecnica: 'base', nivel: 1, escalon: 1 },
+      { tecnica: 'complemento', nivel: 2, escalon: 1 },
+      { tecnica: 'base', nivel: 2, escalon: 1 },
+      { tecnica: 'once', nivel: 3, escalon: 1 },
+    ],
+    // Ronda 3: 2 cifras con acarreo -> 3 cifras
+    [
+      { tecnica: 'once', nivel: 2, escalon: 1 },
+      { tecnica: 'cruzada', nivel: 2, escalon: 1 },
+      { tecnica: 'complemento', nivel: 2, escalon: 1 },
+      { tecnica: 'base', nivel: 2, escalon: 1 },
+      { tecnica: 'base', nivel: 3, escalon: 1 },
+      { tecnica: 'once', nivel: 3, escalon: 1 },
+      { tecnica: 'cruzada', nivel: 3, escalon: 1 },
+      { tecnica: 'complemento', nivel: 3, escalon: 1 },
+    ],
+    // Ronda 4: 3 -> 4 cifras
+    [
+      { tecnica: 'base', nivel: 2, escalon: 1 },
+      { tecnica: 'base', nivel: 3, escalon: 1 },
+      { tecnica: 'once', nivel: 3, escalon: 1 },
+      { tecnica: 'cruzada', nivel: 3, escalon: 1 },
+      { tecnica: 'complemento', nivel: 3, escalon: 1 },
+      { tecnica: 'cruzada', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+      { tecnica: 'once', nivel: 4, escalon: 1 },
+    ],
+    // Ronda 5: 3 -> 4 cifras sostenidas
+    [
+      { tecnica: 'base', nivel: 3, escalon: 1 },
+      { tecnica: 'cruzada', nivel: 4, escalon: 1 },
+      { tecnica: 'complemento', nivel: 4, escalon: 1 },
+      { tecnica: 'complemento', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+      { tecnica: 'base', nivel: 4, escalon: 1 },
+      { tecnica: 'once', nivel: 4, escalon: 1 },
+      { tecnica: 'once', nivel: 4, escalon: 1 },
+    ],
   ],
 };
 
