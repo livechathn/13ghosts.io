@@ -136,12 +136,13 @@ function botonesVisiblesEn(el) {
   );
 }
 
-function gestionarFocoModal(modalEl) {
+function gestionarFocoModal(modalEl, focoPreferido = null) {
   if (modalEl && modalEl !== modalActivo) {
     ultimoFocoAntesModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     modalActivo = modalEl;
     const btns = botonesVisiblesEn(modalEl);
-    if (btns[0]) btns[0].focus({ preventScroll: true });
+    const objetivo = focoPreferido && btns.includes(focoPreferido) ? focoPreferido : btns[0];
+    if (objetivo) objetivo.focus({ preventScroll: true });
   } else if (!modalEl && modalActivo) {
     modalActivo = null;
     if (ultimoFocoAntesModal && ultimoFocoAntesModal.isConnected && !ultimoFocoAntesModal.closest('[hidden]') && !ultimoFocoAntesModal.disabled) {
@@ -815,7 +816,12 @@ function actualizarHUD() {
     : st.fase === 'fin'
       ? dom.panelFin
       : null;
-  gestionarFocoModal(modalSiguiente);
+  const focoFinRondaMax = modalSiguiente === dom.panelFin
+    && st.resumenFinal?.modo === 'calma'
+    && st.resumenFinal.siguienteRondaCalma === null
+    ? dom.btnPuertasFin
+    : null;
+  gestionarFocoModal(modalSiguiente, focoFinRondaMax);
 }
 
 function sincronizarTodo() {

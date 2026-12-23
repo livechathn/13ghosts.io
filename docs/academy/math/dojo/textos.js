@@ -350,16 +350,26 @@ export function interpolar(plantilla, datos = {}) {
 export function pistaTecnica(puertaId, tecnicaId, idioma = 'es', cuenta = null) {
   const pack = PISTAS_TECNICA[idioma] || PISTAS_TECNICA.es;
   const clave = `${puertaId}.${tecnicaId}`;
-  // En bandera, generar la pista con los números reales de la cuenta en pantalla
-  if (clave === 'division-directa.bandera' && cuenta?.datos) {
-    const { dividendo, divisor, principal, bandera } = cuenta.datos;
-    if (dividendo && divisor && principal !== undefined && bandera !== undefined) {
-      const sDiv = String(dividendo);
-      const d0 = Number(sDiv[0]);
-      const primero = d0 >= principal || sDiv.length === 1 ? d0 : Number(sDiv.slice(0, 2));
-      return idioma === 'en'
-        ? `Start with ${primero} ÷ ${principal} and save the ${bandera} in ${divisor} for the next step.`
-        : `Empieza con ${primero} ÷ ${principal} y guarda el ${bandera} de ${divisor} para ajustar.`;
+  // En bandera, leer siempre los datos del primer paso real (`divdir.band.pasoCifra`) sin recalcular nada
+  if (clave === 'division-directa.bandera') {
+    const pasoCifra = Array.isArray(cuenta?.pasos)
+      ? cuenta.pasos.find((p) => p.clave === 'divdir.band.pasoCifra')
+      : null;
+    if (pasoCifra?.datos) {
+      const { curVal, principal, bandera } = pasoCifra.datos;
+      const divisor = cuenta?.datos?.divisor;
+      if (curVal !== undefined && principal !== undefined && bandera !== undefined) {
+        if (curVal >= 10 * principal) {
+          return idioma === 'en'
+            ? `How many times does ${principal} fit into ${curVal}, up to 9? Save the ${bandera}.`
+            : `¿Cuántas veces cabe ${principal} en ${curVal} sin pasar de 9? Guarda el ${bandera}.`;
+        }
+        if (divisor !== undefined) {
+          return idioma === 'en'
+            ? `Start with ${curVal} ÷ ${principal} and save the ${bandera} in ${divisor} for the next step.`
+            : `Empieza con ${curVal} ÷ ${principal} y guarda el ${bandera} de ${divisor} para ajustar.`;
+        }
+      }
     }
   }
   // Día de la semana en nivel 0 usa pista de mismo mes si la técnica es ancla/mismo-mes

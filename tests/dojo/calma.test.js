@@ -417,16 +417,90 @@ test('textos de portada y calma no contienen amenazas, prisa ni mención de relo
       assert.equal(ejemplosAjenos.test(txt), false, `Ejemplo ajeno en pista (${lang}.${k}): ${txt}`);
     }
   }
-  // En bandera la pista se genera dinámicamente con la cuenta en pantalla
-  const cuentaBandera = { datos: { dividendo: 84, divisor: 41, principal: 4, bandera: 1 } };
+  // En bandera la pista lee directamente de divdir.band.pasoCifra (sin recalcular)
+  const pDir = puertaPorId('division-directa');
+  const tecBand = pDir.tecnicas.find((t) => t.id === 'bandera');
+
+  function cuentaBanderaDesde(dividendo, divisor) {
+    const principal = Math.floor(divisor / 10);
+    const bandera = divisor % 10;
+    const c = {
+      datos: { dividendo, divisor, principal, bandera },
+      texto: `${dividendo} ÷ ${divisor}`,
+      respuesta: { q: Math.floor(dividendo / divisor), r: dividendo % divisor },
+    };
+    c.pasos = tecBand.pasos(c);
+    return c;
+  }
+
+  // 82 ÷ 41 -> curVal = 8 < 40 (forma normal)
+  const c82 = cuentaBanderaDesde(82, 41);
   assert.equal(
-    pistaTecnica('division-directa', 'bandera', 'es', cuentaBandera),
+    pistaTecnica('division-directa', 'bandera', 'es', c82),
     'Empieza con 8 ÷ 4 y guarda el 1 de 41 para ajustar.',
   );
   assert.equal(
-    pistaTecnica('division-directa', 'bandera', 'en', cuentaBandera),
+    pistaTecnica('division-directa', 'bandera', 'en', c82),
     'Start with 8 ÷ 4 and save the 1 in 41 for the next step.',
   );
+
+  // 409 ÷ 41 -> curVal = 40 >= 40 (sin pasar de 9)
+  const c409 = cuentaBanderaDesde(409, 41);
+  assert.equal(
+    pistaTecnica('division-directa', 'bandera', 'es', c409),
+    '¿Cuántas veces cabe 4 en 40 sin pasar de 9? Guarda el 1.',
+  );
+  assert.equal(
+    pistaTecnica('division-directa', 'bandera', 'en', c409),
+    'How many times does 4 fit into 40, up to 9? Save the 1.',
+  );
+
+  // 3044 ÷ 34 -> curVal = 30 >= 30 (sin pasar de 9)
+  const c3044 = cuentaBanderaDesde(3044, 34);
+  assert.equal(
+    pistaTecnica('division-directa', 'bandera', 'es', c3044),
+    '¿Cuántas veces cabe 3 en 30 sin pasar de 9? Guarda el 4.',
+  );
+  assert.equal(
+    pistaTecnica('division-directa', 'bandera', 'en', c3044),
+    'How many times does 3 fit into 30, up to 9? Save the 4.',
+  );
+
+  // General: 80 semillas × 5 rondas en division-directa, cada pista de bandera coincide con divdir.band.pasoCifra en ES y EN
+  const fmtDir = pDir.entrada.formato;
+  for (let ronda = 1; ronda <= 5; ronda++) {
+    for (let seed = 1; seed <= 80; seed++) {
+      const s = crearSesion({ puertaId: 'division-directa', modo: 'calma', semilla: seed, semillaFija: true });
+      s.jugar({ modo: 'calma', ronda });
+      for (let p = 0; p < TOTAL_ACIERTOS_CALMA; p++) {
+        const st = s.obtenerEstado();
+        if (st.cuenta.tecnica === 'bandera') {
+          const pasoCifra = st.cuenta.pasos.find((x) => x.clave === 'divdir.band.pasoCifra');
+          assert.ok(pasoCifra?.datos, `Falta divdir.band.pasoCifra en ${st.cuenta.texto}`);
+          const { curVal, principal, bandera } = pasoCifra.datos;
+          const { divisor } = st.cuenta.datos;
+          const pEs = pistaTecnica('division-directa', 'bandera', 'es', st.cuenta);
+          const pEn = pistaTecnica('division-directa', 'bandera', 'en', st.cuenta);
+          if (curVal >= 10 * principal) {
+            assert.equal(pEs, `¿Cuántas veces cabe ${principal} en ${curVal} sin pasar de 9? Guarda el ${bandera}.`);
+            assert.equal(pEn, `How many times does ${principal} fit into ${curVal}, up to 9? Save the ${bandera}.`);
+          } else {
+            assert.equal(pEs, `Empieza con ${curVal} ÷ ${principal} y guarda el ${bandera} de ${divisor} para ajustar.`);
+            assert.equal(pEn, `Start with ${curVal} ÷ ${principal} and save the ${bandera} in ${divisor} for the next step.`);
+          }
+        }
+        let resuelta = false;
+        if (st.fase === 'forma' && st.etapaFormaCalma === 'hueco') {
+          const r1 = s.responder(fmtDir(st.huecoForma.valorEsperado));
+          if (!r1.pasoIntermedio) resuelta = true;
+        }
+        if (!resuelta) {
+          s.responder(fmtDir(s.obtenerEstado().cuenta.respuesta));
+        }
+        s.continuar();
+      }
+    }
+  }
 });
 
 test('partidaId sube en cada partida: dos puertas y dos rondas seguidas con los mismos 8 turnos guardan avance', () => {
