@@ -25,7 +25,10 @@ test('registro expone 2 puertas abiertas y 6 selladas en orden 1..8', () => {
   assert.equal(PUERTAS.length, 8);
   assert.deepEqual(PUERTAS.map((p) => p.orden), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.deepEqual(puertasAbiertas().map((p) => p.id), ['suma', 'resta']);
-  assert.equal(puertasSelladas().length, 6);
+  assert.deepEqual(
+    puertasSelladas().map((p) => p.id),
+    ['multiplicacion', 'division-nueves', 'division-directa', 'division-transponer', 'cuadrados', 'dia-semana'],
+  );
   assert.equal(puertaPorId('suma'), puertaSuma);
   assert.equal(puertaPorId('resta'), puertaResta);
   assert.equal(puertaPorId('inexistente'), null);

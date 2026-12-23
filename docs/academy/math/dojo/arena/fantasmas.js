@@ -110,16 +110,17 @@ export function crearFantasma(THREE, { mobile = false } = {}) {
         x = Math.cos(ang) * rad;
         z = Math.sin(ang) * rad * 0.68;
       } else {
-        // Hombros amplios -> manto rasgado en tiras que se deshacen abajo
+        // Hombros amplios -> manto rasgado en tiras desiguales que se disuelven hacia abajo
         const m = (v - 0.24) / 0.76; // 0 hombros -> 1 puntas de jirones
-        y = 0.70 - m * 2.55;
+        const tiras = 0.5 + 0.5 * Math.sin(ang * 6.0 + ((i * 13) % 7));
+        const largoExtra = (tiras * 0.85 + (((i * 29) % 100) / 100) * 0.45) * m;
+        y = 0.70 - m * 2.15 - largoExtra * 0.95;
         const hombro = Math.sin(Math.min(1, m * 3.5) * Math.PI * 0.5);
-        const baseRad = (0.85 + hombro * 0.52) * (1.0 - m * 0.42);
-        // Agrupa partículas en tiras/jirones verticales abajo
-        const jiron = Math.cos(ang * 5.0) * 0.22 * m;
-        const rad = Math.max(0.18, baseRad + jiron);
+        const baseRad = (0.85 + hombro * 0.52) * (1.0 - m * 0.35);
+        const jiron = Math.cos(ang * 6.0) * 0.28 * m;
+        const rad = Math.max(0.14, baseRad + jiron);
         x = Math.cos(ang) * rad;
-        z = Math.sin(ang) * rad * 0.52 - m * 0.22;
+        z = Math.sin(ang) * rad * 0.52 - m * 0.25;
       }
     }
 
@@ -170,18 +171,21 @@ export function crearFantasma(THREE, { mobile = false } = {}) {
       attribute float aGlyph, aSeed, aPart;
       uniform float uTime, uSplit, uCutAngle, uGuardian, uHeat, uHit, uApproach, uLunge;
       uniform float uScale, uShoulders, uClaws, uSpeed, uShreds, uRatio;
-      varying float vGlyph, vSeed, vPart, vDepth;
+      varying float vGlyph, vSeed, vPart, vDepth, vTailFade;
 
       void main() {
         vec3 p = position;
+        float tailFade = 1.0;
 
         // Forma propia de cada uno de los 13 fantasmas
         if (aPart < 0.5) {
           p.x *= uShoulders;
-          // Manto ondeando y deshilachándose en la parte baja
-          float low = clamp((0.6 - p.y) * 0.45, 0.0, 1.0);
-          p.x += sin(uTime * uSpeed * 1.4 + p.y * 2.6 + aSeed * uShreds * 3.0) * 0.16 * low;
-          p.z += cos(uTime * uSpeed + aSeed * uShreds * 2.0) * 0.14 * low;
+          // Manto ondeando y deshilachándose hasta desaparecer abajo (cero corte recto)
+          float low = clamp((0.55 - p.y) * 0.42, 0.0, 1.0);
+          p.x += sin(uTime * uSpeed * 1.4 + p.y * 2.6 + aSeed * uShreds * 3.0) * 0.2 * low;
+          p.z += cos(uTime * uSpeed + aSeed * uShreds * 2.0) * 0.16 * low;
+          p.y -= low * low * 0.22 * (0.5 + 0.5 * sin(aSeed * uShreds * 6.283 + uTime * 1.1));
+          tailFade = 1.0 - smoothstep(-0.75, -2.35, p.y);
         } else if (aPart > 2.5) {
           // Brazos y garras se abren y estiran hacia el jugador conforme se acerca o embiste
           float reach = 1.0 + uApproach * 0.45 + uLunge * 0.85;
@@ -218,6 +222,7 @@ export function crearFantasma(THREE, { mobile = false } = {}) {
         vGlyph = aGlyph;
         vSeed = aSeed;
         vPart = aPart;
+        vTailFade = tailFade;
         gl_Position = projectionMatrix * mv;
         float baseSize = aPart > 0.5 && aPart < 1.5 ? 115.0 : aPart > 2.5 ? 90.0 : 84.0;
         gl_PointSize = clamp(uRatio * (baseSize + aSeed * 34.0 + uHit * 26.0 + uLunge * 22.0) / max(-mv.z, 0.45), 6.0, 48.0);
@@ -227,7 +232,7 @@ export function crearFantasma(THREE, { mobile = false } = {}) {
       uniform sampler2D uAtlas;
       uniform float uCols, uRows, uSplit, uGuardian, uHeat, uHit, uApproach, uLunge, uAlpha;
       uniform vec3 uColorBase, uColorCore, uColorHot;
-      varying float vGlyph, vSeed, vPart, vDepth;
+      varying float vGlyph, vSeed, vPart, vDepth, vTailFade;
 
       void main() {
         vec2 origin = vec2(mod(vGlyph, uCols), floor(vGlyph / uCols));
@@ -245,7 +250,7 @@ export function crearFantasma(THREE, { mobile = false } = {}) {
         }
         col = mix(col, uColorHot, clamp(uHeat * 0.3 + uHit * 0.75 + uLunge * 0.45, 0.0, 1.0));
 
-        float fade = (1.0 - smoothstep(0.52, 1.0, uSplit)) * uAlpha;
+        float fade = (1.0 - smoothstep(0.52, 1.0, uSplit)) * uAlpha * vTailFade;
         float alpha = mask * (0.28 + 0.62 * vDepth + uApproach * 0.16) * fade;
         if (vPart > 0.5 && vPart < 1.5) alpha *= 1.4;
         gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));

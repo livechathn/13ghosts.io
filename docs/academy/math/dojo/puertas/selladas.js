@@ -1,5 +1,5 @@
 /**
- * Puertas selladas (en segundo plano en la escena del Dojo; se abrirán en fases futuras).
+ * Puertas selladas (siguen las secciones del curso de K; se abrirán en fases futuras).
  * Módulo puro ESM sin DOM ni three.js.
  */
 
@@ -27,11 +27,11 @@ function crearSellada(id, orden, esNombre, enNombre) {
 
 export const PUERTAS_SELLADAS = [
   crearSellada('multiplicacion', 3, 'Multiplicación', 'Multiplication'),
-  crearSellada('cuadrados', 4, 'Cuadrados', 'Squares'),
-  crearSellada('division', 5, 'División', 'Division'),
-  crearSellada('prueba9', 6, 'Prueba del 9', 'Casting Out Nines'),
-  crearSellada('fracciones', 7, 'Fracciones', 'Fractions'),
-  crearSellada('calendario', 8, 'Calendario', 'Calendar'),
+  crearSellada('division-nueves', 4, 'División: todos de 9', 'Division by Nines'),
+  crearSellada('division-directa', 5, 'División directa', 'Straight Division'),
+  crearSellada('division-transponer', 6, 'Transponer y ajustar', 'Transpose & Adjust'),
+  crearSellada('cuadrados', 7, 'Cuadrados', 'Squares'),
+  crearSellada('dia-semana', 8, 'Día de la semana', 'Day of the Week'),
 ];
 
 export default PUERTAS_SELLADAS;
