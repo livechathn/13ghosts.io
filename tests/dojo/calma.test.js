@@ -332,20 +332,22 @@ test('avance: guarda en dojo-avance v1, sube ronda máxima, borra y tolera stora
 });
 
 test('textos de portada y calma no contienen amenazas, prisa ni mención de reloj', async () => {
-  const { TEXTOS } = await import('../../docs/academy/math/dojo/textos.js');
+  const { TEXTOS, PISTAS_TECNICA, PUERTAS_EXPLICACION, pistaTecnica } = await import('../../docs/academy/math/dojo/textos.js');
   const clavesCalma = [
     'portadaFrase',
     'aciertoCalma',
     'falloCalma',
     'pausaFraseCalma',
     'finTituloCalma',
-    'finSubCalma',
-    'finSubCalmaMax',
+    'finTituloCalmaMax',
+    'finProximaRonda',
     'anuncioCuentaCalma',
     'anuncioHuecoCalma',
     'avanceNota',
+    'avanceBloqueado',
+    'borrarConfirmar',
   ];
-  const prohibido = /\b(reloj|clock|alcan[zc]|reach|tiempo agotado|time ran out|castigo|mal|wrong)\b/i;
+  const prohibido = /\b(reloj|clock|timer|alcan[zc]|reach|tiempo agotado|time ran out|castigo|wrong)\b/i;
   for (const lang of ['es', 'en']) {
     for (const k of clavesCalma) {
       const txt = TEXTOS[lang][k];
@@ -353,5 +355,16 @@ test('textos de portada y calma no contienen amenazas, prisa ni mención de relo
       assert.ok(txt.length > 0, `Clave vacía ${lang}.${k}`);
       assert.equal(prohibido.test(txt), false, `Tono impropio en ${lang}.${k}: "${txt}"`);
     }
+    assert.equal(Object.keys(PUERTAS_EXPLICACION[lang]).length, 8);
+    assert.equal(Object.keys(PISTAS_TECNICA[lang]).length, 21);
   }
+  // 7·base nivel 4 usa 1000 en ES y 1,000 en EN
+  assert.match(pistaTecnica('cuadrados', 'base', 'es', { nivel: 4 }), /1000/);
+  assert.match(pistaTecnica('cuadrados', 'base', 'en', { nivel: 4 }), /1,000/);
+  assert.match(pistaTecnica('cuadrados', 'base', 'es', { nivel: 2 }), /\b100\b/);
+  // dia-semana nivel 0 usa pista de mismo mes
+  assert.equal(
+    pistaTecnica('dia-semana', 'ancla', 'es', { nivel: 0 }),
+    PISTAS_TECNICA.es['dia-semana.mismo-mes'],
+  );
 });

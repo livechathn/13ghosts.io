@@ -88,3 +88,16 @@ export function borrarAvance(storage) {
 export function tieneAvance(avance) {
   return Boolean(avance && avance.puertas && Object.keys(avance.puertas).length > 0);
 }
+
+export function storageDisponible(storage) {
+  const st = obtenerStorage(storage);
+  if (!st) return false;
+  const prueba = '__dojo_storage_test__';
+  try {
+    st.setItem(prueba, '1');
+    st.removeItem(prueba);
+    return true;
+  } catch {
+    return false;
+  }
+}

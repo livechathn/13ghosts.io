@@ -5,9 +5,9 @@
  */
 
 import { crearSesion } from './motor/sesion.js';
-import { leerAvance, registrarAvance, borrarAvance, tieneAvance } from './motor/avance.js';
+import { leerAvance, registrarAvance, borrarAvance, tieneAvance, storageDisponible } from './motor/avance.js';
 import { PUERTAS, puertasAbiertas } from './motor/registro.js';
-import { TEXTOS, interpolar, textoPaso, textoPregunta } from './textos.js';
+import { TEXTOS, interpolar, pistaTecnica, textoPaso, textoPregunta } from './textos.js';
 import { crearSonido } from './arena/sonido.js';
 import { montarControles, debeHabilitarOpciones } from './arena/controles.js';
 import { montarSimple } from './arena/simple.js';
@@ -63,6 +63,9 @@ const dom = {
   btnModoReloj: document.getElementById('btn-modo-reloj'),
   avanceNota: document.getElementById('avance-nota'),
   btnBorrarAvance: document.getElementById('btn-borrar-avance'),
+  avanceConfirmar: document.getElementById('avance-confirmar'),
+  btnConfirmarBorrar: document.getElementById('btn-confirmar-borrar'),
+  btnCancelarBorrar: document.getElementById('btn-cancelar-borrar'),
   panelEntrada: document.getElementById('panel-entrada'),
   entradaFila: document.getElementById('entrada-fila'),
   input: document.getElementById('respuesta'),
@@ -110,6 +113,9 @@ let velasPrevias = 3;
 let relojInterval = null;
 let modoSeleccionado = 'calma';
 let avance = leerAvance();
+const puedeGuardarAvance = storageDisponible();
+let confirmandoBorrado = false;
+let avisoBorrado = false;
 let finRegistradoTurno = -1;
 
 function cancelarAnimacion() {
@@ -173,6 +179,15 @@ function reglaTecnicaCuenta(puertaObj, cuenta) {
     return info.reglaCeros;
   }
   return info.regla || '';
+}
+
+function pistaParaCuenta(puertaObj, cuenta) {
+  const p = pistaTecnica(puertaObj.id, cuenta.tecnica, idioma, cuenta);
+  return p || reglaTecnicaCuenta(puertaObj, cuenta);
+}
+
+function esPrimeraSumaFija(st) {
+  return st.modo === 'calma' && st.cuenta && st.cuenta.id === 'suma.parejas:fija';
 }
 
 function textoCuenta(cuenta) {
@@ -343,7 +358,11 @@ function correrFormaHastaHueco(st) {
     viendoPasoPrevio = false;
     const pasoHueco = cuenta.pasos[info.indicePaso];
     if (vista) vista.mostrarPaso(pasoHueco, { duracion: 0.25, mostrarHueco: true });
-    fijarFrase(() => textoPregunta(st.puertaObj, idioma, pasoHueco) || T().formaGuia);
+    if (esPrimeraSumaFija(st)) {
+      fijarFrase(() => T().primeraSumaHueco);
+    } else {
+      fijarFrase(() => textoPregunta(st.puertaObj, idioma, pasoHueco) || (st.modo === 'calma' ? T().calmaGuia : T().formaGuia));
+    }
     habilitarEscritura();
   };
   animSaltarCb = abrirHueco;
@@ -427,7 +446,7 @@ function presentarCuentaActual() {
     if (vista) vista.mostrarCuenta(st.cuenta.texto, { textoEn: st.cuenta.textoEn });
     anunciarLector(() => interpolar(
       st.modo === 'calma' ? T().anuncioCuentaCalma : T().anuncioCuenta,
-      { texto: textoCuenta(cuentaRef) },
+      { n: st.puestoCombate, total: st.totalPuestos, texto: textoCuenta(cuentaRef) },
     ));
     if (st.modo === 'calma') {
       if (st.cambioTecnica) {
@@ -435,7 +454,7 @@ function presentarCuentaActual() {
         cancelarAnimacion();
         viendoPasoPrevio = true;
         dom.input.placeholder = T().miraPlaceholder;
-        fijarFrase(() => reglaTecnicaCuenta(puertaRef, cuentaRef));
+        fijarFrase(() => pistaParaCuenta(puertaRef, cuentaRef));
         const abrirRespuesta = () => {
           if (sesion.obtenerEstado().estadoReloj === 'pausa') {
             animSuspendidaCb = abrirRespuesta;
@@ -448,7 +467,7 @@ function presentarCuentaActual() {
         programarAnimacion(abrirRespuesta, 1400);
         return;
       }
-      fijarFrase(() => reglaTecnicaCuenta(puertaRef, cuentaRef));
+      fijarFrase(() => pistaParaCuenta(puertaRef, cuentaRef));
       habilitarEscritura();
       return;
     }
@@ -478,23 +497,34 @@ function actualizarHUD() {
   dom.btnPausa.title = pausado ? textos.reanudar : textos.pausa;
   dom.btnPuertasHud.setAttribute('aria-label', textos.salirPuertas);
   dom.btnPuertasHud.title = textos.salirPuertas;
-  dom.btnReanudar.textContent = textos.reanudar;
+  dom.btnReanudar.textContent = esCalma ? textos.reanudarCalma : textos.reanudar;
   dom.btnCambiarModoPausa.textContent = esCalma ? textos.conReloj : textos.conCalma;
   dom.btnPuertasPausa.textContent = textos.salirPuertas;
   dom.btnSeguirCalma.textContent = textos.seguirCalma;
   dom.btnConReloj.textContent = textos.conReloj;
-  dom.btnOtraVez.textContent = textos.otraVez;
+  dom.btnOtraVez.textContent = esCalma ? textos.otraVezCalma : textos.otraVez;
   dom.btnPuertasFin.textContent = textos.salirPuertas;
   dom.btnModoCalma.textContent = textos.modoCalma;
   dom.btnModoReloj.textContent = textos.modoReloj;
   dom.btnModoCalma.setAttribute('aria-pressed', modoSeleccionado === 'calma' ? 'true' : 'false');
   dom.btnModoReloj.setAttribute('aria-pressed', modoSeleccionado === 'reloj' ? 'true' : 'false');
   const nCompletadas = Object.keys(avance.puertas || {}).length;
-  dom.avanceNota.textContent = nCompletadas > 0
-    ? interpolar(textos.avanceResumen, { n: nCompletadas, total: puertasAbiertas().length })
-    : textos.avanceNota;
+  if (!puedeGuardarAvance) {
+    dom.avanceNota.textContent = textos.avanceBloqueado;
+  } else if (confirmandoBorrado) {
+    dom.avanceNota.textContent = textos.borrarConfirmar;
+  } else if (avisoBorrado) {
+    dom.avanceNota.textContent = textos.avanceBorrado;
+  } else {
+    dom.avanceNota.textContent = nCompletadas > 0
+      ? interpolar(textos.avanceResumen, { n: nCompletadas, total: puertasAbiertas().length })
+      : textos.avanceNota;
+  }
   dom.btnBorrarAvance.textContent = textos.borrarAvance;
-  dom.btnBorrarAvance.hidden = !tieneAvance(avance);
+  dom.btnConfirmarBorrar.textContent = textos.borrarAvance;
+  dom.btnCancelarBorrar.textContent = textos.cancelar;
+  dom.btnBorrarAvance.hidden = !puedeGuardarAvance || !tieneAvance(avance) || confirmandoBorrado;
+  dom.avanceConfirmar.hidden = !puedeGuardarAvance || !confirmandoBorrado;
   const conSonido = sonido.estaActivo();
   dom.btnSonido.textContent = '♪';
   dom.btnSonido.dataset.silencio = conSonido ? '0' : '1';
@@ -540,7 +570,7 @@ function actualizarHUD() {
   else if (st.fase === 'fin') dom.faseTag.textContent = esCalma ? textos.finTituloCalma : textos.finTitulo;
 
   if (esCalma && enJuego) {
-    dom.progreso.textContent = interpolar(textos.puestoDe, { n: st.puestoCombate, total: st.totalPuestos });
+    dom.progreso.textContent = interpolar(textos.puestoDeCalma, { n: st.puestoCombate, total: st.totalPuestos });
   } else if (st.fase === 'combate') {
     dom.progreso.textContent = interpolar(textos.puestoDe, { n: st.puestoCombate, total: st.totalPuestos });
   } else if (st.fase === 'guardian') {
@@ -558,17 +588,12 @@ function actualizarHUD() {
 
   if (st.fase === 'fin' && st.resumenFinal) {
     if (st.resumenFinal.modo === 'calma') {
-      dom.finTitulo.textContent = textos.finTituloCalma;
+      const tieneSig = st.resumenFinal.siguienteRondaCalma !== null;
+      dom.finTitulo.textContent = tieneSig ? textos.finTituloCalma : textos.finTituloCalmaMax;
       dom.finComparacion.hidden = true;
       dom.finGuardian.textContent = '';
       dom.finResumen.dataset.estado = 'mejoro';
-      const tieneSig = st.resumenFinal.siguienteRondaCalma !== null;
-      dom.finResumen.textContent = tieneSig
-        ? interpolar(textos.finSubCalma, {
-            ronda: st.resumenFinal.rondaCalma,
-            nivel: st.resumenFinal.siguienteNivelCalma,
-          })
-        : interpolar(textos.finSubCalmaMax, { ronda: st.resumenFinal.rondaCalma });
+      dom.finResumen.textContent = tieneSig ? textos.finProximaRonda : '';
       dom.btnSeguirCalma.hidden = !tieneSig;
       dom.btnConReloj.hidden = false;
       dom.btnOtraVez.hidden = tieneSig;
@@ -684,7 +709,11 @@ function manejarResolucion(res) {
     if (st.fase === 'forma' || st.fase === 'forma_repaso') {
       const pasoHueco = st.huecoForma?.paso;
       const puertaRef = st.puertaObj;
-      fijarFrase(() => textoPaso(puertaRef, idioma, pasoHueco) || (st.modo === 'calma' ? T().aciertoCalma : T().aciertoFrase));
+      if (esPrimeraSumaFija(st)) {
+        fijarFrase(() => T().primeraSumaSigue);
+      } else {
+        fijarFrase(() => textoPaso(puertaRef, idioma, pasoHueco) || (st.modo === 'calma' ? T().aciertoCalma : T().aciertoFrase));
+      }
     } else {
       fijarFrase(() => (st.modo === 'calma' ? T().aciertoCalma : T().aciertoFrase));
     }
@@ -722,7 +751,7 @@ function manejarResolucion(res) {
 
     if (st.modo === 'calma') {
       // En calma nunca embiste ni hay golpe rojo: el error enseña y vuelve otra parecida
-      fijarFrase(() => interpolar(T().falloCalma, { resp: fmtResp() }));
+      fijarFrase(() => T().falloCalma);
       actualizarHUD();
       cancelarAnimacion();
       const iniciarExplicacionCalma = () => {
@@ -846,8 +875,17 @@ function manejarConfirmar() {
     return;
   }
 
-  const res = sesion.responder(dom.input.value);
-  if (!res.valida) return; // vacía o ilegible: no cuenta como fallo
+  const valorCrudo = dom.input.value;
+  const res = sesion.responder(valorCrudo);
+  if (!res.valida) {
+    if (st.modo === 'calma') {
+      const vacia = !valorCrudo || !valorCrudo.trim();
+      const esCociente = st.puertaObj?.entrada?.tipo === 'cociente';
+      if (vacia) fijarFrase(() => T().sinRespuesta);
+      else if (esCociente) fijarFrase(() => T().formatoCociente);
+    }
+    return; // vacía o ilegible: no cuenta como fallo
+  }
   manejarResolucion(res);
 }
 
@@ -940,9 +978,24 @@ dom.btnModoReloj.addEventListener('click', () => {
 
 dom.btnBorrarAvance.addEventListener('click', () => {
   sonido.tocarTecla();
-  borrarAvance();
+  confirmandoBorrado = true;
+  avisoBorrado = false;
+  actualizarHUD();
+});
+
+dom.btnConfirmarBorrar.addEventListener('click', () => {
+  sonido.tocarTecla();
+  confirmandoBorrado = false;
+  const ok = borrarAvance();
   avance = leerAvance();
+  avisoBorrado = ok;
   if (vista && vista.actualizarAvance) vista.actualizarAvance(avance);
+  actualizarHUD();
+});
+
+dom.btnCancelarBorrar.addEventListener('click', () => {
+  sonido.tocarTecla();
+  confirmandoBorrado = false;
   actualizarHUD();
 });
 
