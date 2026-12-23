@@ -183,8 +183,8 @@ function verificarEscaleras(puerta, { esDivision = false } = {}) {
         }
       }
 
-      assert.ok(minDig >= prevMinDig && maxDig >= prevMaxDig,
-        `${puerta.id}.escaleras[${r}][${p}] (${puesto.tecnica} L${puesto.nivel} e${puesto.escalon}) baja dígitos: [${minDig},${maxDig}] < prev [${prevMinDig},${prevMaxDig}]`);
+      assert.ok(maxDig >= prevMaxDig,
+        `${puerta.id}.escaleras[${r}][${p}] (${puesto.tecnica} L${puesto.nivel} e${puesto.escalon}) baja techo de dígitos: [${minDig},${maxDig}] < prev [${prevMinDig},${prevMaxDig}]`);
       prevMinDig = minDig;
       prevMaxDig = maxDig;
 

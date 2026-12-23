@@ -590,8 +590,8 @@ const puertaResta = {
       { tecnica: 'base', nivel: 2, escalon: 1 },
       { tecnica: 'multiplo', nivel: 2, escalon: 1 },
       { tecnica: 'vinculum', nivel: 3, escalon: 1 },
-      { tecnica: 'base', nivel: 3, escalon: 1 },
       { tecnica: 'multiplo', nivel: 3, escalon: 1 },
+      { tecnica: 'base', nivel: 3, escalon: 1 },
     ],
     // Ronda 4: 4 -> 5 -> 6 cifras
     [
@@ -599,16 +599,16 @@ const puertaResta = {
       { tecnica: 'multiplo', nivel: 2, escalon: 1 },
       { tecnica: 'vinculum', nivel: 3, escalon: 1 },
       { tecnica: 'vinculum', nivel: 3, escalon: 1 },
-      { tecnica: 'base', nivel: 3, escalon: 1 },
       { tecnica: 'multiplo', nivel: 3, escalon: 1 },
+      { tecnica: 'base', nivel: 3, escalon: 1 },
       { tecnica: 'vinculum', nivel: 4, escalon: 1 },
       { tecnica: 'base', nivel: 4, escalon: 1 },
     ],
     // Ronda 5: 4 -> 5 -> 6 cifras sostenidas
     [
       { tecnica: 'vinculum', nivel: 3, escalon: 1 },
-      { tecnica: 'base', nivel: 3, escalon: 1 },
       { tecnica: 'multiplo', nivel: 3, escalon: 1 },
+      { tecnica: 'base', nivel: 3, escalon: 1 },
       { tecnica: 'multiplo', nivel: 4, escalon: 1 },
       { tecnica: 'vinculum', nivel: 4, escalon: 1 },
       { tecnica: 'vinculum', nivel: 4, escalon: 1 },

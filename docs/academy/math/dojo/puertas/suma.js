@@ -536,11 +536,11 @@ const puertaSuma = {
     escalon: 1,
   },
   escaleras: [
-    // Ronda 1 (nivel 0): 1 -> 1 -> 1 -> 2 -> 2 -> 2 -> 2 -> 3 cifras
+    // Ronda 1 (nivel 0): 1(3 sumandos) -> 2 -> 2 -> 3 cifras sin bajar total de dígitos
     [
       { tecnica: 'parejas', nivel: 0, escalon: 1 },
       { tecnica: 'parejas', nivel: 0, escalon: 2 },
-      { tecnica: 'decena', nivel: 0, escalon: 1 },
+      { tecnica: 'decena', nivel: 0, escalon: 2 },
       { tecnica: 'decena', nivel: 0, escalon: 2 },
       { tecnica: 'decena', nivel: 0, escalon: 3 },
       { tecnica: 'izquierda', nivel: 0, escalon: 1 },
@@ -558,12 +558,12 @@ const puertaSuma = {
       { tecnica: 'izquierda', nivel: 2, escalon: 1 },
       { tecnica: 'izquierda', nivel: 2, escalon: 1 },
     ],
-    // Ronda 3: abre en 2 cifras, cierra en 3+3 cifras
+    // Ronda 3: abre en 2+2 cifras (decena L2), sube a parejas L3 (4 sumandos) y cierra en 3+3 cifras
     [
-      { tecnica: 'parejas', nivel: 3, escalon: 1 },
-      { tecnica: 'parejas', nivel: 3, escalon: 1 },
       { tecnica: 'decena', nivel: 2, escalon: 1 },
       { tecnica: 'decena', nivel: 2, escalon: 1 },
+      { tecnica: 'parejas', nivel: 3, escalon: 1 },
+      { tecnica: 'parejas', nivel: 3, escalon: 1 },
       { tecnica: 'decena', nivel: 3, escalon: 1 },
       { tecnica: 'izquierda', nivel: 2, escalon: 1 },
       { tecnica: 'izquierda', nivel: 3, escalon: 1 },

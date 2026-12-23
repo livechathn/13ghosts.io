@@ -543,3 +543,73 @@ test('error en guiada con calma entra a revisión paso a paso manual y al final 
   assert.equal(st.puestoCombate, 1);
   assert.equal(st.aciertosCalma, 0);
 });
+
+test('monotonía de dígitos en calma: 8 puertas × 5 rondas × 80 semillas sin bajar ancho/total ni repetir cuentas', async () => {
+  const { puertasAbiertas } = await import('../../docs/academy/math/dojo/motor/registro.js');
+
+  function pesoDigitos(cuenta) {
+    const nums = (String(cuenta.texto).match(/\d+/g) || []).map((s) => s.length);
+    return {
+      maxW: nums.length ? Math.max(...nums) : 0,
+      totalW: nums.reduce((a, b) => a + b, 0),
+    };
+  }
+  function cmpDigitos(a, b) {
+    return a.maxW !== b.maxW ? a.maxW - b.maxW : a.totalW - b.totalW;
+  }
+
+  for (const puerta of puertasAbiertas()) {
+    const fmt = (v) => (puerta.entrada.formato ? puerta.entrada.formato(v) : String(v));
+    for (let ronda = 1; ronda <= 5; ronda++) {
+      for (let seed = 1; seed <= 80; seed++) {
+        const s = crearSesion({ puertaId: puerta.id, modo: 'calma', semilla: seed, semillaFija: true });
+        s.jugar({ modo: 'calma', ronda });
+        let prev = null;
+        let prevTxt = '';
+        const vistas = new Set();
+        for (let p = 0; p < TOTAL_ACIERTOS_CALMA; p++) {
+          const st = s.obtenerEstado();
+          assert.equal(vistas.has(st.cuenta.texto), false, `Cuenta repetida en ${puerta.id} R${ronda} seed=${seed}: ${st.cuenta.texto}`);
+          vistas.add(st.cuenta.texto);
+          if (puerta.id !== 'dia-semana') {
+            const cur = pesoDigitos(st.cuenta);
+            if (prev) {
+              assert.ok(
+                cmpDigitos(cur, prev) >= 0,
+                `Bajada de dígitos en ${puerta.id} R${ronda} p${p + 1} seed=${seed}: "${prevTxt}" (${prev.maxW},${prev.totalW}) -> "${st.cuenta.texto}" (${cur.maxW},${cur.totalW})`,
+              );
+            }
+            prev = cur;
+            prevTxt = st.cuenta.texto;
+          }
+          let resuelta = false;
+          if (st.fase === 'forma' && st.etapaFormaCalma === 'hueco') {
+            const r1 = s.responder(fmt(st.huecoForma.valorEsperado));
+            assert.equal(r1.acierto, true);
+            if (!r1.pasoIntermedio) resuelta = true;
+          }
+          if (!resuelta) {
+            const st2 = s.obtenerEstado();
+            const r2 = s.responder(fmt(st2.cuenta.respuesta));
+            assert.equal(r2.acierto, true);
+          }
+          s.continuar();
+        }
+        assert.equal(s.obtenerEstado().fase, 'fin');
+      }
+    }
+  }
+
+  // Verificar que la parecida tras un error conserva técnica, nivel y ancho
+  const sErr = crearSesion({ puertaId: 'multiplicacion', modo: 'calma', semilla: 2, semillaFija: true });
+  sErr.jugar({ modo: 'calma', ronda: 5 });
+  const antes = sErr.obtenerEstado().cuenta;
+  const anchoAntes = pesoDigitos(antes).maxW;
+  sErr.responder('999999999');
+  while (sErr.obtenerEstado().revisandoError) sErr.avanzarPasoError();
+  const despues = sErr.obtenerEstado().cuenta;
+  assert.equal(despues.tecnica, antes.tecnica);
+  assert.equal(despues.nivel, antes.nivel);
+  assert.equal(pesoDigitos(despues).maxW, anchoAntes);
+  assert.notEqual(despues.texto, antes.texto);
+});

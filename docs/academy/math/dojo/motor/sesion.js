@@ -33,6 +33,19 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+function pesoDigitosCuenta(cuenta) {
+  if (!cuenta || !cuenta.texto) return { maxW: 0, totalW: 0 };
+  const nums = (String(cuenta.texto).match(/\d+/g) || []).map((s) => s.length);
+  const maxW = nums.length ? Math.max(...nums) : 0;
+  const totalW = nums.reduce((a, b) => a + b, 0);
+  return { maxW, totalW };
+}
+
+function cmpDigitos(a, b) {
+  if (a.maxW !== b.maxW) return a.maxW - b.maxW;
+  return a.totalW - b.totalW;
+}
+
 export function crearSesion(opciones = {}) {
   const ahora = typeof opciones.ahora === 'function' ? opciones.ahora : () => Date.now();
   const onEvento = typeof opciones.onEvento === 'function' ? opciones.onEvento : null;
@@ -58,6 +71,8 @@ export function crearSesion(opciones = {}) {
   let revisandoErrorCalma = false;
   let pasoErrorCalmaIdx = 0;
   let ultimaCuentaTexto = null;
+  let ultimoPesoDigitosCalma = null;
+  let pesoCuentaActualCalma = null;
   let tecnicaAnteriorCalma = null;
   let cambioTecnicaCalma = false;
 
@@ -180,6 +195,8 @@ export function crearSesion(opciones = {}) {
     revisandoErrorCalma = false;
     pasoErrorCalmaIdx = 0;
     ultimaCuentaTexto = null;
+    ultimoPesoDigitosCalma = null;
+    pesoCuentaActualCalma = null;
     tecnicaAnteriorCalma = null;
     cambioTecnicaCalma = false;
 
@@ -254,16 +271,25 @@ export function crearSesion(opciones = {}) {
     return puerta.tecnicas.find((t) => t.id === tecId) || puerta.tecnicas[0];
   }
 
-  function generarCuentaUnica(tecId, nivel, escalon = 1) {
+  function generarCuentaUnica(tecId, nivel, escalon = 1, filtroDigitos = null) {
     const tec = tecnicaPorId(tecId);
     let generada = null;
     let seedUsada = 0;
 
-    for (let i = 0; i < 64; i++) {
+    function cumpleFiltro(cand) {
+      if (!filtroDigitos) return true;
+      const peso = pesoDigitosCuenta(cand);
+      if (filtroDigitos.exactoMaxW != null && peso.maxW !== filtroDigitos.exactoMaxW) return false;
+      if (filtroDigitos.min && cmpDigitos(peso, filtroDigitos.min) < 0) return false;
+      return true;
+    }
+
+    const maxIntentos = filtroDigitos ? 256 : 64;
+    for (let i = 0; i < maxIntentos; i++) {
       seedUsada = (rng.entero(1, 0x7fffffff) ^ (++contadorCuentas * 2654435761)) >>> 0;
       const subRng = crearRng(seedUsada);
       const base = tec.generar(subRng, nivel, escalon);
-      if (!textosVistos.has(base.texto) && base.texto !== ultimaCuentaTexto) {
+      if (!textosVistos.has(base.texto) && base.texto !== ultimaCuentaTexto && cumpleFiltro(base)) {
         generada = base;
         break;
       }
@@ -275,9 +301,10 @@ export function crearSesion(opciones = {}) {
       let mejorAntiguedad = -1;
       let distintaUltima = null;
       let distintaUltimaSeed = 0;
-      for (let i = 0; i < 64; i++) {
+      for (let i = 0; i < maxIntentos; i++) {
         const sCand = ((rng.entero(1, 0x7fffffff) ^ (++contadorCuentas * 2654435761)) >>> 0) || 1;
         const cand = tec.generar(crearRng(sCand), nivel, escalon);
+        if (!cumpleFiltro(cand)) continue;
         if (cand.texto !== ultimaCuentaTexto && !distintaUltima) {
           distintaUltima = cand;
           distintaUltimaSeed = sCand;
@@ -302,9 +329,14 @@ export function crearSesion(opciones = {}) {
         } else if (distintaUltima) {
           generada = distintaUltima;
           seedUsada = distintaUltimaSeed;
-        } else {
+        } else if (mejorCand) {
           generada = mejorCand;
           seedUsada = mejorSeed;
+        } else {
+          // Último recurso solo si el filtro exacto no tiene candidatos en ese generador
+          const sFallback = ((rng.entero(1, 0x7fffffff) ^ (++contadorCuentas * 2654435761)) >>> 0) || 1;
+          generada = tec.generar(crearRng(sFallback), nivel, escalon);
+          seedUsada = sFallback;
         }
       }
     }
@@ -376,7 +408,7 @@ export function crearSesion(opciones = {}) {
     };
   }
 
-  function prepararCuenta(tecId, nivel, plazo, esRepaso = false, escalon = 1, cuentaForzada = null) {
+  function prepararCuenta(tecId, nivel, plazo, esRepaso = false, escalon = 1, cuentaForzada = null, filtroDigitos = null) {
     turno++;
     esRepasoActual = esRepaso;
     plazoActualMs = plazo;
@@ -387,7 +419,7 @@ export function crearSesion(opciones = {}) {
     inicioTramoMs = null;
     estadoReloj = 'mostrando';
 
-    cuentaActual = cuentaForzada || generarCuentaUnica(tecId, nivel, escalon);
+    cuentaActual = cuentaForzada || generarCuentaUnica(tecId, nivel, escalon, filtroDigitos);
     emitir('cuenta', { ms: 0, motivo: null, esRepaso });
     return cuentaActual;
   }
@@ -408,7 +440,24 @@ export function crearSesion(opciones = {}) {
     if (idx === 0 && rondaCalma === 1 && !esReintento) {
       cuentaForzada = crearCuentaFijaInicial(puesto.tecnica, puesto.nivel, puesto.escalon);
     }
-    return prepararCuenta(puesto.tecnica, puesto.nivel, PLAZO_INICIAL_MS, esReintento, puesto.escalon, cuentaForzada);
+
+    let filtroDigitos = null;
+    if (puerta.id !== 'dia-semana' && !cuentaForzada) {
+      if (esReintento && pesoCuentaActualCalma) {
+        filtroDigitos = { exactoMaxW: pesoCuentaActualCalma.maxW, min: ultimoPesoDigitosCalma };
+      } else if (ultimoPesoDigitosCalma) {
+        filtroDigitos = { min: ultimoPesoDigitosCalma };
+      }
+    }
+
+    const c = prepararCuenta(puesto.tecnica, puesto.nivel, PLAZO_INICIAL_MS, esReintento, puesto.escalon, cuentaForzada, filtroDigitos);
+    if (puerta.id !== 'dia-semana') {
+      pesoCuentaActualCalma = pesoDigitosCuenta(c);
+      if (!esReintento) {
+        ultimoPesoDigitosCalma = pesoCuentaActualCalma;
+      }
+    }
+    return c;
   }
 
   function tecnicaMasFloja() {
