@@ -243,7 +243,7 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
 
     // En celular vertical subimos fantasma y cifras para despejar la zona de frase + entrada + teclado
     cifras.grupo.position.y = vertical ? 1.12 : 0.42;
-    fantasma.mesh.position.y = vertical ? 0.92 : 0.18;
+    fantasma.setBaseY(vertical ? 0.92 : 0.18);
     corte.grupo.position.y = vertical ? 1.05 : 0.25;
 
     // Ancho visible real en el plano de las cifras con 14% de margen seguro
@@ -265,6 +265,8 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
 
   let heat = 0;
   let targetHeat = 0;
+  let amenaza = 0;
+  let golpeRojo = 0;
   let perdido = false;
   let rafId = 0;
   let ultimoT = performance.now();
@@ -276,15 +278,20 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
     const tSec = now / 1000;
 
     heat += (targetHeat - heat) * Math.min(1, dt * 3.5);
-    luzRoja.intensity = 2.2 + heat * 3.2;
-    luzSuelo.intensity = 0.8 + heat * 1.6;
-    aroMat.opacity = 0.32 + heat * 0.52;
-    emberMat.opacity = 0.25 + heat * 0.55;
+    if (golpeRojo > 0) golpeRojo = Math.max(0, golpeRojo - dt * 2.6);
+
+    // La luz principal viene del fantasma y crece con la amenaza y la racha
+    const zFantasma = fantasma.getZ();
+    luzRoja.position.z = zFantasma + 0.8;
+    luzRoja.intensity = 2.2 + heat * 2.8 + amenaza * 2.4 + golpeRojo * 3.8;
+    luzSuelo.intensity = 0.8 + heat * 1.4 + amenaza * 1.2;
+    aroMat.opacity = 0.3 + heat * 0.45 + amenaza * 0.25;
+    emberMat.opacity = 0.25 + heat * 0.45 + amenaza * 0.25;
 
     // Brasas suben suavemente
     if (!reduced) {
       const arr = emberGeo.attributes.position.array;
-      const mult = 1 + heat * 1.4;
+      const mult = 1 + heat * 1.4 + amenaza * 1.2;
       for (let i = 0; i < emberCount; i++) {
         arr[i * 3 + 1] += emberSpd[i] * mult * dt;
         if (arr[i * 3 + 1] > 3.6) arr[i * 3 + 1] = -2.0;
@@ -293,13 +300,13 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
     }
 
     fantasma.actualizar(dt, tSec, { heat, reduced });
-    const shake = corte.actualizar(dt);
+    const shake = Math.max(corte.actualizar(dt), golpeRojo * 0.9);
     cifras.actualizar(dt, tSec, { reduced });
 
-    // Retroceso breve de cámara en el corte (desactivado en reduced-motion)
+    // Retroceso breve de cámara en el corte o embestida (desactivado en reduced-motion)
     if (!reduced && shake > 0.001) {
-      camera.position.x = (Math.random() - 0.5) * 0.14 * shake;
-      camera.position.y = 0.45 + (Math.random() - 0.5) * 0.1 * shake;
+      camera.position.x = (Math.random() - 0.5) * 0.16 * shake;
+      camera.position.y = 0.45 + (Math.random() - 0.5) * 0.12 * shake;
     } else {
       camera.position.x = 0;
       camera.position.y = 0.45;
@@ -365,11 +372,21 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
       if (visible) cifras.limpiar();
       activarLoop();
     },
-    prepararCombate({ guardian = false } = {}) {
+    prepararCombate({ guardian = false, indice = 0 } = {}) {
       grupoPuertas.visible = false;
       fantasma.setVisible(true);
       cifras.grupo.visible = true;
-      fantasma.reiniciar({ guardian });
+      amenaza = 0;
+      fantasma.reiniciar({ guardian, indice });
+      activarLoop();
+    },
+    setAmenaza(v) {
+      amenaza = Math.max(0, Math.min(1, Number(v) || 0));
+      fantasma.setProgresoTiempo(amenaza);
+    },
+    embestir() {
+      golpeRojo = 1.0;
+      fantasma.embestir();
       activarLoop();
     },
     mostrarCuenta(texto) {

@@ -59,7 +59,7 @@
         <button id="btn-saltar-forma" class="btn-saltar" type="button" hidden>Saltar Forma</button>
       </div>
 
-      <p id="fuentes-nota" class="fuentes-nota"></p>
+      <p id="fuentes-nota" class="fuentes-nota" hidden></p>
     </main>
 
     <div id="panel-pausa" class="overlay" hidden role="dialog" aria-modal="true" aria-label="Pausa">
@@ -73,10 +73,21 @@
     </div>
 
     <div id="panel-fin" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="fin-titulo">
-      <div class="card">
+      <div class="card card-fin">
         <h2 id="fin-titulo">Puerta superada</h2>
-        <p id="fin-resumen"></p>
-        <p id="fin-guardian"></p>
+        <div id="fin-comparacion" class="fin-comparacion">
+          <div class="fin-lado">
+            <span id="fin-lbl-antes" class="fin-lbl">Antes</span>
+            <strong id="fin-val-antes" class="fin-val">—</strong>
+          </div>
+          <span class="fin-vs" aria-hidden="true">→</span>
+          <div class="fin-lado">
+            <span id="fin-lbl-despues" class="fin-lbl">Guardián</span>
+            <strong id="fin-val-despues" class="fin-val">—</strong>
+          </div>
+        </div>
+        <p id="fin-resumen" class="fin-delta"></p>
+        <p id="fin-guardian" class="fin-meta"></p>
         <div class="card-acciones">
           <button id="btn-otra-vez" class="btn-primario" type="button">Jugar otra vez</button>
           <button id="btn-puertas-fin" class="btn-secundario" type="button">Elegir puerta</button>

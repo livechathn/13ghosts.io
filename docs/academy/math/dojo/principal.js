@@ -45,11 +45,17 @@ const dom = {
   btnPuertasPausa: document.getElementById('btn-puertas-pausa'),
   panelFin: document.getElementById('panel-fin'),
   finTitulo: document.getElementById('fin-titulo'),
+  finComparacion: document.getElementById('fin-comparacion'),
+  finLblAntes: document.getElementById('fin-lbl-antes'),
+  finValAntes: document.getElementById('fin-val-antes'),
+  finLblDespues: document.getElementById('fin-lbl-despues'),
+  finValDespues: document.getElementById('fin-val-despues'),
   finResumen: document.getElementById('fin-resumen'),
   finGuardian: document.getElementById('fin-guardian'),
   btnOtraVez: document.getElementById('btn-otra-vez'),
   btnPuertasFin: document.getElementById('btn-puertas-fin'),
   fuentesNota: document.getElementById('fuentes-nota'),
+  app: document.querySelector('.dojo-app'),
 };
 
 const sonido = crearSonido();
@@ -57,6 +63,7 @@ let vista = null;
 let animTimer = null;
 let animSaltarCb = null;
 let fraseAntesDePausa = '';
+let velasPrevias = 3;
 let relojInterval = null;
 
 function cancelarAnimacion() {
@@ -76,10 +83,12 @@ function renderVelas(n, max) {
   dom.velas.setAttribute('aria-label', interpolar(T().velasAria, { n, max }));
   for (let i = 0; i < max; i++) {
     const s = document.createElement('span');
-    s.className = i < n ? 'vela encendida' : 'vela apagada';
+    const recienApagada = i >= n && i < velasPrevias;
+    s.className = i < n ? 'vela encendida' : recienApagada ? 'vela apagada extinguiendo' : 'vela apagada';
     s.setAttribute('aria-hidden', 'true');
     dom.velas.appendChild(s);
   }
+  velasPrevias = n;
 }
 
 function formatearSeg(ms) {
@@ -237,8 +246,10 @@ function presentarCuentaActual() {
 
   if (vista) {
     if (vista.limpiarCifras) vista.limpiarCifras();
-    vista.prepararCombate({ guardian: st.fase === 'guardian' });
+    const indiceFantasma = st.fase === 'guardian' ? 12 : Math.max(0, (st.puestoCombate || st.turno) - 1) % 12;
+    vista.prepararCombate({ guardian: st.fase === 'guardian', indice: indiceFantasma });
     vista.fijarRacha(st.fase === 'guardian' ? st.rachaGuardian * 1.4 : st.rachaCombate);
+    if (vista.setAmenaza) vista.setAmenaza(0);
   }
 
   if (st.fase === 'forma' || st.fase === 'forma_repaso') {
@@ -276,6 +287,7 @@ function actualizarHUD() {
   dom.btnIdioma.textContent = idioma.toUpperCase();
   dom.input.placeholder = textos.inputPlaceholder;
   dom.fuentesNota.textContent = textos.fuentesNota;
+  dom.fuentesNota.hidden = st.fase !== 'seleccion';
 
   const enJuego = st.fase === 'forma' || st.fase === 'combate' || st.fase === 'forma_repaso' || st.fase === 'guardian';
   dom.panelPortada.hidden = st.fase !== 'portada';
@@ -313,28 +325,32 @@ function actualizarHUD() {
   if (st.fase === 'fin' && st.resumenFinal) {
     const comp = st.resumenFinal.comparacion;
     dom.finTitulo.textContent = textos.finTitulo;
+    dom.finLblAntes.textContent = textos.finAntes;
+    dom.finLblDespues.textContent = textos.finDespues;
     if (!comp.disponible) {
+      dom.finComparacion.hidden = true;
       dom.finResumen.textContent = textos.finSinComp;
-    } else if (comp.deltaMs < 0) {
-      dom.finResumen.textContent = interpolar(textos.finMejoro, {
-        antes: formatearSeg(comp.medianaAntesMs),
-        despues: formatearSeg(comp.medianaDespuesMs),
-        delta: formatearSeg(Math.abs(comp.deltaMs)),
-        pares: comp.pares,
-      });
-    } else if (comp.deltaMs === 0) {
-      dom.finResumen.textContent = interpolar(textos.finIgual, {
-        antes: formatearSeg(comp.medianaAntesMs),
-        despues: formatearSeg(comp.medianaDespuesMs),
-        pares: comp.pares,
-      });
+      dom.finResumen.dataset.estado = 'neutro';
     } else {
-      dom.finResumen.textContent = interpolar(textos.finEmpeoro, {
-        antes: formatearSeg(comp.medianaAntesMs),
-        despues: formatearSeg(comp.medianaDespuesMs),
-        delta: formatearSeg(comp.deltaMs),
-        pares: comp.pares,
-      });
+      dom.finComparacion.hidden = false;
+      dom.finValAntes.textContent = `${formatearSeg(comp.medianaAntesMs)} s`;
+      dom.finValDespues.textContent = `${formatearSeg(comp.medianaDespuesMs)} s`;
+      if (comp.deltaMs < 0) {
+        dom.finResumen.textContent = interpolar(textos.finMejoro, {
+          delta: formatearSeg(Math.abs(comp.deltaMs)),
+          pares: comp.pares,
+        });
+        dom.finResumen.dataset.estado = 'mejoro';
+      } else if (comp.deltaMs === 0) {
+        dom.finResumen.textContent = interpolar(textos.finIgual, { pares: comp.pares });
+        dom.finResumen.dataset.estado = 'neutro';
+      } else {
+        dom.finResumen.textContent = interpolar(textos.finEmpeoro, {
+          delta: formatearSeg(comp.deltaMs),
+          pares: comp.pares,
+        });
+        dom.finResumen.dataset.estado = 'empeoro';
+      }
     }
     dom.finGuardian.textContent = interpolar(textos.finGuardianStats, {
       intentos: comp.intentosGuardian,
@@ -418,6 +434,13 @@ function manejarResolucion(res) {
 
     dom.input.disabled = true;
     dom.btnConfirmar.disabled = true;
+    // Consecuencia visible: el fantasma embiste, la pantalla acusa el golpe, la vela suelta humo y todo se frena antes de explicar
+    if (vista && vista.embestir) vista.embestir();
+    if (dom.app) {
+      dom.app.classList.remove('golpe-rojo');
+      void dom.app.offsetWidth;
+      dom.app.classList.add('golpe-rojo');
+    }
     if (st.fase === 'guardian') {
       fijarFrase(textos.guardianReinicia);
     } else if (res.motivo === 'tiempo') {
@@ -427,15 +450,21 @@ function manejarResolucion(res) {
     }
     actualizarHUD();
 
-    // Tras un fallo corren los pasos completos (saltables con Enter o toque)
-    correrPasos(st.cuenta, {
-      duracionTotalMs: Math.min(3200, Math.max(1600, st.cuenta.pasos.length * 750)),
-      incluirFrases: true,
-      alTerminar: () => {
-        sesion.continuar();
-        sincronizarTodo();
-      },
-    });
+    // Breve freno dramático (460 ms) antes de explicar los pasos (saltable con Enter o toque)
+    cancelarAnimacion();
+    const iniciarExplicacion = () => {
+      if (vista && vista.setAmenaza) vista.setAmenaza(0);
+      correrPasos(st.cuenta, {
+        duracionTotalMs: Math.min(3200, Math.max(1600, st.cuenta.pasos.length * 750)),
+        incluirFrases: true,
+        alTerminar: () => {
+          sesion.continuar();
+          sincronizarTodo();
+        },
+      });
+    };
+    animSaltarCb = iniciarExplicacion;
+    animTimer = setTimeout(iniciarExplicacion, 460);
   }
 }
 
@@ -508,6 +537,9 @@ function actualizarBarraTiempo() {
   const pct = Math.max(0, Math.min(100, (st.restanteMs / st.plazoActualMs) * 100));
   dom.barraTiempo.style.width = `${pct.toFixed(1)}%`;
   dom.barraTiempo.dataset.alerta = pct < 25 ? '1' : '0';
+  if (vista && vista.setAmenaza) {
+    vista.setAmenaza(Math.max(0, Math.min(1, st.transcurridoMs / st.plazoActualMs)));
+  }
 }
 
 // Tick ligero del reloj (congela en pausa/mostrando/hidden)

@@ -1,30 +1,84 @@
 /**
- * Cifras 3D que explican la cuenta delante del fantasma:
- * - Mismo `id` = la ficha viaja a su nueva posición.
- * - `id` nuevo con `de` = nace desde el centroide de las fichas origen.
- * - `id` que falta = se funde hacia afuera.
- * - `neg: true` = barra superior de vinculum dibujada nítidamente.
- * - `hueco` = casilla pulsante con `?` en Forma.
- * La arena NO hace aritmética: solo dibuja lo que entregan los `pasos` de la cuenta.
+ * Cifras 3D de luz pura (sin cajas ni aspecto de botones):
+ * - Mismo material luminoso que el fantasma: doble aura + núcleo incandescente.
+ * - El hueco en Forma es una herida vertical de luz que late, no una caja con "?".
+ * - Mismo `id` = viaja; `id` nuevo con `de` = nace del centroide; `id` ausente = se funde rápido.
+ * - `neg: true` = barra de luz dorada flotante (vinculum).
+ * La arena NO hace aritmética: solo representa los `pasos` de la cuenta.
  */
 
-const COLORES_ROL = {
-  dato: { fg: '#fff8f6', glow: 'rgba(255,248,246,0.22)', borde: 'rgba(255,248,246,0.16)' },
-  op: { fg: '#ff6674', glow: 'rgba(255,102,116,0.28)', borde: 'transparent' },
-  apoyo: { fg: '#ffd27a', glow: 'rgba(255,210,122,0.34)', borde: 'rgba(255,210,122,0.45)' },
-  resultado: { fg: '#7df8d5', glow: 'rgba(125,248,213,0.42)', borde: 'rgba(125,248,213,0.55)' },
-  hueco: { fg: '#ff6674', glow: 'rgba(255,102,116,0.55)', borde: '#ff6674' },
+const PALETA_LUZ = {
+  dato: { core: '#fffaf8', inner: '#ffdce2', halo: 'rgba(255, 62, 92, 0.72)' },
+  op: { core: '#ff8a96', inner: '#ff3858', halo: 'rgba(255, 46, 76, 0.85)' },
+  apoyo: { core: '#fff4d4', inner: '#ffd27a', halo: 'rgba(255, 174, 66, 0.82)' },
+  resultado: { core: '#ebfff8', inner: '#7df8d5', halo: 'rgba(60, 232, 180, 0.85)' },
 };
 
 function easeOutCubic(t) {
   return 1 - Math.pow(1 - t, 3);
 }
 
+function crearTexturaHueco(THREE) {
+  const w = 144;
+  const h = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  // Halo difuso carmesí de la herida
+  const grad = ctx.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, 68);
+  grad.addColorStop(0, 'rgba(255, 120, 140, 0.92)');
+  grad.addColorStop(0.32, 'rgba(255, 36, 72, 0.58)');
+  grad.addColorStop(0.75, 'rgba(180, 12, 44, 0.14)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Fisura / herida vertical afilada (rombo orgánico luminoso)
+  ctx.save();
+  ctx.shadowColor = '#ff2e4c';
+  ctx.shadowBlur = 24;
+  ctx.beginPath();
+  ctx.moveTo(w / 2, 22);
+  ctx.quadraticCurveTo(w / 2 + 22, h / 2, w / 2, h - 22);
+  ctx.quadraticCurveTo(w / 2 - 22, h / 2, w / 2, 22);
+  ctx.closePath();
+  ctx.fillStyle = '#ff3655';
+  ctx.fill();
+
+  // Núcleo blanco incandescente interior
+  ctx.beginPath();
+  ctx.moveTo(w / 2, 40);
+  ctx.quadraticCurveTo(w / 2 + 8, h / 2, w / 2, h - 40);
+  ctx.quadraticCurveTo(w / 2 - 8, h / 2, w / 2, 40);
+  ctx.closePath();
+  ctx.fillStyle = '#fff5f2';
+  ctx.fill();
+
+  // Dos trazos finos laterales como chispas de tensión
+  ctx.strokeStyle = 'rgba(255, 210, 122, 0.78)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(w / 2 - 34, h / 2);
+  ctx.lineTo(w / 2 - 18, h / 2);
+  ctx.moveTo(w / 2 + 18, h / 2);
+  ctx.lineTo(w / 2 + 34, h / 2);
+  ctx.stroke();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return { texture: tex, aspect: w / h };
+}
+
 function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
-  const display = esHueco ? '?' : txt;
-  const chars = Math.max(1, display.length);
-  const w = Math.min(512, Math.max(128, chars * 92 + 52));
-  const h = 160;
+  if (esHueco) return crearTexturaHueco(THREE);
+
+  const chars = Math.max(1, txt.length);
+  const w = Math.min(640, Math.max(140, chars * 96 + 64));
+  const h = 192;
 
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -32,41 +86,55 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, w, h);
 
-  const pal = esHueco ? COLORES_ROL.hueco : (COLORES_ROL[rol] || COLORES_ROL.dato);
-
-  // Fondo sutil solo para fichas de apoyo/resultado/hueco para máxima lectura sobre el fantasma
-  if (rol !== 'op') {
-    ctx.fillStyle = esHueco ? 'rgba(42, 12, 22, 0.88)' : 'rgba(10, 8, 15, 0.68)';
-    const r = 20;
-    ctx.beginPath();
-    ctx.roundRect(6, 14, w - 12, h - 28, r);
-    ctx.fill();
-
-    if (pal.borde !== 'transparent') {
-      ctx.strokeStyle = pal.borde;
-      ctx.lineWidth = esHueco ? 4.5 : 2.5;
-      ctx.stroke();
-    }
-  }
-
-  // Barra superior de vinculum (cifra negativa)
-  if (neg && !esHueco) {
-    ctx.strokeStyle = '#ffd27a';
-    ctx.lineWidth = 7;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(w * 0.22, 34);
-    ctx.lineTo(w * 0.78, 34);
-    ctx.stroke();
-  }
-
-  ctx.font = `800 ${chars > 3 ? 74 : 92}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+  const pal = PALETA_LUZ[rol] || PALETA_LUZ.dato;
+  const fontSize = chars > 4 ? 76 : chars > 2 ? 92 : 114;
+  ctx.font = `900 ${fontSize}px ui-monospace, SFMono-Regular, Consolas, monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.shadowColor = pal.glow;
-  ctx.shadowBlur = 18;
-  ctx.fillStyle = pal.fg;
-  ctx.fillText(display, w / 2, h / 2 + (neg ? 10 : 2));
+
+  const cy = h / 2 + (neg ? 14 : 4);
+
+  // Sombra oscura sutil para separar la cifra de luz sobre el fantasma sin usar cajas
+  ctx.save();
+  ctx.shadowColor = 'rgba(4, 2, 8, 0.95)';
+  ctx.shadowBlur = 22;
+  ctx.fillStyle = 'rgba(4, 2, 8, 0.85)';
+  ctx.fillText(txt, w / 2, cy);
+  ctx.restore();
+
+  // Resplandor exterior del mismo color que el fantasma / energía
+  ctx.save();
+  ctx.shadowColor = pal.halo;
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = pal.inner;
+  ctx.fillText(txt, w / 2, cy);
+  ctx.restore();
+
+  // Núcleo incandescente nítido
+  ctx.save();
+  ctx.shadowColor = pal.inner;
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = pal.core;
+  ctx.fillText(txt, w / 2, cy);
+  ctx.restore();
+
+  // Barra superior de luz dorada para vinculum (neg: true)
+  if (neg) {
+    ctx.save();
+    ctx.strokeStyle = '#ffd27a';
+    ctx.shadowColor = 'rgba(255, 190, 80, 0.95)';
+    ctx.shadowBlur = 18;
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.2, 34);
+    ctx.lineTo(w * 0.8, 34);
+    ctx.stroke();
+    ctx.strokeStyle = '#fff9e6';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
@@ -74,7 +142,6 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
 }
 
 function calcularLayout(fichas, maxAncho = 5.2) {
-  // Agrupa por fila (default 0) y centra horizontalmente respetando el ancho visible real
   const filas = new Map();
   for (const f of fichas) {
     const r = f.fila ?? 0;
@@ -84,13 +151,13 @@ function calcularLayout(fichas, maxAncho = 5.2) {
   const filasOrdenadas = [...filas.keys()].sort((a, b) => a - b);
   const posiciones = new Map();
   const totalFilas = filasOrdenadas.length;
-  const altoFila = 1.02;
+  const altoFila = 1.08;
 
   filasOrdenadas.forEach((filaKey, idxFila) => {
     const lista = filas.get(filaKey);
     const anchos = lista.map((f) => {
       const len = Math.max(1, String(f.txt).length);
-      return f.rol === 'op' ? 0.46 : Math.min(2.6, 0.56 + len * 0.42);
+      return f.rol === 'op' ? 0.44 : Math.min(2.75, 0.52 + len * 0.44);
     });
     const gap = 0.14;
     const totalW = anchos.reduce((a, b) => a + b, 0) + gap * Math.max(0, lista.length - 1);
@@ -103,8 +170,8 @@ function calcularLayout(fichas, maxAncho = 5.2) {
       posiciones.set(f.id, {
         x: cursor + w / 2,
         y,
-        z: f.rol === 'resultado' ? 0.25 : 0,
-        escala: escala * (f.rol === 'resultado' ? 1.14 : 1.0),
+        z: f.rol === 'resultado' ? 0.28 : 0,
+        escala: escala * (f.rol === 'resultado' ? 1.24 : 1.06),
       });
       cursor += w + gap * escala;
     });
@@ -115,9 +182,9 @@ function calcularLayout(fichas, maxAncho = 5.2) {
 
 export function crearCifras(THREE) {
   const grupo = new THREE.Group();
-  grupo.position.set(0, 0.35, -1.65);
+  grupo.position.set(0, 0.42, -1.65);
 
-  const activas = new Map(); // id -> { mesh, tex, from, to, prog, dur, saliendo, esHueco, key }
+  const activas = new Map();
   const geoBase = new THREE.PlaneGeometry(1, 1);
   let anchoMaximo = 5.0;
   let ultimoPaso = null;
@@ -138,7 +205,7 @@ export function crearCifras(THREE) {
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(geoBase, mat);
-    mesh.scale.set(aspect * 0.85 * destinoPos.escala, 0.85 * destinoPos.escala, 1);
+    mesh.scale.set(aspect * 0.94 * destinoPos.escala, 0.94 * destinoPos.escala, 1);
     mesh.position.set(inicioPos.x, inicioPos.y, inicioPos.z);
     grupo.add(mesh);
 
@@ -164,7 +231,6 @@ export function crearCifras(THREE) {
     const layout = calcularLayout(paso.fichas, anchoMaximo);
     const nuevosIds = new Set(paso.fichas.map((f) => f.id));
 
-    // Guardar posiciones previas antes de marcar salientes (para calcular centroides de `de`)
     const prevPos = new Map();
     for (const [id, ent] of activas.entries()) {
       prevPos.set(id, {
@@ -175,7 +241,6 @@ export function crearCifras(THREE) {
       });
     }
 
-    // Retirar inmediatamente salientes previas que no terminaron, y fundir rápido las que desaparecen
     for (const [id, ent] of [...activas.entries()]) {
       if (ent.saliendo) {
         grupo.remove(ent.mesh);
@@ -185,13 +250,12 @@ export function crearCifras(THREE) {
       } else if (!nuevosIds.has(id)) {
         ent.saliendo = true;
         ent.from = prevPos.get(id);
-        ent.to = { x: ent.from.x, y: ent.from.y - 0.14, z: ent.from.z - 0.25, escala: ent.from.escala * 0.5 };
+        ent.to = { x: ent.from.x, y: ent.from.y - 0.14, z: ent.from.z - 0.25, escala: ent.from.escala * 0.45 };
         ent.prog = 0;
-        ent.dur = Math.max(0.04, dur * 0.42);
+        ent.dur = Math.max(0.04, dur * 0.4);
       }
     }
 
-    // Actualizar existentes o crear nuevas (naciendo desde `de` si existe)
     for (const f of paso.fichas) {
       const dest = layout.get(f.id);
       const esHueco = Boolean(mostrarHueco && paso.hueco === f.id);
@@ -214,13 +278,13 @@ export function crearCifras(THREE) {
           existente.key = key;
         }
       } else {
-        let origen = { x: dest.x, y: dest.y + 0.35, z: dest.z - 0.25, escala: dest.escala * 0.72 };
+        let origen = { x: dest.x, y: dest.y + 0.3, z: dest.z - 0.25, escala: dest.escala * 0.7 };
         if (Array.isArray(f.de) && f.de.length > 0) {
           const fuentes = f.de.map((fid) => prevPos.get(fid)).filter(Boolean);
           if (fuentes.length > 0) {
             const cx = fuentes.reduce((a, p) => a + p.x, 0) / fuentes.length;
             const cy = fuentes.reduce((a, p) => a + p.y, 0) / fuentes.length;
-            origen = { x: cx, y: cy, z: dest.z - 0.15, escala: dest.escala * 0.78 };
+            origen = { x: cx, y: cy, z: dest.z - 0.12, escala: dest.escala * 0.78 };
           }
         }
         if (existente) {
@@ -234,7 +298,6 @@ export function crearCifras(THREE) {
   }
 
   function mostrarTextoDirecto(texto, { inmediato = false } = {}) {
-    // Representa la cuenta completa en 3D grande y legible delante del fantasma
     const partes = texto.split(/\s+/).filter(Boolean);
     const fichas = partes.map((p, i) => ({
       id: `q_${i}`,
@@ -244,7 +307,7 @@ export function crearCifras(THREE) {
       fila: 0,
       col: i,
     }));
-    aplicarPaso({ clave: 'directo', fichas, hueco: null }, { duracion: 0.22, inmediato });
+    aplicarPaso({ clave: 'directo', fichas, hueco: null }, { duracion: 0.2, inmediato });
   }
 
   function limpiar() {
@@ -278,8 +341,8 @@ export function crearCifras(THREE) {
       const esc = ent.from.escala + (ent.to.escala - ent.from.escala) * k;
 
       ent.mesh.position.set(x, y, z);
-      const pulso = ent.esHueco && !reduced ? 1 + 0.06 * Math.sin(tiempo * 5.2) : 1;
-      ent.mesh.scale.set(ent.aspect * 0.85 * esc * pulso, 0.85 * esc * pulso, 1);
+      const pulso = ent.esHueco && !reduced ? 1 + 0.1 * Math.sin(tiempo * 6.2) : 1;
+      ent.mesh.scale.set(ent.aspect * 0.94 * esc * pulso, 0.94 * esc * pulso, 1);
 
       if (ent.saliendo) {
         ent.mesh.material.opacity = Math.max(0, 1 - k);
@@ -290,7 +353,7 @@ export function crearCifras(THREE) {
           activas.delete(id);
         }
       } else {
-        ent.mesh.material.opacity = Math.min(1, k * 1.25);
+        ent.mesh.material.opacity = Math.min(1, k * 1.3);
         if (ent.esHueco && !reduced) enMovimiento = true;
       }
     }

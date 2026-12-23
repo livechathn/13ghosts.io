@@ -90,6 +90,14 @@ export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegir
       void caja.offsetWidth;
       caja.classList.add('corte-flash');
     },
+    setAmenaza(v) {
+      caja.style.setProperty('--amenaza', String(Math.max(0, Math.min(1, Number(v) || 0))));
+    },
+    embestir() {
+      caja.classList.remove('golpe-flash');
+      void caja.offsetWidth;
+      caja.classList.add('golpe-flash');
+    },
     fijarRacha(racha) {
       caja.style.setProperty('--racha-glow', String(Math.min(1, racha / 6)));
     },

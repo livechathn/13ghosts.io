@@ -120,6 +120,7 @@ input:focus-visible {
 }
 
 .vela {
+  position: relative;
   width: 10px;
   height: 18px;
   border-radius: 5px 5px 3px 3px;
@@ -135,6 +136,40 @@ input:focus-visible {
 .vela.apagada {
   opacity: 0.28;
   transform: scaleY(0.75);
+}
+
+.vela.extinguiendo::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 8px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(210, 200, 215, 0.85), rgba(120, 110, 130, 0) 70%);
+  transform: translateX(-50%);
+  animation: humoVela 0.9s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes humoVela {
+  0% { opacity: 0.95; transform: translate(-50%, 0) scale(0.7); }
+  100% { opacity: 0; transform: translate(-50%, -26px) scale(2.1); }
+}
+
+.dojo-app.golpe-rojo::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  box-shadow: inset 0 0 90px rgba(255, 34, 66, 0.85);
+  animation: golpeBorde 0.55s ease-out forwards;
+}
+
+@keyframes golpeBorde {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 .btn-hud {
@@ -374,6 +409,63 @@ input:focus-visible {
   margin: 0;
   color: var(--muted);
   font-size: 0.92rem;
+}
+
+.card-fin {
+  width: min(500px, 100%);
+  padding: 28px 22px;
+  gap: 16px;
+}
+
+.fin-comparacion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 12px 0 4px;
+}
+
+.fin-lado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.fin-lbl {
+  font: 700 0.72rem/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.fin-val {
+  font: 900 clamp(2.1rem, 8vw, 3.2rem)/1 var(--mono);
+  letter-spacing: -0.04em;
+  color: var(--text);
+}
+
+.fin-vs {
+  font: 700 1.4rem/1 var(--mono);
+  color: var(--red-soft);
+}
+
+.fin-delta {
+  font: 700 0.95rem/1.3 var(--mono);
+  color: var(--text);
+}
+
+.fin-delta[data-estado="mejoro"] {
+  color: var(--mint);
+}
+
+.fin-delta[data-estado="empeoro"] {
+  color: var(--red-soft);
+}
+
+.fin-meta {
+  font: 500 0.78rem/1.3 var(--mono);
+  color: var(--muted);
 }
 
 .card-acciones {
