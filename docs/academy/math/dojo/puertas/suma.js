@@ -66,7 +66,42 @@ function pasoFinal(valor, deIds) {
 // Nivel 4: 5 sumandos de 1-2 cifras (hasta 69)
 // ---------------------------------------------------------------------------
 
-function generarParejas(rng, nivel) {
+function generarParejas(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    const u1 = rng.entero(1, 9);
+    const u2 = 10 - u1;
+    const c = rng.entero(1, 9);
+    let nums, par;
+    if (esc === 1) {
+      // Pareja al inicio: 7 + 3 + 5
+      nums = [u1, u2, c];
+      par = [0, 1];
+    } else if (esc === 2) {
+      // Pareja al final: 5 + 8 + 2
+      nums = [c, u1, u2];
+      par = [1, 2];
+    } else {
+      // 2+1+1 cifras con pareja junta al inicio o al final: 17 + 3 + 5 o 4 + 28 + 2
+      const d = rng.entero(1, 4);
+      const a = d * 10 + u1;
+      if (rng.entero(0, 1) === 0) {
+        nums = [a, u2, c];
+        par = [0, 1];
+      } else {
+        nums = [c, a, u2];
+        par = [1, 2];
+      }
+    }
+    const respuesta = nums.reduce((acc, v) => acc + v, 0);
+    return {
+      datos: { sumandos: nums, par },
+      texto: nums.join(' + '),
+      respuesta,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   const cantidad = lv === 1 ? 3 : lv === 2 ? 4 : lv === 3 ? 4 : 5;
   const u1 = rng.entero(1, 9);
@@ -190,7 +225,34 @@ function pasosParejas(cuenta) {
 // Nivel 4: 3+3 cifras con acarreo (ej. 387 + 256 -> 390 + 253 -> 643)
 // ---------------------------------------------------------------------------
 
-function generarDecena(rng, nivel) {
+function generarDecena(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    let uA, d;
+    if (esc === 1) {
+      // 1+1 cifras: 8 + b, 9 + b
+      d = 0;
+      uA = rng.entero(8, 9);
+    } else if (esc === 2) {
+      // 2+1 cifras decenas bajas: 18..39 + b
+      d = rng.entero(1, 3);
+      uA = rng.entero(8, 9);
+    } else {
+      // 2+1 cifras decenas medias/altas: 47..89 + b
+      d = rng.entero(4, 8);
+      uA = rng.entero(7, 9);
+    }
+    const falta = 10 - uA;
+    const a = d * 10 + uA;
+    const b = rng.entero(falta + 1, 9);
+    return {
+      datos: { a, b, falta, aRed: a + falta, bComp: b - falta },
+      texto: `${a} + ${b}`,
+      respuesta: a + b,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   let a, b, falta;
 
@@ -267,7 +329,40 @@ function pasosDecena(cuenta) {
 // Nivel 4: 4+4 cifras
 // ---------------------------------------------------------------------------
 
-function generarIzquierda(rng, nivel) {
+function generarIzquierda(rng, nivel, escalon = 1) {
+  if (nivel === 0) {
+    const esc = Math.max(1, Math.min(3, escalon));
+    const u1 = rng.entero(1, 8);
+    const u2 = rng.entero(1, 9 - u1);
+    let a, b;
+    if (esc === 1) {
+      // 2+2 cifras sin acarreo, decenas bajas: 23 + 14
+      const d1 = rng.entero(1, 3);
+      const d2 = rng.entero(1, 3);
+      a = d1 * 10 + u1;
+      b = d2 * 10 + u2;
+    } else if (esc === 2) {
+      // 2+2 cifras sin acarreo, decenas medias/altas: 46 + 32
+      const d1 = rng.entero(4, 7);
+      const d2 = rng.entero(1, 9 - d1);
+      a = d1 * 10 + u1;
+      b = d2 * 10 + u2;
+    } else {
+      // 3+2 cifras sin acarreo: 123 + 14
+      const c1 = rng.entero(1, 5);
+      const d1 = rng.entero(1, 8);
+      const d2 = rng.entero(1, 9 - d1);
+      a = c1 * 100 + d1 * 10 + u1;
+      b = d2 * 10 + u2;
+    }
+    return {
+      datos: { a, b },
+      texto: `${a} + ${b}`,
+      respuesta: a + b,
+      escalon: esc,
+    };
+  }
+
   const lv = Math.max(1, Math.min(4, nivel));
   const rangos = {
     1: [[12, 89], [12, 89]],
@@ -433,6 +528,16 @@ const puertaSuma = {
     { id: 'parejas', generar: generarParejas, pasos: pasosParejas },
     { id: 'decena', generar: generarDecena, pasos: pasosDecena },
     { id: 'izquierda', generar: generarIzquierda, pasos: pasosIzquierda },
+  ],
+  escalera: [
+    { tecnica: 'parejas', nivel: 0, escalon: 1 },
+    { tecnica: 'parejas', nivel: 0, escalon: 2 },
+    { tecnica: 'decena', nivel: 0, escalon: 1 },
+    { tecnica: 'decena', nivel: 0, escalon: 2 },
+    { tecnica: 'decena', nivel: 0, escalon: 3 },
+    { tecnica: 'izquierda', nivel: 0, escalon: 1 },
+    { tecnica: 'izquierda', nivel: 0, escalon: 2 },
+    { tecnica: 'izquierda', nivel: 0, escalon: 3 },
   ],
 };
 
