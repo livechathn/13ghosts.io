@@ -463,6 +463,12 @@ input:focus-visible {
   text-underline-offset: 3px;
 }
 
+.btn-paso-calma {
+  align-self: center;
+  padding: 12px 26px;
+  font-size: 0.92rem;
+}
+
 /* Teclado numérico táctil propio */
 .keypad {
   display: grid;

@@ -213,9 +213,14 @@ test('calma exige 8 aciertos (2 guiados en 2 pasos: hueco y resultado final + 6 
   assert.equal(sesion.obtenerEstado().velas, MAX_VELAS);
   assert.equal(sesion.obtenerEstado().colaRepasoPendiente, 0);
   assert.equal(sesion.obtenerEstado().aciertosCalma, 2);
+  assert.equal(sesion.obtenerEstado().revisandoError, true);
+  assert.equal(sesion.obtenerEstado().esperandoSiguientePaso, true);
 
-  // Al continuar tras fallo, entrega otra cuenta parecida en el MISMO puesto
-  st = sesion.continuar();
+  // En calma el error avanza paso a paso manualmente hasta esperandoParecida y luego entrega otra parecida
+  while (sesion.obtenerEstado().revisandoError) {
+    sesion.avanzarPasoError();
+  }
+  st = sesion.obtenerEstado();
   assert.equal(st.fase, 'combate');
   assert.equal(st.puestoCombate, 3);
   assert.equal(st.cuenta.tecnica, tecFallada);
@@ -308,7 +313,8 @@ test('con pocas combinaciones en nivel 0 evita repetir la última cuenta y no se
   let anterior = sesion.obtenerEstado().cuenta.texto;
   for (let i = 0; i < 6; i++) {
     sesion.responder('99999');
-    const st = sesion.continuar();
+    while (sesion.obtenerEstado().revisandoError) sesion.avanzarPasoError();
+    const st = sesion.obtenerEstado();
     assert.notEqual(st.cuenta.texto, anterior, 'No debe repetir la última cuenta al reintentar');
     anterior = st.cuenta.texto;
   }
@@ -462,4 +468,66 @@ test('partidaId sube en cada partida: dos puertas y dos rondas seguidas con los 
   const av = leerAvance(fakeStorage);
   assert.equal(av.puertas.suma.calma, 2, 'Debe guardar la ronda 2 de suma');
   assert.equal(av.puertas.resta.calma, 1, 'Debe guardar la segunda puerta (resta)');
+});
+
+test('división con resto en calma: escribir solo el cociente correcto no cuenta como error (semilla 1, division-nueves R1 p2)', () => {
+  const sesion = crearSesion({ puertaId: 'division-nueves', semilla: 1, semillaFija: true, modo: 'calma' });
+  sesion.jugar({ modo: 'calma', ronda: 1 });
+  // Puesto 1 (guiada exacta)
+  let st = sesion.obtenerEstado();
+  const fmt = st.puertaObj.entrada.formato;
+  const r1 = sesion.responder(fmt(st.huecoForma.valorEsperado));
+  if (r1.pasoIntermedio) sesion.responder(fmt(st.cuenta.respuesta));
+  sesion.continuar();
+
+  // Puesto 2 (guiada con resto): avanzar el hueco y luego enviar solo el cociente sin `r`
+  st = sesion.obtenerEstado();
+  assert.equal(st.puestoCombate, 2);
+  assert.ok(st.cuenta.respuesta.r > 0, `Esperaba resto > 0 en p2 (${st.cuenta.texto})`);
+  const rHueco = sesion.responder(fmt(st.huecoForma.valorEsperado));
+  if (rHueco.pasoIntermedio) {
+    const soloCociente = String(st.cuenta.respuesta.q);
+    const rParcial = sesion.responder(soloCociente);
+    assert.equal(rParcial.valida, false);
+    assert.equal(rParcial.faltaResto, true);
+    assert.equal(sesion.obtenerEstado().revisandoError, false, 'No debe contar como error');
+    assert.equal(sesion.obtenerEstado().aciertosCalma, 1);
+
+    // Ahora sí con `r` y resto completo -> acierta
+    const rOk = sesion.responder(`${st.cuenta.respuesta.q} r ${st.cuenta.respuesta.r}`);
+    assert.equal(rOk.acierto, true);
+    assert.equal(sesion.obtenerEstado().aciertosCalma, 2);
+  }
+});
+
+test('error en guiada con calma entra a revisión paso a paso manual y al final entrega una parecida en el mismo puesto', () => {
+  const sesion = crearSesion({ puertaId: 'suma', semilla: 9, semillaFija: true, modo: 'calma' });
+  sesion.jugar({ modo: 'calma', ronda: 1 });
+  const inicial = sesion.obtenerEstado();
+  assert.equal(inicial.fase, 'forma');
+  assert.equal(inicial.puestoCombate, 1);
+
+  const rFail = sesion.responder('999');
+  assert.equal(rFail.acierto, false);
+  let st = sesion.obtenerEstado();
+  assert.equal(st.revisandoError, true);
+  assert.equal(st.esperandoSiguientePaso, true);
+  assert.equal(st.esperandoParecida, false);
+  assert.equal(st.pasoErrorIdx, 0);
+
+  let pasosVistos = 1;
+  while (sesion.obtenerEstado().esperandoSiguientePaso) {
+    sesion.avanzarPasoError();
+    pasosVistos++;
+  }
+  st = sesion.obtenerEstado();
+  assert.equal(st.esperandoParecida, true);
+  assert.equal(pasosVistos, st.totalPasosError);
+
+  // Pulsar «Probar una parecida» mantiene puesto 1 en forma
+  st = sesion.avanzarPasoError();
+  assert.equal(st.revisandoError, false);
+  assert.equal(st.fase, 'forma');
+  assert.equal(st.puestoCombate, 1);
+  assert.equal(st.aciertosCalma, 0);
 });

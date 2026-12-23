@@ -55,6 +55,8 @@ export function crearSesion(opciones = {}) {
   let escaleraActiva = [];
   let aciertosCalma = 0;
   let etapaFormaCalma = 'hueco'; // 'hueco' | 'final'
+  let revisandoErrorCalma = false;
+  let pasoErrorCalmaIdx = 0;
   let ultimaCuentaTexto = null;
   let tecnicaAnteriorCalma = null;
   let cambioTecnicaCalma = false;
@@ -175,6 +177,8 @@ export function crearSesion(opciones = {}) {
     resumenFinal = null;
     aciertosCalma = 0;
     etapaFormaCalma = 'hueco';
+    revisandoErrorCalma = false;
+    pasoErrorCalmaIdx = 0;
     ultimaCuentaTexto = null;
     tecnicaAnteriorCalma = null;
     cambioTecnicaCalma = false;
@@ -393,6 +397,8 @@ export function crearSesion(opciones = {}) {
     const puesto = escaleraActiva[idx];
     puestoCombate = idx + 1;
     etapaFormaCalma = 'hueco';
+    revisandoErrorCalma = false;
+    pasoErrorCalmaIdx = 0;
     cambioTecnicaCalma = !esReintento
       && idx >= GUIADAS_CALMA
       && tecnicaAnteriorCalma !== null
@@ -759,8 +765,26 @@ export function crearSesion(opciones = {}) {
     return null;
   }
 
+  function esCocienteSinResto(textoCrudo, valorLeido) {
+    if (modo !== 'calma' || puerta.entrada?.tipo !== 'cociente') return false;
+    if (!cuentaActual?.respuesta || cuentaActual.respuesta.r <= 0) return false;
+    if (/r/i.test(String(textoCrudo || ''))) return false;
+    return valorLeido && valorLeido.q === cuentaActual.respuesta.q && valorLeido.r === 0;
+  }
+
+  function entrarRevisionErrorCalma(respuestaEsperada) {
+    intentoResuelto = true;
+    esperandoContinuar = true;
+    revisandoErrorCalma = true;
+    pasoErrorCalmaIdx = 0;
+    estadoReloj = 'mostrando';
+    statsTecnica[cuentaActual.tecnica].fallos += 1;
+    ultimoResultado = { acierto: false, motivo: 'incorrecta', ms: 0, respuesta: respuestaEsperada };
+    emitir('fallo', { ms: 0, motivo: 'incorrecta' });
+  }
+
   function responder(texto) {
-    if (!cuentaActual || intentoResuelto || estadoReloj === 'pausa') {
+    if (!cuentaActual || intentoResuelto || revisandoErrorCalma || estadoReloj === 'pausa') {
       return { valida: false, motivo: null };
     }
 
@@ -789,9 +813,13 @@ export function crearSesion(opciones = {}) {
             emitir('paso_forma', { ms: 0, motivo: null });
             return { valida: true, acierto: true, pasoIntermedio: true, etapaForma: 'final', motivo: null, ms: 0, velas, fase };
           }
-          ultimoResultado = { acierto: false, motivo: 'incorrecta', ms: 0, respuesta: infoHueco.valorEsperado };
-          emitir('fallo', { ms: 0, motivo: 'incorrecta' });
+          // Error en guiada con calma: revisión paso a paso manual y luego una parecida en el mismo puesto
+          entrarRevisionErrorCalma(infoHueco.valorEsperado);
           return { valida: true, acierto: false, pasoIntermedio: false, etapaForma: 'hueco', motivo: 'incorrecta', ms: 0, velas, fase };
+        }
+        // Si en división con resto escribió solo el cociente correcto, no cuenta como error
+        if (esCocienteSinResto(texto, valor)) {
+          return { valida: false, faltaResto: true, motivo: 'falta_resto' };
         }
         // Etapa final de la cuenta guiada: pide la respuesta completa de la cuenta
         const aciertoFinal = puerta.entrada.igual(valor, cuentaActual.respuesta);
@@ -806,8 +834,7 @@ export function crearSesion(opciones = {}) {
           emitir('acierto', { ms: 0, motivo: null });
           return { valida: true, acierto: true, pasoIntermedio: false, etapaForma: 'completada', motivo: null, ms: 0, velas, fase };
         }
-        ultimoResultado = { acierto: false, motivo: 'incorrecta', ms: 0, respuesta: cuentaActual.respuesta };
-        emitir('fallo', { ms: 0, motivo: 'incorrecta' });
+        entrarRevisionErrorCalma(cuentaActual.respuesta);
         return { valida: true, acierto: false, pasoIntermedio: false, etapaForma: 'final', motivo: 'incorrecta', ms: 0, velas, fase };
       }
 
@@ -828,12 +855,15 @@ export function crearSesion(opciones = {}) {
     }
 
     if (modo === 'calma' && fase === 'combate') {
+      if (esCocienteSinResto(texto, valor)) {
+        return { valida: false, faltaResto: true, motivo: 'falta_resto' };
+      }
       const acierto = puerta.entrada.igual(valor, cuentaActual.respuesta);
-      intentoResuelto = true;
-      esperandoContinuar = true;
-      estadoReloj = 'mostrando';
-      const tecId = cuentaActual.tecnica;
       if (acierto) {
+        intentoResuelto = true;
+        esperandoContinuar = true;
+        estadoReloj = 'mostrando';
+        const tecId = cuentaActual.tecnica;
         statsTecnica[tecId].aciertos += 1;
         aciertosCalma += 1;
         tecnicaAnteriorCalma = tecId;
@@ -841,10 +871,8 @@ export function crearSesion(opciones = {}) {
         emitir('acierto', { ms: 0, motivo: null });
         return { valida: true, acierto: true, motivo: null, ms: 0, velas, fase };
       }
-      // En calma un fallo no consume velas, no usa programarRepaso y no pierde avance
-      statsTecnica[tecId].fallos += 1;
-      ultimoResultado = { acierto: false, motivo: 'incorrecta', ms: 0, respuesta: cuentaActual.respuesta };
-      emitir('fallo', { ms: 0, motivo: 'incorrecta' });
+      // En calma un fallo no consume velas, no usa programarRepaso y entra a revisión paso a paso manual
+      entrarRevisionErrorCalma(cuentaActual.respuesta);
       return { valida: true, acierto: false, motivo: 'incorrecta', ms: 0, velas, fase };
     }
 
@@ -858,12 +886,35 @@ export function crearSesion(opciones = {}) {
     return { valida: false, motivo: null };
   }
 
+  function avanzarPasoError() {
+    if (modo !== 'calma' || !revisandoErrorCalma || estadoReloj === 'pausa') {
+      return obtenerEstado();
+    }
+    const total = cuentaActual?.pasos?.length || 0;
+    if (pasoErrorCalmaIdx < total - 1) {
+      pasoErrorCalmaIdx += 1;
+      emitir('paso_error', { ms: 0, motivo: null, pasoIdx: pasoErrorCalmaIdx });
+      return obtenerEstado();
+    }
+    // Ya estaba en el último paso: pasa a una cuenta parecida en el mismo puesto
+    revisandoErrorCalma = false;
+    pasoErrorCalmaIdx = 0;
+    return continuar();
+  }
+
   function continuar() {
     if (!esperandoContinuar || estadoReloj === 'pausa') return obtenerEstado();
+    if (modo === 'calma' && revisandoErrorCalma) {
+      return avanzarPasoError();
+    }
     esperandoContinuar = false;
 
     if (modo === 'calma') {
       if (fase === 'forma') {
+        if (ultimoResultado && !ultimoResultado.acierto) {
+          prepararPuestoCalma(aciertosCalma, { esReintento: true });
+          return obtenerEstado();
+        }
         if (aciertosCalma < GUIADAS_CALMA) {
           prepararPuestoCalma(aciertosCalma);
         } else {
@@ -1003,6 +1054,11 @@ export function crearSesion(opciones = {}) {
       maxRondaCalma: MAX_RONDA_CALMA,
       aciertosCalma,
       etapaFormaCalma: modo === 'calma' && fase === 'forma' ? etapaFormaCalma : null,
+      revisandoError: modo === 'calma' && revisandoErrorCalma,
+      esperandoSiguientePaso: modo === 'calma' && revisandoErrorCalma && pasoErrorCalmaIdx < ((cuentaActual?.pasos?.length || 1) - 1),
+      esperandoParecida: modo === 'calma' && revisandoErrorCalma && pasoErrorCalmaIdx >= ((cuentaActual?.pasos?.length || 1) - 1),
+      pasoErrorIdx: modo === 'calma' && revisandoErrorCalma ? pasoErrorCalmaIdx : null,
+      totalPasosError: modo === 'calma' && revisandoErrorCalma ? (cuentaActual?.pasos?.length || 0) : null,
       respuestaEsperada: respuestaEsperadaActual(),
       cambioTecnica: modo === 'calma' ? cambioTecnicaCalma : false,
       escalon: cuentaActual ? (cuentaActual.escalon ?? 1) : null,
@@ -1042,6 +1098,7 @@ export function crearSesion(opciones = {}) {
     irASeleccion,
     listoParaEscribir,
     responder,
+    avanzarPasoError,
     continuar,
     saltarForma,
     pausar,

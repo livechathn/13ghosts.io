@@ -74,6 +74,7 @@ const dom = {
   btnSaltarForma: document.getElementById('btn-saltar-forma'),
   keypad: document.getElementById('keypad'),
   opcionesDias: document.getElementById('opciones-dias'),
+  btnSiguientePaso: document.getElementById('btn-siguiente-paso'),
   panelPausa: document.getElementById('panel-pausa'),
   btnReanudar: document.getElementById('btn-reanudar'),
   btnCambiarModoPausa: document.getElementById('btn-cambiar-modo-pausa'),
@@ -529,9 +530,7 @@ function presentarCuentaActual() {
       const tieneResto = esCociente && cuentaRef.respuesta && cuentaRef.respuesta.r > 0;
       const mostrarGuiaResto = tieneResto && restoExplicadoEnPuerta !== puertaRef.id;
       const fraseCalmaCuenta = () => {
-        if (mostrarGuiaResto) {
-          return cuentaRef.texto === '17 ÷ 5' ? T().divisionRestoAlterno : T().divisionResto;
-        }
+        if (mostrarGuiaResto) return T().divisionResto;
         if (esCociente && cuentaRef.respuesta && cuentaRef.respuesta.r === 0 && st.puestoCombate <= 3) {
           return T().divisionExacta;
         }
@@ -627,16 +626,25 @@ function actualizarHUD() {
   dom.fuentesNota.hidden = st.fase !== 'seleccion';
 
   const enJuego = st.fase === 'forma' || st.fase === 'combate' || st.fase === 'forma_repaso' || st.fase === 'guardian';
+  const revisandoErr = Boolean(st.revisandoError);
   controles.setOpcionesHabilitadas(debeHabilitarOpciones({
     fase: st.fase,
     tipoEntrada: st.puertaObj?.entrada?.tipo,
     estadoReloj: st.estadoReloj,
-    esperandoContinuar: st.esperandoContinuar,
+    esperandoContinuar: st.esperandoContinuar || revisandoErr,
     animando: Boolean(animTimer || animSuspendidaCb),
   }));
   dom.panelPortada.hidden = st.fase !== 'portada';
   dom.panelSeleccion.hidden = st.fase !== 'seleccion';
   dom.panelEntrada.hidden = !enJuego || st.estadoReloj === 'pausa';
+  if (dom.btnSiguientePaso) {
+    dom.btnSiguientePaso.hidden = !revisandoErr;
+    dom.btnSiguientePaso.textContent = st.esperandoParecida ? textos.calmaTrasPasos : textos.siguientePaso;
+  }
+  const esOpcion = st.puertaObj?.entrada?.tipo === 'opcion';
+  if (dom.entradaFila) dom.entradaFila.hidden = esOpcion || revisandoErr;
+  if (dom.keypad) dom.keypad.hidden = esOpcion || revisandoErr;
+  if (dom.opcionesDias) dom.opcionesDias.hidden = !esOpcion || revisandoErr;
   dom.panelPausa.hidden = st.estadoReloj !== 'pausa';
   dom.panelFin.hidden = st.fase !== 'fin';
   // Sonido e idioma siempre visibles (también en portada); estado izquierdo oculto en portada
@@ -794,6 +802,44 @@ function sincronizarTodo() {
   presentarCuentaActual();
 }
 
+function mostrarPasoErrorCalma() {
+  cancelarAnimacion();
+  const st = sesion.obtenerEstado();
+  if (!st.revisandoError || !st.cuenta) return;
+  const pasos = st.cuenta.pasos || [];
+  const idx = st.pasoErrorIdx ?? 0;
+  const paso = pasos[idx];
+  mostrarCuentaRef(() => textoCuenta(st.cuenta));
+  if (vista && paso) {
+    vista.mostrarPaso(paso, { duracion: 0.25, mostrarHueco: false });
+  }
+  const puertaRef = st.puertaObj;
+  if (paso) {
+    fijarFrase(() => textoPaso(puertaRef, idioma, paso));
+  } else {
+    fijarFrase(() => T().falloCalma);
+  }
+  if (idx === 0) {
+    anunciarLector(() => T().falloCalma);
+  }
+  actualizarHUD();
+  if (dom.btnSiguientePaso && !dom.btnSiguientePaso.hidden) {
+    dom.btnSiguientePaso.focus({ preventScroll: true });
+  }
+}
+
+function avanzarPasoErrorUI() {
+  const antes = sesion.obtenerEstado();
+  if (!antes.revisandoError || antes.estadoReloj === 'pausa') return antes;
+  const st = sesion.avanzarPasoError();
+  if (st.revisandoError) {
+    mostrarPasoErrorCalma();
+  } else {
+    sincronizarTodo();
+  }
+  return st;
+}
+
 function manejarResolucion(res) {
   const st = sesion.obtenerEstado();
   const textos = T();
@@ -808,7 +854,14 @@ function manejarResolucion(res) {
         vista.mostrarPaso(pasoHueco, { duracion: 0.25, mostrarHueco: false });
       }
       const stSnap = sesion.obtenerEstado();
-      fijarFrase(() => fraseSegundoPasoGuiado(stSnap));
+      const esCociente = stSnap.puertaObj?.entrada?.tipo === 'cociente';
+      const tieneResto = esCociente && stSnap.cuenta?.respuesta && stSnap.cuenta.respuesta.r > 0;
+      if (tieneResto && restoExplicadoEnPuerta !== stSnap.puerta) {
+        restoExplicadoEnPuerta = stSnap.puerta;
+        fijarFrase(() => T().divisionResto);
+      } else {
+        fijarFrase(() => fraseSegundoPasoGuiado(stSnap));
+      }
       controles.limpiar();
       controles.enfocar();
       actualizarHUD();
@@ -848,18 +901,22 @@ function manejarResolucion(res) {
     });
   } else {
     sonido.tocarFallo(res.motivo === 'tiempo');
+    if (st.modo === 'calma') {
+      // En calma (guiadas y libres): nunca embiste ni hay golpe rojo; los pasos avanzan manualmente sin timeout
+      dom.input.disabled = true;
+      dom.btnConfirmar.disabled = true;
+      controles.setOpcionesHabilitadas(false);
+      mostrarPasoErrorCalma();
+      return;
+    }
+
     if (st.fase === 'forma' || st.fase === 'forma_repaso') {
       const pasoHueco = st.huecoForma?.paso;
       const puertaRef = st.puertaObj;
-      if (st.modo === 'calma' && res.etapaForma === 'final') {
-        const stSnap = sesion.obtenerEstado();
-        fijarFrase(() => `${fraseSegundoPasoGuiado(stSnap)} · ${T().formaError}`);
-      } else {
-        fijarFrase(() => {
-          const preg = esPrimeraSumaFija(st) ? T().primeraSumaHueco : textoPregunta(puertaRef, idioma, pasoHueco);
-          return preg ? `${preg} · ${T().formaError}` : T().formaError;
-        });
-      }
+      fijarFrase(() => {
+        const preg = textoPregunta(puertaRef, idioma, pasoHueco);
+        return preg ? `${preg} · ${T().formaError}` : T().formaError;
+      });
       controles.limpiar();
       controles.enfocar();
       return;
@@ -871,31 +928,6 @@ function manejarResolucion(res) {
     const respObj = st.cuenta.respuesta;
     const puertaRef = st.puertaObj;
     const fmtResp = () => (puertaRef.entrada.formato ? puertaRef.entrada.formato(respObj, idioma) : String(respObj));
-
-    if (st.modo === 'calma') {
-      // En calma nunca embiste ni hay golpe rojo: el error enseña y vuelve otra parecida
-      fijarFrase(() => T().falloCalma);
-      actualizarHUD();
-      cancelarAnimacion();
-      const iniciarExplicacionCalma = () => {
-        if (sesion.obtenerEstado().estadoReloj === 'pausa') {
-          animSuspendidaCb = iniciarExplicacionCalma;
-          return;
-        }
-        mostrarCuentaRef(() => textoCuenta(st.cuenta));
-        correrPasos(st.cuenta, {
-          duracionTotalMs: Math.min(3400, Math.max(1800, st.cuenta.pasos.length * 800)),
-          incluirFrases: true,
-          alTerminar: () => {
-            sesion.continuar();
-            sincronizarTodo();
-          },
-        });
-      };
-      animSaltarCb = iniciarExplicacionCalma;
-      programarAnimacion(iniciarExplicacionCalma, 320);
-      return;
-    }
 
     // Consecuencia visible: el fantasma embiste, la pantalla acusa el golpe, la vela suelta humo y todo se frena antes de explicar
     if (vista && vista.embestir) vista.embestir();
@@ -987,6 +1019,11 @@ function manejarConfirmar() {
     return;
   }
 
+  if (st.revisandoError) {
+    avanzarPasoErrorUI();
+    return;
+  }
+
   if (animSaltarCb) {
     animSaltarCb();
     return;
@@ -1001,6 +1038,11 @@ function manejarConfirmar() {
   const valorCrudo = dom.input.value;
   const res = sesion.responder(valorCrudo);
   if (!res.valida) {
+    if (res.faltaResto) {
+      fijarFrase(() => T().faltaRestoCalma);
+      controles.enfocar();
+      return;
+    }
     if (st.modo === 'calma') {
       const vacia = !valorCrudo || !valorCrudo.trim();
       const tipo = st.puertaObj?.entrada?.tipo;
@@ -1073,6 +1115,14 @@ dom.btnJugar.addEventListener('click', () => {
 });
 
 dom.btnConfirmar.addEventListener('click', manejarConfirmar);
+
+if (dom.btnSiguientePaso) {
+  dom.btnSiguientePaso.addEventListener('click', () => {
+    sonido.desbloquear();
+    sonido.tocarTecla();
+    avanzarPasoErrorUI();
+  });
+}
 
 dom.btnSaltarForma.addEventListener('click', () => {
   sonido.desbloquear();
@@ -1225,7 +1275,11 @@ if (modoPrueba) {
       if (r.valida) manejarResolucion(r);
       return r;
     },
+    siguientePaso: () => avanzarPasoErrorUI(),
     continuar: () => {
+      if (sesion.obtenerEstado().revisandoError) {
+        return avanzarPasoErrorUI();
+      }
       if (animSaltarCb) animSaltarCb();
       else { sesion.continuar(); sincronizarTodo(); }
       return sesion.obtenerEstado();
