@@ -85,21 +85,25 @@ test('reloj: solo corre en respondiendo, pausa congela, y desde el instante lím
   assert.equal(sesion.tick(), null);
 
   // Ahora sí arranca
-  sesion.listoParaEscribir();
-  reloj.avanzar(5000);
-  assert.equal(sesion.obtenerEstado().transcurridoMs, 5000);
+  assert.equal(sesion.listoParaEscribir(), true);
+  reloj.avanzar(9000);
+  assert.equal(sesion.obtenerEstado().transcurridoMs, 9000);
+
+  // Llamar listoParaEscribir() de nuevo estando en 'respondiendo' NO reinicia el reloj
+  assert.equal(sesion.listoParaEscribir(), false);
+  assert.equal(sesion.obtenerEstado().transcurridoMs, 9000);
 
   // Pausa congela el reloj
   assert.equal(sesion.pausar(), true);
   assert.equal(sesion.obtenerEstado().estadoReloj, 'pausa');
   reloj.avanzar(90000);
-  assert.equal(sesion.obtenerEstado().transcurridoMs, 5000);
+  assert.equal(sesion.obtenerEstado().transcurridoMs, 9000);
   assert.equal(sesion.tick(), null);
 
-  // Reanudar retoma desde 5000 ms
+  // Reanudar retoma desde 9000 ms
   assert.equal(sesion.reanudar(), true);
   assert.equal(sesion.obtenerEstado().estadoReloj, 'respondiendo');
-  reloj.avanzar(PLAZO_INICIAL_MS - 5000); // exactamente en el instante límite (20000 ms)
+  reloj.avanzar(PLAZO_INICIAL_MS - 9000); // exactamente en el instante límite (20000 ms)
 
   // Aunque mande la respuesta correcta justo en el límite, gana el tiempo agotado
   const respCorrecta = String(sesion.obtenerEstado().cuenta.respuesta);
@@ -186,44 +190,37 @@ test('repaso: fallo en puesto p programa misma técnica/nivel 3 puestos después
   assert.equal(stG.colaRepasoPendiente, 0);
 });
 
-test('ritmo: plazo = 1.8 * mediana(5 aciertos combate), sube nivel con 3 rápidos, baja con 2 fallos; repasos/Guardián no alimentan ritmo', () => {
+test('ritmo v3: no adapta plazo antes de 3 aciertos, jugador rápido llega a nivel 3+, persiste al repetir puerta y Guardián no alimenta ritmo', () => {
   const reloj = crearRelojFalso(0);
   const sesion = crearSesion({ ahora: reloj.ahora, semilla: 55 });
   sesion.jugar();
   sesion.saltarForma();
 
-  // 5 aciertos rápidos (3000 ms) en combate -> mediana 3000 -> 1.8*3000 = 5400 ms
-  for (let p = 1; p <= 5; p++) {
+  // Tras 1 y 2 aciertos rápidos, el plazo base (nivel 1) NO se adapta aún (< 3 aciertos)
+  for (let p = 1; p <= 2; p++) {
     sesion.listoParaEscribir();
-    reloj.avanzar(3000);
-    const r = sesion.responder(String(sesion.obtenerEstado().cuenta.respuesta));
-    assert.equal(r.acierto, true);
+    reloj.avanzar(2000);
+    assert.equal(sesion.responder(String(sesion.obtenerEstado().cuenta.respuesta)).acierto, true);
+    sesion.continuar();
+    assert.equal(sesion.obtenerEstado().plazoMs, PLAZO_INICIAL_MS);
+  }
+
+  // A partir del 3er acierto ya se adapta el plazo y un jugador constante y rápido sube a nivel 3 o 4 en la partida
+  for (let p = 3; p <= TOTAL_PUESTOS; p++) {
+    sesion.listoParaEscribir();
+    reloj.avanzar(1200);
+    assert.equal(sesion.responder(String(sesion.obtenerEstado().cuenta.respuesta)).acierto, true);
     sesion.continuar();
   }
-  assert.equal(sesion.obtenerEstado().plazoMs, 5400);
 
-  // Comprobamos tope inferior (4000 ms) con aciertos ultrarrápidos (500 ms)
-  for (let p = 6; p <= 10; p++) {
-    sesion.listoParaEscribir();
-    reloj.avanzar(500);
-    sesion.responder(String(sesion.obtenerEstado().cuenta.respuesta));
-    sesion.continuar();
-  }
-  assert.equal(sesion.obtenerEstado().plazoMs, PLAZO_MIN_MS);
-
-  // Al menos una técnica alcanzó 3 aciertos seguidos < 60% y subió a nivel 2
+  assert.ok(sesion.obtenerEstado().plazoMs < PLAZO_INICIAL_MS, 'El plazo debe adaptarse desde el 3er acierto');
   const niveles = sesion.obtenerEstado().niveles;
-  assert.ok(Object.values(niveles).some((nv) => nv >= 2), `Esperaba subida de nivel: ${JSON.stringify(niveles)}`);
+  assert.ok(
+    Object.values(niveles).some((nv) => nv >= 3),
+    `Un jugador rápido debe ver nivel 3 o más en una partida: ${JSON.stringify(niveles)}`,
+  );
 
-  // Terminar combate (puestos 11 y 12)
-  for (let p = 11; p <= 12; p++) {
-    sesion.listoParaEscribir();
-    reloj.avanzar(500);
-    sesion.responder(String(sesion.obtenerEstado().cuenta.respuesta));
-    sesion.continuar();
-  }
-
-  // En Guardián, un acierto lento NO debe modificar plazoMs del ritmo
+  // En Guardián, un acierto lento NO modifica plazoMs del ritmo
   const plazoAntesGuardian = sesion.obtenerEstado().plazoMs;
   assert.equal(sesion.obtenerEstado().fase, 'guardian');
   sesion.listoParaEscribir();
@@ -231,6 +228,11 @@ test('ritmo: plazo = 1.8 * mediana(5 aciertos combate), sube nivel con 3 rápido
   sesion.responder(String(sesion.obtenerEstado().cuenta.respuesta));
   sesion.continuar();
   assert.equal(sesion.obtenerEstado().plazoMs, plazoAntesGuardian);
+
+  // Al repetir la misma puerta en la misma visita se empieza en los niveles alcanzados
+  const nivelesAlcanzados = { ...sesion.obtenerEstado().niveles };
+  sesion.jugar();
+  assert.deepEqual(sesion.obtenerEstado().niveles, nivelesAlcanzados);
 });
 
 test('Guardián cae con 5 seguidos, fallo reinicia racha sin reiniciar combate, comparación honesta y cero cuentas repetidas', () => {

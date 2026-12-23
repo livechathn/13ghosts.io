@@ -158,7 +158,7 @@ function pasosParejas(cuenta) {
   const pasos = [
     { clave: 'suma.parejas.inicio', datos: { a, b }, fichas: fichas0, hueco: null },
     { clave: 'suma.parejas.juntar', datos: { a, b }, fichas: fichas1, hueco: null },
-    { clave: 'suma.parejas.cerrar', datos: { a, b, sumaPar }, fichas: fichas2, hueco: 'par_sum' },
+    { clave: 'suma.parejas.cerrar', pregunta: 'suma.parejas.cerrar.pregunta', datos: { a, b, sumaPar }, fichas: fichas2, hueco: 'par_sum' },
   ];
 
   // Si hay más de un resto, sumamos el resto en un paso intermedio para claridad
@@ -246,7 +246,8 @@ function pasosDecena(cuenta) {
     },
     {
       clave: 'suma.decena.ajustado',
-      datos: { aRed, bComp },
+      pregunta: 'suma.decena.ajustado.pregunta',
+      datos: { aRed, bComp, b, falta },
       fichas: [
         { id: 'a1', txt: String(aRed), rol: 'apoyo', neg: false, de: ['a0', 'f_mas'], fila: 0, col: 0, grupo: 'a' },
         { id: 'op2', txt: '+', rol: 'op', neg: false, fila: 0, col: 1, grupo: 'op' },
@@ -321,16 +322,18 @@ function pasosIzquierda(cuenta) {
     const remId = `rem${etapa}`;
 
     if (nuevoRem > 0) {
-      pasos.push({
+      const pasoTramo = {
         clave: 'suma.izquierda.tramo',
-        datos: { parte, acumulado: nuevoAcc, restante: nuevoRem },
+        datos: { parte, acumAnterior: acumulado, acumulado: nuevoAcc, restante: nuevoRem },
         fichas: [
           { id: accId, txt: String(nuevoAcc), rol: 'apoyo', neg: false, de: [prevAccId, prevRemId], fila: 0, col: 0, grupo: 'acc' },
           { id: `op${etapa}`, txt: '+', rol: 'op', neg: false, fila: 0, col: 1, grupo: 'op' },
           { id: remId, txt: String(nuevoRem), rol: 'dato', neg: false, de: [prevRemId], fila: 0, col: 2, grupo: 'rem' },
         ],
         hueco: etapa === 1 ? accId : null,
-      });
+      };
+      if (etapa === 1) pasoTramo.pregunta = 'suma.izquierda.tramo.pregunta';
+      pasos.push(pasoTramo);
       acumulado = nuevoAcc;
       restante = nuevoRem;
       prevAccId = accId;
@@ -379,12 +382,15 @@ const puertaSuma = {
         'suma.parejas.inicio': 'Localiza la pareja que suma 10 en las unidades.',
         'suma.parejas.juntar': 'Acerca {a} y {b} para cerrar decena.',
         'suma.parejas.cerrar': '{a} + {b} = {sumaPar}.',
+        'suma.parejas.cerrar.pregunta': '¿Cuánto suman {a} + {b}?',
         'suma.parejas.resto': 'Agrupa el resto: {sumaPar} + {sumaResto}.',
         'suma.decena.inicio': 'Redondea {a} a la decena más cercana.',
         'suma.decena.prestar': 'Pasa {falta} de {b} hacia {a}.',
         'suma.decena.ajustado': 'Queda {aRed} + {bComp}.',
+        'suma.decena.ajustado.pregunta': 'Al quitar {falta} a {b}, ¿cuánto queda?',
         'suma.izquierda.inicio': 'Empieza por la cifra de mayor valor.',
         'suma.izquierda.tramo': 'Suma {parte} → {acumulado}, falta {restante}.',
+        'suma.izquierda.tramo.pregunta': 'Suma {parte} a {acumAnterior}: ¿cuánto da?',
         'suma.final': 'Resultado: {resultado}.',
       },
     },
@@ -410,12 +416,15 @@ const puertaSuma = {
         'suma.parejas.inicio': 'Spot the pair whose ones add to 10.',
         'suma.parejas.juntar': 'Bring {a} and {b} together.',
         'suma.parejas.cerrar': '{a} + {b} = {sumaPar}.',
+        'suma.parejas.cerrar.pregunta': 'What is {a} + {b}?',
         'suma.parejas.resto': 'Combine the rest: {sumaPar} + {sumaResto}.',
         'suma.decena.inicio': 'Round {a} up to the nearest ten.',
         'suma.decena.prestar': 'Move {falta} from {b} into {a}.',
         'suma.decena.ajustado': 'Now add {aRed} + {bComp}.',
+        'suma.decena.ajustado.pregunta': 'Take {falta} from {b} — what is left?',
         'suma.izquierda.inicio': 'Start from the highest place value.',
         'suma.izquierda.tramo': 'Add {parte} → {acumulado}, {restante} left.',
+        'suma.izquierda.tramo.pregunta': 'Add {parte} to {acumAnterior}: what do you get?',
         'suma.final': 'Result: {resultado}.',
       },
     },

@@ -78,6 +78,9 @@ export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegir
       }));
       renderFichas(fichas, null);
     },
+    ocultarCuenta(oculta) {
+      fichasEl.hidden = Boolean(oculta);
+    },
     mostrarPaso(paso, { mostrarHueco = false } = {}) {
       if (!paso || !paso.fichas) return;
       renderFichas(paso.fichas, mostrarHueco ? paso.hueco : null);

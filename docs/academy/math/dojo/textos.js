@@ -104,3 +104,11 @@ export function textoPaso(puerta, idioma, paso) {
   const tpl = pack?.pasos?.[paso.clave] || '';
   return interpolar(tpl, paso.datos || {});
 }
+
+export function textoPregunta(puerta, idioma, paso) {
+  if (!puerta || !paso) return '';
+  const pack = puerta.textos[idioma] || puerta.textos.es;
+  const clave = paso.pregunta || paso.clave;
+  const tpl = pack?.pasos?.[clave] || '';
+  return interpolar(tpl, paso.datos || {});
+}

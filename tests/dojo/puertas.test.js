@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { crearRng } from '../../docs/academy/math/dojo/motor/azar.js';
 import { PUERTAS, puertaPorId, puertasAbiertas, puertasSelladas } from '../../docs/academy/math/dojo/motor/registro.js';
+import { textoPregunta } from '../../docs/academy/math/dojo/textos.js';
 import puertaSuma from '../../docs/academy/math/dojo/puertas/suma.js';
 import puertaResta from '../../docs/academy/math/dojo/puertas/resta.js';
 
@@ -72,9 +73,72 @@ test('resta.base con ceros finales: 1000 − 350 = 650 aplica 10 al 5 y conserva
   cuenta.pasos = tecBase.pasos(cuenta);
   const pasoNueves = cuenta.pasos[1];
   assert.deepEqual(pasoNueves.fichas.map((f) => f.txt), ['9−3', '10−5', '0']);
+  // Cada resta suelta en la fila tiene grupo distinto
+  const gruposBase = pasoNueves.fichas.map((f) => f.grupo);
+  assert.equal(new Set(gruposBase).size, gruposBase.length);
   const ultimo = cuenta.pasos[cuenta.pasos.length - 1];
   assert.equal(ultimo.fichas.length, 1);
   assert.equal(ultimo.fichas[0].txt, '650');
+});
+
+test('resta.multiplo incluye paso intermedio 9−d / 10−d con grupos distintos por resta suelta', () => {
+  const tecMult = puertaResta.tecnicas.find((t) => t.id === 'multiplo');
+  const cuenta = {
+    id: 'resta.multiplo:test',
+    puerta: 'resta',
+    tecnica: 'multiplo',
+    nivel: 2,
+    seed: 1,
+    datos: { a: 4000, b: 357, k: 4, exp: 3, prefijo: 3, complemento: 643 },
+    texto: '4000 − 357',
+    respuesta: 3643,
+    pasos: [],
+  };
+  cuenta.pasos = tecMult.pasos(cuenta);
+  const pasoNueves = cuenta.pasos.find((p) => p.clave === 'resta.multiplo.nueves');
+  assert.ok(pasoNueves, 'Falta paso intermedio resta.multiplo.nueves');
+  const restas = pasoNueves.fichas.filter((f) => f.id.startsWith('m'));
+  assert.deepEqual(restas.map((f) => f.txt), ['9−3', '9−5', '10−7']);
+  assert.equal(new Set(restas.map((f) => f.grupo)).size, restas.length);
+});
+
+test('resta.vinculum.resolver no niega dos veces (neg:false en p_neg)', () => {
+  const tecVinc = puertaResta.tecnicas.find((t) => t.id === 'vinculum');
+  const rng = crearRng(2026);
+  for (let i = 0; i < 100; i++) {
+    const base = tecVinc.generar(rng, (i % 4) + 1);
+    const cuenta = { id: `v:${i}`, puerta: 'resta', tecnica: 'vinculum', nivel: (i % 4) + 1, seed: i, ...base, pasos: [] };
+    const pasos = tecVinc.pasos(cuenta);
+    const pasoResolver = pasos.find((p) => p.clave === 'resta.vinculum.resolver');
+    assert.ok(pasoResolver);
+    assert.equal(pasoResolver.fichas.some((f) => f.neg === true), false, `Doble negación en ${base.texto}`);
+  }
+});
+
+test('pasos con hueco tienen frase pregunta que no regala la respuesta', () => {
+  for (const puerta of [puertaSuma, puertaResta]) {
+    for (const tec of puerta.tecnicas) {
+      const rng = crearRng(909 + tec.id.length);
+      for (let i = 0; i < 60; i++) {
+        const base = tec.generar(rng, (i % 4) + 1);
+        const cuenta = { id: `${puerta.id}.${tec.id}:${i}`, puerta: puerta.id, tecnica: tec.id, nivel: (i % 4) + 1, seed: i, ...base, pasos: [] };
+        const pasos = tec.pasos(cuenta);
+        const pasoHueco = pasos.find((p) => p.hueco !== null);
+        assert.ok(pasoHueco && pasoHueco.pregunta, `Falta pregunta en ${puerta.id}.${tec.id}`);
+        const fichaHueco = pasoHueco.fichas.find((f) => f.id === pasoHueco.hueco);
+        const valorStr = fichaHueco.txt;
+        const numerosEnCuenta = new Set(base.texto.match(/\d+/g) || []);
+        for (const lang of ['es', 'en']) {
+          const frase = textoPregunta(puerta, lang, pasoHueco);
+          assert.ok(frase.length > 0, `Pregunta vacía en ${lang} para ${pasoHueco.pregunta}`);
+          if (!numerosEnCuenta.has(valorStr) && valorStr.length >= 2) {
+            const reVal = new RegExp(`\\b${valorStr}\\b`);
+            assert.equal(reVal.test(frase), false, `La pregunta (${lang}) regala el hueco "${valorStr}": "${frase}"`);
+          }
+        }
+      }
+    }
+  }
 });
 
 for (const puerta of [puertaSuma, puertaResta]) {

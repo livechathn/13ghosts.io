@@ -6,7 +6,7 @@
 
 import { crearSesion } from './motor/sesion.js';
 import { PUERTAS, puertasAbiertas } from './motor/registro.js';
-import { TEXTOS, interpolar, textoPaso } from './textos.js';
+import { TEXTOS, interpolar, textoPaso, textoPregunta } from './textos.js';
 import { crearSonido } from './arena/sonido.js';
 import { montarControles } from './arena/controles.js';
 import { montarSimple } from './arena/simple.js';
@@ -56,6 +56,7 @@ const sonido = crearSonido();
 let vista = null;
 let animTimer = null;
 let animSaltarCb = null;
+let fraseAntesDePausa = '';
 let relojInterval = null;
 
 function cancelarAnimacion() {
@@ -199,7 +200,7 @@ function correrFormaHastaHueco(st) {
     cancelarAnimacion();
     const pasoHueco = cuenta.pasos[info.indicePaso];
     if (vista) vista.mostrarPaso(pasoHueco, { duracion: 0.25, mostrarHueco: true });
-    fijarFrase(textoPaso(st.puertaObj, idioma, pasoHueco) || T().formaGuia);
+    fijarFrase(textoPregunta(st.puertaObj, idioma, pasoHueco) || T().formaGuia);
     habilitarEscritura();
   };
   animSaltarCb = abrirHueco;
@@ -385,7 +386,12 @@ function manejarResolucion(res) {
       vista.cortar(trazo);
       vista.fijarRacha(st.fase === 'guardian' ? st.rachaGuardian * 1.4 : st.rachaCombate);
     }
-    fijarFrase(textos.aciertoFrase);
+    if (st.fase === 'forma' || st.fase === 'forma_repaso') {
+      const pasoHueco = st.huecoForma?.paso;
+      fijarFrase(textoPaso(st.puertaObj, idioma, pasoHueco) || textos.aciertoFrase);
+    } else {
+      fijarFrase(textos.aciertoFrase);
+    }
     actualizarHUD();
 
     // Los pasos corren en < 1.2 s (950 ms) sin frenar el siguiente
@@ -446,6 +452,8 @@ function manejarConfirmar() {
 
   if (st.estadoReloj === 'pausa') {
     sesion.reanudar();
+    if (vista) vista.ocultarCuenta(false);
+    if (fraseAntesDePausa) fijarFrase(fraseAntesDePausa);
     actualizarHUD();
     controles.enfocar();
     return;
@@ -477,10 +485,14 @@ function manejarEscape() {
   }
   if (st.estadoReloj === 'pausa') {
     sesion.reanudar();
+    if (vista) vista.ocultarCuenta(false);
+    if (fraseAntesDePausa) fijarFrase(fraseAntesDePausa);
     actualizarHUD();
     controles.enfocar();
   } else {
+    fraseAntesDePausa = dom.frase.textContent;
     sesion.pausar();
+    if (vista) vista.ocultarCuenta(true);
     fijarFrase(T().pausaFrase);
     actualizarHUD();
   }
@@ -508,7 +520,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     const st = sesion.obtenerEstado();
     if (st.fase === 'combate' || st.fase === 'guardian') {
+      fraseAntesDePausa = dom.frase.textContent;
       if (sesion.pausar()) {
+        if (vista) vista.ocultarCuenta(true);
         fijarFrase(T().pausaFrase);
         actualizarHUD();
       }
@@ -538,6 +552,8 @@ dom.btnPausa.addEventListener('click', manejarEscape);
 
 dom.btnReanudar.addEventListener('click', () => {
   sesion.reanudar();
+  if (vista) vista.ocultarCuenta(false);
+  if (fraseAntesDePausa) fijarFrase(fraseAntesDePausa);
   actualizarHUD();
   controles.enfocar();
 });
@@ -597,8 +613,20 @@ if (modoPrueba) {
       else { sesion.continuar(); sincronizarTodo(); }
       return sesion.obtenerEstado();
     },
-    pausar: () => { const ok = sesion.pausar(); actualizarHUD(); return ok; },
-    reanudar: () => { const ok = sesion.reanudar(); actualizarHUD(); return ok; },
+    pausar: () => {
+      fraseAntesDePausa = dom.frase.textContent;
+      const ok = sesion.pausar();
+      if (ok && vista) vista.ocultarCuenta(true);
+      actualizarHUD();
+      return ok;
+    },
+    reanudar: () => {
+      const ok = sesion.reanudar();
+      if (ok && vista) vista.ocultarCuenta(false);
+      if (ok && fraseAntesDePausa) fijarFrase(fraseAntesDePausa);
+      actualizarHUD();
+      return ok;
+    },
   };
 }
 

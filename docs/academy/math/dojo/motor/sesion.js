@@ -12,6 +12,12 @@ export const GUARDIAN_RACHA_OBJETIVO = 5;
 export const PLAZO_INICIAL_MS = 20000;
 export const PLAZO_MIN_MS = 4000;
 export const PLAZO_MAX_MS = 25000;
+export const PESOS_NIVEL = [1, 1.6, 2.3, 3.2];
+
+export function pesoNivel(nivel) {
+  const idx = Math.max(1, Math.min(4, nivel)) - 1;
+  return PESOS_NIVEL[idx];
+}
 
 export function mediana(valores) {
   if (!valores || valores.length === 0) return null;
@@ -51,7 +57,8 @@ export function crearSesion(opciones = {}) {
   let fallosGuardian = 0;
 
   let plazoMs = PLAZO_INICIAL_MS;
-  let tiemposRitmo = []; // últimos 5 aciertos de combate normal (no Forma, no repaso, no Guardián)
+  let tiemposRitmo = []; // últimos 5 aciertos de combate normal como ms / peso(nivel)
+  const nivelesPorPuerta = new Map(); // persiste niveles alcanzados al repetir puerta en la misma visita
   let niveles = {}; // { tecnicaId: 1..4 }
   let rachaRapida = {}; // { tecnicaId: count }
   let rachaFallos = {}; // { tecnicaId: count }
@@ -112,12 +119,14 @@ export function crearSesion(opciones = {}) {
     ultimoResultado = null;
     resumenFinal = null;
 
+    const guardados = nivelesPorPuerta.get(puerta.id) || {};
     for (const tec of puerta.tecnicas) {
-      niveles[tec.id] = 1;
+      niveles[tec.id] = guardados[tec.id] || 1;
       rachaRapida[tec.id] = 0;
       rachaFallos[tec.id] = 0;
       statsTecnica[tec.id] = { aciertos: 0, fallos: 0 };
     }
+    nivelesPorPuerta.set(puerta.id, niveles);
   }
 
   inicializarContadores();
@@ -291,7 +300,9 @@ export function crearSesion(opciones = {}) {
   }
 
   function listoParaEscribir() {
-    if (!cuentaActual || intentoResuelto || estadoReloj === 'pausa') return false;
+    if (!cuentaActual || intentoResuelto || estadoReloj === 'pausa' || estadoReloj === 'respondiendo') {
+      return false;
+    }
     estadoReloj = 'respondiendo';
     if (usaReloj()) {
       inicioTramoMs = ahora();
@@ -320,27 +331,39 @@ export function crearSesion(opciones = {}) {
     return true;
   }
 
-  function recalcularPlazo() {
-    if (tiemposRitmo.length === 0) {
-      plazoMs = PLAZO_INICIAL_MS;
-      return;
+  function calcularPlazoParaNivel(nivel) {
+    const p = pesoNivel(nivel);
+    if (tiemposRitmo.length < 3) {
+      return Math.min(PLAZO_MAX_MS, Math.round(PLAZO_INICIAL_MS * p));
     }
     const med = mediana(tiemposRitmo);
-    plazoMs = clamp(Math.round(1.8 * med), PLAZO_MIN_MS, PLAZO_MAX_MS);
+    return clamp(Math.round(1.8 * med * p), Math.round(PLAZO_MIN_MS * p), PLAZO_MAX_MS);
   }
 
-  function actualizarRitmoAcierto(tecId, ms, plazoUsado) {
+  function recalcularPlazo() {
+    plazoMs = calcularPlazoParaNivel(1);
+  }
+
+  function actualizarRitmoAcierto(tecId, ms, nivelCuenta, plazoUsado) {
     // Forma, repasos y Guardián NO alimentan el ritmo
     if (fase !== 'combate' || esRepasoActual) return;
 
-    tiemposRitmo.push(ms);
+    tiemposRitmo.push(ms / pesoNivel(nivelCuenta));
     if (tiemposRitmo.length > 5) tiemposRitmo.shift();
     recalcularPlazo();
 
     rachaFallos[tecId] = 0;
-    if (ms < 0.6 * plazoUsado) {
+    const ultraRapido = ms < 0.35 * plazoUsado;
+    const rapido = ms < 0.6 * plazoUsado;
+    if (ultraRapido) {
+      rachaRapida[tecId] = 0;
+      if (niveles[tecId] < 4) {
+        niveles[tecId] += 1;
+        emitir('nivel', { ms, motivo: null, tecnica: tecId, nivel: niveles[tecId], cambio: 1 });
+      }
+    } else if (rapido) {
       rachaRapida[tecId] = (rachaRapida[tecId] || 0) + 1;
-      if (rachaRapida[tecId] >= 3) {
+      if (rachaRapida[tecId] >= 2) {
         rachaRapida[tecId] = 0;
         if (niveles[tecId] < 4) {
           niveles[tecId] += 1;
@@ -386,11 +409,11 @@ export function crearSesion(opciones = {}) {
     if (colaRepaso.has(puestoCombate)) {
       const rep = colaRepaso.get(puestoCombate);
       colaRepaso.delete(puestoCombate);
-      prepararCuenta(rep.tecnica, rep.nivel, plazoMs, true);
+      prepararCuenta(rep.tecnica, rep.nivel, calcularPlazoParaNivel(rep.nivel), true);
     } else {
       const tec = puerta.tecnicas[(puestoCombate - 1) % puerta.tecnicas.length];
       const nv = niveles[tec.id];
-      prepararCuenta(tec.id, nv, plazoMs, false);
+      prepararCuenta(tec.id, nv, calcularPlazoParaNivel(nv), false);
     }
   }
 
@@ -485,7 +508,7 @@ export function crearSesion(opciones = {}) {
         statsTecnica[tecId].aciertos += 1;
         rachaCombate += 1;
         registrarParCongelado(true, ms);
-        actualizarRitmoAcierto(tecId, ms, plazoActualMs);
+        actualizarRitmoAcierto(tecId, ms, cuentaActual.nivel, plazoActualMs);
         ultimoResultado = { acierto: true, motivo: null, ms, respuesta: cuentaActual.respuesta };
         emitir('acierto', { ms, motivo: null });
       } else {

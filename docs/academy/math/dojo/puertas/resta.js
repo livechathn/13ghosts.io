@@ -119,7 +119,7 @@ function pasosBase(cuenta) {
     })),
   ];
 
-  // Paso 1: regla 9...9, 10 (y ceros finales intactos)
+  // Paso 1: regla 9...9, 10 (y ceros finales intactos); cada resta suelta en su propio grupo
   const fichas1 = cifras.map((c, i) => ({
     id: `m${i}`,
     txt: c.regla === 0 ? '0' : `${c.regla}−${c.d}`,
@@ -128,7 +128,7 @@ function pasosBase(cuenta) {
     de: [`b${i}`],
     fila: 0,
     col: i,
-    grupo: 'm',
+    grupo: `m${i}`,
   }));
 
   // Paso 2: cifras del resultado (hueco en la última cifra distinta de cero)
@@ -152,7 +152,7 @@ function pasosBase(cuenta) {
   return [
     { clave: 'resta.base.inicio', datos: { a, b }, fichas: fichas0, hueco: null },
     { clave: 'resta.base.nueves', datos: { a, b }, fichas: fichas1, hueco: null },
-    { clave: 'resta.base.cifras', datos: { resultado: cuenta.respuesta }, fichas: fichas2, hueco: huecoId },
+    { clave: 'resta.base.cifras', pregunta: 'resta.base.cifras.pregunta', datos: { resultado: cuenta.respuesta }, fichas: fichas2, hueco: huecoId },
     pasoFinal(cuenta.respuesta, fichas2.map((f) => f.id)),
   ];
 }
@@ -196,26 +196,53 @@ function generarMultiplo(rng, nivel) {
 function pasosMultiplo(cuenta) {
   const { a, b, k, exp, prefijo, complemento } = cuenta.datos;
   const compStr = String(complemento).padStart(exp, '0');
+  const { sB, cifras } = calcularComplementoBase(exp, b);
 
+  // Paso 0: separar múltiplo k y potencia 10^exp menos las cifras de b
+  const fichas0 = [
+    { id: 'k0', txt: String(k), rol: 'dato', neg: false, fila: 0, col: 0, grupo: 'a' },
+    { id: 'z0', txt: '0'.repeat(exp), rol: 'dato', neg: false, fila: 0, col: 1, grupo: 'a' },
+    { id: 'op0', txt: '−', rol: 'op', neg: false, fila: 0, col: 2, grupo: 'op' },
+    ...sB.split('').map((ch, i) => ({
+      id: `b${i}`,
+      txt: ch,
+      rol: 'dato',
+      neg: false,
+      fila: 0,
+      col: 3 + i,
+      grupo: 'b',
+    })),
+  ];
+
+  // Paso 1: mostrar cómo se calcula el complemento (todos de 9, última no cero de 10; cada resta en su grupo)
+  const fichas1 = [
+    { id: 'k0', txt: `${k}−1`, rol: 'apoyo', neg: false, fila: 0, col: 0, grupo: 'pref' },
+    { id: 'sep1', txt: '|', rol: 'op', neg: false, fila: 0, col: 1, grupo: 'op' },
+    ...cifras.map((c, i) => ({
+      id: `m${i}`,
+      txt: c.regla === 0 ? '0' : `${c.regla}−${c.d}`,
+      rol: 'apoyo',
+      neg: false,
+      de: [`b${i}`, 'z0'],
+      fila: 0,
+      col: 2 + i,
+      grupo: `m${i}`,
+    })),
+  ];
+
+  // Paso 2: prefijo bajado en 1 + complemento ya resuelto
+  const mIds = cifras.map((_, i) => `m${i}`);
   return [
-    {
-      clave: 'resta.multiplo.inicio',
-      datos: { a, b },
-      fichas: [
-        { id: 'k0', txt: String(k), rol: 'dato', neg: false, fila: 0, col: 0, grupo: 'a' },
-        { id: 'z0', txt: '0'.repeat(exp), rol: 'dato', neg: false, fila: 0, col: 1, grupo: 'a' },
-        { id: 'op0', txt: '−', rol: 'op', neg: false, fila: 0, col: 2, grupo: 'op' },
-        { id: 'b0', txt: String(b), rol: 'dato', neg: false, fila: 0, col: 3, grupo: 'b' },
-      ],
-      hueco: null,
-    },
+    { clave: 'resta.multiplo.inicio', datos: { a, b }, fichas: fichas0, hueco: null },
+    { clave: 'resta.multiplo.nueves', datos: { k, b }, fichas: fichas1, hueco: null },
     {
       clave: 'resta.multiplo.bajar',
+      pregunta: 'resta.multiplo.bajar.pregunta',
       datos: { k, prefijo, complemento: compStr },
       fichas: [
         { id: 'k1', txt: String(prefijo), rol: 'apoyo', neg: false, de: ['k0'], fila: 0, col: 0, grupo: 'pref' },
-        { id: 'sep', txt: '|', rol: 'op', neg: false, fila: 0, col: 1, grupo: 'op' },
-        { id: 'c1', txt: compStr, rol: 'apoyo', neg: false, de: ['z0', 'b0'], fila: 0, col: 2, grupo: 'comp' },
+        { id: 'sep2', txt: '|', rol: 'op', neg: false, fila: 0, col: 1, grupo: 'op' },
+        { id: 'c1', txt: compStr, rol: 'apoyo', neg: false, de: mIds, fila: 0, col: 2, grupo: 'comp' },
       ],
       hueco: 'k1',
     },
@@ -319,15 +346,16 @@ function pasosVinculum(cuenta) {
   }
 
   const primerNeg = diffs.findIndex((v) => v < 0);
+  // Sin doble negación: aquí ya hay signo '−', así que p_neg va con neg:false
   const fichas2 = [
     { id: 'p_pos', txt: String(posVal), rol: 'dato', neg: false, de: fichas1.filter((f) => !f.neg).map((f) => f.id), fila: 0, col: 0, grupo: 'pos' },
     { id: 'op2', txt: '−', rol: 'op', neg: false, fila: 0, col: 1, grupo: 'op' },
-    { id: 'p_neg', txt: String(negVal), rol: 'apoyo', neg: true, de: fichas1.filter((f) => f.neg).map((f) => f.id), fila: 0, col: 2, grupo: 'neg' },
+    { id: 'p_neg', txt: String(negVal), rol: 'apoyo', neg: false, de: fichas1.filter((f) => f.neg).map((f) => f.id), fila: 0, col: 2, grupo: 'neg' },
   ];
 
   return [
     { clave: 'resta.vinculum.inicio', datos: { a, b }, fichas: fichas0, hueco: null },
-    { clave: 'resta.vinculum.cifras', datos: { a, b }, fichas: fichas1, hueco: `v${primerNeg}` },
+    { clave: 'resta.vinculum.cifras', pregunta: 'resta.vinculum.cifras.pregunta', datos: { a, b }, fichas: fichas1, hueco: `v${primerNeg}` },
     { clave: 'resta.vinculum.resolver', datos: { posVal, negVal }, fichas: fichas2, hueco: null },
     pasoFinal(cuenta.respuesta, ['p_pos', 'p_neg']),
   ];
@@ -367,10 +395,14 @@ const puertaResta = {
         'resta.base.inicio': 'Prepara el complemento sobre {a}.',
         'resta.base.nueves': 'Todos de 9; la última cifra distinta de cero, de 10.',
         'resta.base.cifras': 'Lee las cifras de izquierda a derecha.',
+        'resta.base.cifras.pregunta': '¿Qué cifra queda al restar de 10 la última distinta de cero?',
         'resta.multiplo.inicio': 'Separa el múltiplo de la potencia de 10.',
+        'resta.multiplo.nueves': 'Baja 1 al frente y aplica todos de 9, último no cero de 10.',
         'resta.multiplo.bajar': 'Baja {k} a {prefijo} y complementa hasta {complemento}.',
+        'resta.multiplo.bajar.pregunta': 'Al bajar 1 a {k}, ¿qué número queda al frente?',
         'resta.vinculum.inicio': 'Resta cada columna sin pedir prestado todavía.',
         'resta.vinculum.cifras': 'Las cifras con barra restan; anota la diferencia.',
+        'resta.vinculum.cifras.pregunta': 'En la columna marcada, ¿cuánto falta con barra?',
         'resta.vinculum.resolver': 'Resuelve {posVal} − {negVal}.',
         'resta.final': 'Resultado: {resultado}.',
       },
@@ -397,10 +429,14 @@ const puertaResta = {
         'resta.base.inicio': 'Prepare the complement against {a}.',
         'resta.base.nueves': 'All from 9; last non-zero digit from 10.',
         'resta.base.cifras': 'Read the digits from left to right.',
+        'resta.base.cifras.pregunta': 'What digit comes from subtracting the last non-zero digit from 10?',
         'resta.multiplo.inicio': 'Split the multiple from the power of 10.',
+        'resta.multiplo.nueves': 'Drop the lead by 1 and apply all from 9, last non-zero from 10.',
         'resta.multiplo.bajar': 'Drop {k} to {prefijo} and complement to {complemento}.',
+        'resta.multiplo.bajar.pregunta': 'Drop {k} by 1 — what number leads?',
         'resta.vinculum.inicio': 'Subtract each column without borrowing yet.',
         'resta.vinculum.cifras': 'Barred digits are negative; record each difference.',
+        'resta.vinculum.cifras.pregunta': 'In the marked column, what is the barred deficit?',
         'resta.vinculum.resolver': 'Resolve {posVal} − {negVal}.',
         'resta.final': 'Result: {resultado}.',
       },

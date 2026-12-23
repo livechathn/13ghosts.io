@@ -359,6 +359,11 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
       cifras.mostrarTextoDirecto(texto, { inmediato: reduced });
       activarLoop();
     },
+    ocultarCuenta(oculta) {
+      cifras.grupo.visible = !oculta;
+      fantasma.setVisible(!oculta && !grupoPuertas.visible);
+      activarLoop();
+    },
     mostrarPaso(paso, opciones = {}) {
       cifras.aplicarPaso(paso, { ...opciones, inmediato: reduced || opciones.inmediato });
       activarLoop();
