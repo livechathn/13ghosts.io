@@ -55,11 +55,13 @@ test('index.html tiene todos sus recursos locales y todos los IDs que usa princi
     assert.ok(html.includes(`id="${id}"`), `Falta id="${id}" en index.html`);
   }
 
-  // window.__dojo solo bajo modoPrueba y pausa antes que animSaltarCb en manejarConfirmar
+  // window.__dojo solo bajo modoPrueba, pausa antes que animSaltarCb, y reanudarUI restaura frase vacía y tiempo restante
   assert.ok(principal.includes('if (modoPrueba) {\n  window.__dojo'), 'window.__dojo debe condicionarse a ?prueba=1');
   const idxPausa = principal.indexOf("if (st.estadoReloj === 'pausa') {\n    reanudarUI();");
   const idxSaltar = principal.indexOf('if (animSaltarCb) {\n    animSaltarCb();');
   assert.ok(idxPausa > 0 && idxSaltar > idxPausa, 'En manejarConfirmar, la pausa debe comprobarse ANTES que animSaltarCb');
+  assert.ok(principal.includes('fijarFrase(fraseAntesDePausa);'), 'reanudarUI debe restaurar la frase aunque sea vacía');
+  assert.ok(principal.includes('animRestanteMs = Math.max(40'), 'suspenderAnimacion debe conservar el tiempo restante del paso');
 });
 
 test('CSS garantiza [hidden] !important y controles acotados para móvil 320px/390px', () => {

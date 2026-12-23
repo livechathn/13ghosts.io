@@ -85,6 +85,8 @@ let animTimer = null;
 let animSaltarCb = null;
 let animReanudarCb = null;
 let animSuspendidaCb = null;
+let animVenceEn = 0;
+let animRestanteMs = 0;
 let fraseAntesDePausa = '';
 let cuentaRefAntesDePausa = '';
 let velasPrevias = 3;
@@ -98,12 +100,27 @@ function cancelarAnimacion() {
   animSaltarCb = null;
   animReanudarCb = null;
   animSuspendidaCb = null;
+  animVenceEn = 0;
+  animRestanteMs = 0;
+}
+
+function programarAnimacion(fn, esperaMs) {
+  animReanudarCb = fn;
+  animVenceEn = performance.now() + esperaMs;
+  animRestanteMs = esperaMs;
+  animTimer = setTimeout(() => {
+    animTimer = null;
+    animVenceEn = 0;
+    animRestanteMs = 0;
+    fn();
+  }, esperaMs);
 }
 
 function suspenderAnimacion() {
   if (animTimer) {
     clearTimeout(animTimer);
     animTimer = null;
+    animRestanteMs = Math.max(40, Math.round(animVenceEn - performance.now()));
     animSuspendidaCb = animReanudarCb;
   }
 }
@@ -111,8 +128,9 @@ function suspenderAnimacion() {
 function reanudarAnimacion() {
   if (animSuspendidaCb) {
     const fn = animSuspendidaCb;
+    const espera = Math.max(40, animRestanteMs || 40);
     animSuspendidaCb = null;
-    fn();
+    programarAnimacion(fn, espera);
   }
 }
 
@@ -251,8 +269,7 @@ function correrPasos(cuenta, { duracionTotalMs = 950, alTerminar = null, incluir
       if (f) fijarFrase(f);
     }
     idx++;
-    animReanudarCb = siguiente;
-    animTimer = setTimeout(siguiente, porPaso);
+    programarAnimacion(siguiente, porPaso);
   }
   siguiente();
 }
@@ -295,8 +312,7 @@ function correrFormaHastaHueco(st) {
     fijarFrase(textoPaso(st.puertaObj, idioma, p));
     const esPrevioAlHueco = idx === pasosHastaHueco.length - 2;
     idx++;
-    animReanudarCb = pasoSiguiente;
-    animTimer = setTimeout(pasoSiguiente, esPrevioAlHueco ? 1250 : 760);
+    programarAnimacion(pasoSiguiente, esPrevioAlHueco ? 1250 : 760);
   }
   pasoSiguiente();
 }
@@ -564,8 +580,7 @@ function manejarResolucion(res) {
       });
     };
     animSaltarCb = iniciarExplicacion;
-    animReanudarCb = iniciarExplicacion;
-    animTimer = setTimeout(iniciarExplicacion, 460);
+    programarAnimacion(iniciarExplicacion, 460);
   }
 }
 
@@ -591,8 +606,8 @@ function reanudarUI() {
   const ok = sesion.reanudar();
   if (!ok) return false;
   if (vista) vista.ocultarCuenta(false);
-  if (cuentaRefAntesDePausa) mostrarCuentaRef(cuentaRefAntesDePausa);
-  if (fraseAntesDePausa) fijarFrase(fraseAntesDePausa);
+  mostrarCuentaRef(cuentaRefAntesDePausa);
+  fijarFrase(fraseAntesDePausa);
   actualizarHUD();
   if (animSuspendidaCb) {
     reanudarAnimacion();

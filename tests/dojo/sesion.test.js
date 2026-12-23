@@ -437,3 +437,45 @@ test('semilla nueva en cada partida normal cuando semillaFija es false, y fija c
   assert.notEqual(sem1, sem2);
 });
 
+test('una partida larga (múltiples fallos en Guardián) nunca repite una cuenta dentro de las últimas 5', () => {
+  const reloj = crearRelojFalso(0);
+  const sesion = crearSesion({ ahora: reloj.ahora, semilla: 31415 });
+  sesion.jugar();
+  sesion.saltarForma();
+
+  const ventana = [];
+  const registrar = (texto) => {
+    assert.equal(ventana.includes(texto), false, `Cuenta repetida dentro de las últimas 5: ${texto}`);
+    ventana.push(texto);
+    if (ventana.length > 5) ventana.shift();
+  };
+
+  for (let p = 1; p <= TOTAL_PUESTOS; p++) {
+    const c = sesion.obtenerEstado().cuenta;
+    registrar(c.texto);
+    sesion.listoParaEscribir();
+    reloj.avanzar(1800);
+    sesion.responder(String(c.respuesta));
+    sesion.continuar();
+  }
+
+  // En Guardián provocamos varios ciclos de 2 aciertos + 1 fallo para generar muchas cuentas seguidas
+  for (let ciclo = 0; ciclo < 4; ciclo++) {
+    for (let k = 0; k < 2; k++) {
+      const c = sesion.obtenerEstado().cuenta;
+      registrar(c.texto);
+      sesion.listoParaEscribir();
+      reloj.avanzar(1800);
+      sesion.responder(String(c.respuesta));
+      sesion.continuar();
+    }
+    const cF = sesion.obtenerEstado().cuenta;
+    registrar(cF.texto);
+    sesion.listoParaEscribir();
+    reloj.avanzar(1800);
+    sesion.responder(String(cF.respuesta + 1));
+    sesion.continuar();
+    if (sesion.obtenerEstado().fase === 'forma_repaso') sesion.saltarForma();
+  }
+});
+

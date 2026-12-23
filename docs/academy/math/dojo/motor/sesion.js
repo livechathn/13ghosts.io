@@ -202,19 +202,31 @@ export function crearSesion(opciones = {}) {
       }
     }
     if (!generada) {
-      // Si se agota el espacio de cuentas únicas, evita al menos repetir las últimas 5
-      for (let i = 0; i < 32; i++) {
-        seedUsada = ((rng.entero(1, 0x7fffffff) ^ (++contadorCuentas * 2654435761)) >>> 0) || 1;
-        const cand = tec.generar(crearRng(seedUsada), nivel);
-        if (!ultimasCinco.includes(cand.texto)) {
+      // Si se agota el espacio de cuentas únicas, busca una fuera de las últimas 5 recientes
+      let mejorCand = null;
+      let mejorSeed = 0;
+      let mejorAntiguedad = -1;
+      for (let i = 0; i < 64; i++) {
+        const sCand = ((rng.entero(1, 0x7fffffff) ^ (++contadorCuentas * 2654435761)) >>> 0) || 1;
+        const cand = tec.generar(crearRng(sCand), nivel);
+        const posReciente = ultimasCinco.lastIndexOf(cand.texto);
+        if (posReciente === -1) {
           generada = cand;
+          seedUsada = sCand;
           break;
         }
+        // Si el espacio total tuviera <= 5 cuentas posibles, nos quedamos con la menos reciente
+        const antiguedad = ultimasCinco.length - 1 - posReciente;
+        if (antiguedad > mejorAntiguedad) {
+          mejorAntiguedad = antiguedad;
+          mejorCand = cand;
+          mejorSeed = sCand;
+        }
       }
-    }
-    if (!generada) {
-      seedUsada = (++contadorCuentas * 2654435761) >>> 0;
-      generada = tec.generar(crearRng(seedUsada), nivel);
+      if (!generada) {
+        generada = mejorCand;
+        seedUsada = mejorSeed;
+      }
     }
 
     textosVistos.add(generada.texto);
