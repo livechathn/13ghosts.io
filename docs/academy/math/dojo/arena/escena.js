@@ -235,10 +235,27 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
     const h = contenedor.clientHeight || window.innerHeight;
     if (!w || !h) return;
     const aspect = w / h;
+    const vertical = aspect < 0.85;
     camera.aspect = aspect;
-    camera.fov = aspect < 0.75 ? 62 : aspect < 1.1 ? 54 : 46;
-    camera.position.z = aspect < 0.75 ? 4.1 : 3.1;
+    camera.fov = vertical ? 60 : aspect < 1.1 ? 52 : 46;
+    camera.position.z = vertical ? 4.35 : 3.1;
     camera.updateProjectionMatrix();
+
+    // En celular vertical subimos fantasma y cifras para despejar la zona de frase + entrada + teclado
+    cifras.grupo.position.y = vertical ? 1.12 : 0.42;
+    fantasma.mesh.position.y = vertical ? 0.92 : 0.18;
+    corte.grupo.position.y = vertical ? 1.05 : 0.25;
+
+    // Ancho visible real en el plano de las cifras con 14% de margen seguro
+    const distCifras = camera.position.z - cifras.grupo.position.z;
+    const visH = 2 * distCifras * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+    const visW = visH * aspect;
+    cifras.setAnchoMaximo(visW * 0.84);
+
+    // En móvil vertical escalamos el grupo de puertas para que las 2 abiertas quepan completas
+    grupoPuertas.scale.setScalar(vertical ? Math.min(1, (visW * 0.92) / 4.4) : 1);
+    grupoPuertas.position.y = vertical ? 0.85 : 0.1;
+
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     renderer.setPixelRatio(dpr);
     fantasma.setRatio(dpr);
@@ -356,7 +373,12 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
       activarLoop();
     },
     mostrarCuenta(texto) {
+      cifras.limpiar();
       cifras.mostrarTextoDirecto(texto, { inmediato: reduced });
+      activarLoop();
+    },
+    limpiarCifras() {
+      cifras.limpiar();
       activarLoop();
     },
     ocultarCuenta(oculta) {

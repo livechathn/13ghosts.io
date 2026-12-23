@@ -73,8 +73,8 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
   return { texture: tex, aspect: w / h };
 }
 
-function calcularLayout(fichas) {
-  // Agrupa por fila (default 0) y centra horizontalmente respetando el orden de lectura
+function calcularLayout(fichas, maxAncho = 5.2) {
+  // Agrupa por fila (default 0) y centra horizontalmente respetando el ancho visible real
   const filas = new Map();
   for (const f of fichas) {
     const r = f.fila ?? 0;
@@ -84,18 +84,17 @@ function calcularLayout(fichas) {
   const filasOrdenadas = [...filas.keys()].sort((a, b) => a - b);
   const posiciones = new Map();
   const totalFilas = filasOrdenadas.length;
-  const altoFila = 1.05;
+  const altoFila = 1.02;
 
   filasOrdenadas.forEach((filaKey, idxFila) => {
     const lista = filas.get(filaKey);
     const anchos = lista.map((f) => {
       const len = Math.max(1, String(f.txt).length);
-      return f.rol === 'op' ? 0.52 : Math.min(2.6, 0.62 + len * 0.42);
+      return f.rol === 'op' ? 0.46 : Math.min(2.6, 0.56 + len * 0.42);
     });
-    const gap = 0.16;
+    const gap = 0.14;
     const totalW = anchos.reduce((a, b) => a + b, 0) + gap * Math.max(0, lista.length - 1);
-    // Escala global si el renglón es muy ancho (móvil/4 cifras)
-    const escala = totalW > 5.2 ? 5.2 / totalW : 1.0;
+    const escala = totalW > maxAncho ? maxAncho / totalW : 1.0;
     let cursor = (-totalW / 2) * escala;
     const y = ((totalFilas - 1) / 2 - idxFila) * altoFila * escala;
 
@@ -105,7 +104,7 @@ function calcularLayout(fichas) {
         x: cursor + w / 2,
         y,
         z: f.rol === 'resultado' ? 0.25 : 0,
-        escala: escala * (f.rol === 'resultado' ? 1.16 : 1.0),
+        escala: escala * (f.rol === 'resultado' ? 1.14 : 1.0),
       });
       cursor += w + gap * escala;
     });
@@ -120,6 +119,9 @@ export function crearCifras(THREE) {
 
   const activas = new Map(); // id -> { mesh, tex, from, to, prog, dur, saliendo, esHueco, key }
   const geoBase = new THREE.PlaneGeometry(1, 1);
+  let anchoMaximo = 5.0;
+  let ultimoPaso = null;
+  let ultimoMostrarHueco = false;
 
   function crearEntrada(ficha, esHueco, inicioPos, destinoPos, dur) {
     const key = `${ficha.txt}|${ficha.rol}|${ficha.neg}|${esHueco}`;
@@ -156,8 +158,10 @@ export function crearCifras(THREE) {
 
   function aplicarPaso(paso, { duracion = 0.28, mostrarHueco = false, inmediato = false } = {}) {
     if (!paso || !paso.fichas) return;
+    ultimoPaso = paso;
+    ultimoMostrarHueco = mostrarHueco;
     const dur = inmediato ? 0.01 : duracion;
-    const layout = calcularLayout(paso.fichas);
+    const layout = calcularLayout(paso.fichas, anchoMaximo);
     const nuevosIds = new Set(paso.fichas.map((f) => f.id));
 
     // Guardar posiciones previas antes de marcar salientes (para calcular centroides de `de`)
@@ -171,14 +175,19 @@ export function crearCifras(THREE) {
       });
     }
 
-    // Marcar fichas que desaparecen para fundirlas
-    for (const [id, ent] of activas.entries()) {
-      if (!nuevosIds.has(id) && !ent.saliendo) {
+    // Retirar inmediatamente salientes previas que no terminaron, y fundir rápido las que desaparecen
+    for (const [id, ent] of [...activas.entries()]) {
+      if (ent.saliendo) {
+        grupo.remove(ent.mesh);
+        ent.tex.dispose();
+        ent.mesh.material.dispose();
+        activas.delete(id);
+      } else if (!nuevosIds.has(id)) {
         ent.saliendo = true;
         ent.from = prevPos.get(id);
-        ent.to = { x: ent.from.x, y: ent.from.y - 0.18, z: ent.from.z - 0.3, escala: ent.from.escala * 0.55 };
+        ent.to = { x: ent.from.x, y: ent.from.y - 0.14, z: ent.from.z - 0.25, escala: ent.from.escala * 0.5 };
         ent.prog = 0;
-        ent.dur = Math.max(0.05, dur * 0.75);
+        ent.dur = Math.max(0.04, dur * 0.42);
       }
     }
 
@@ -239,12 +248,20 @@ export function crearCifras(THREE) {
   }
 
   function limpiar() {
+    ultimoPaso = null;
     for (const ent of activas.values()) {
       grupo.remove(ent.mesh);
       ent.tex.dispose();
       ent.mesh.material.dispose();
     }
     activas.clear();
+  }
+
+  function setAnchoMaximo(w) {
+    anchoMaximo = Math.max(2.0, w);
+    if (ultimoPaso) {
+      aplicarPaso(ultimoPaso, { duracion: 0.01, mostrarHueco: ultimoMostrarHueco, inmediato: true });
+    }
   }
 
   function actualizar(dt, tiempo, { reduced = false } = {}) {
@@ -289,6 +306,7 @@ export function crearCifras(THREE) {
     grupo,
     aplicarPaso,
     mostrarTextoDirecto,
+    setAnchoMaximo,
     limpiar,
     actualizar,
     dispose,

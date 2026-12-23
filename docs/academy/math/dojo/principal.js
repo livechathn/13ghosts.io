@@ -236,6 +236,7 @@ function presentarCuentaActual() {
   controles.poblarTeclado(st.puertaObj.entrada.teclas);
 
   if (vista) {
+    if (vista.limpiarCifras) vista.limpiarCifras();
     vista.prepararCombate({ guardian: st.fase === 'guardian' });
     vista.fijarRacha(st.fase === 'guardian' ? st.rachaGuardian * 1.4 : st.rachaCombate);
   }
@@ -347,6 +348,7 @@ function sincronizarTodo() {
   actualizarHUD();
 
   if (st.fase === 'portada') {
+    controles.limpiar();
     if (vista) {
       vista.prepararCombate({ guardian: false });
       vista.mostrarCuenta('47 + 38');
@@ -357,12 +359,14 @@ function sincronizarTodo() {
   }
 
   if (st.fase === 'seleccion') {
+    controles.limpiar();
     if (vista) vista.mostrarPuertas(true);
     fijarFrase(T().seleccionFrase);
     return;
   }
 
   if (st.fase === 'fin') {
+    controles.limpiar();
     sonido.tocarVictoria();
     if (vista) vista.fijarRacha(6);
     fijarFrase(T().finTitulo);

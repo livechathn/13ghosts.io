@@ -56,6 +56,13 @@ test('index.html tiene todos sus recursos locales y todos los IDs que usa princi
   assert.ok(principal.includes('if (modoPrueba) {\n  window.__dojo'), 'window.__dojo debe condicionarse a ?prueba=1');
 });
 
+test('CSS garantiza [hidden] !important y controles acotados para móvil 390px', () => {
+  const css = fs.readFileSync(path.join(DOJO_DIR, 'dojo.css'), 'utf8');
+  const html = fs.readFileSync(path.join(DOJO_DIR, 'index.html'), 'utf8');
+  assert.match(css, /\[hidden\]\s*\{[^}]*display:\s*none\s*!important/i, 'dojo.css debe imponer [hidden] { display: none !important }');
+  assert.ok(html.includes('size="1"'), 'El input de respuesta debe llevar size="1" para no desbordar 390px');
+});
+
 test('cero peticiones externas (CDN/HTTP) y cero referencias prohibidas (Jedi / Star Wars)', () => {
   const archivos = listarArchivos(DOJO_DIR);
   for (const archivo of archivos) {
