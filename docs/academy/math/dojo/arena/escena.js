@@ -113,7 +113,7 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
 
     // Eclipse siempre coronando el cielo por encima de la cabeza del espectro y las cifras
     if (eclipseMesh) {
-      eclipseMesh.position.y = vertical ? 12.4 : landscapeMovil ? 7.6 : 6.2;
+      eclipseMesh.position.y = vertical ? 12.6 : landscapeMovil ? 8.2 : 7.4;
     }
 
     // Ancho visible real en el plano de las cifras con margen seguro
@@ -227,9 +227,12 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
       if (visible) {
         amenaza = 0;
         cifras.limpiar();
+        // Apagamos torii en selección de puertas para que los nombres sellados se lean nítidos
+        lugar.setVisibilidad({ torii: 0, eclipse: 0.55 });
       } else {
         portales.resaltar(null);
         renderer.domElement.style.cursor = '';
+        lugar.setVisibilidad({ torii: 0.40, eclipse: 1.0 });
       }
       activarLoop();
     },
@@ -240,6 +243,8 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
       fantasma.setVisible(true);
       cifras.grupo.visible = true;
       amenaza = 0;
+      // En combate: torii tenues (40%) para que el espectro mande; con Guardián, eclipse apagado
+      lugar.setVisibilidad({ torii: 0.38, eclipse: guardian ? 0.15 : 0.9 });
       fantasma.reiniciar({ guardian, indice });
       activarLoop();
     },

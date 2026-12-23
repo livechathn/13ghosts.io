@@ -16,13 +16,31 @@ const modoPrueba = params.get('prueba') === '1';
 const semillaParam = Number(params.get('seed'));
 const semillaInicial = Number.isFinite(semillaParam) && semillaParam > 0 ? semillaParam : (Date.now() & 0x7fffffff);
 
-let idioma = document.documentElement.lang === 'en' ? 'en' : 'es';
+function detectarIdiomaInicial() {
+  try {
+    const guardado = window.localStorage?.getItem('dojo-lang');
+    if (guardado === 'es' || guardado === 'en') return guardado;
+  } catch { /* localStorage bloqueado */ }
+  const lista = Array.isArray(navigator.languages) && navigator.languages.length > 0
+    ? navigator.languages
+    : [navigator.language || 'es'];
+  const primero = String(lista[0] || 'es').toLowerCase();
+  return primero.startsWith('es') ? 'es' : 'en';
+}
+
+let idioma = detectarIdiomaInicial();
+document.documentElement.lang = idioma;
 const T = () => TEXTOS[idioma] || TEXTOS.es;
+
+function esTactil() {
+  return window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+}
 
 // Referencias DOM
 const dom = {
   stage: document.getElementById('dojo-stage'),
   hudTop: document.getElementById('hud-top'),
+  hudEstado: document.getElementById('hud-estado'),
   faseTag: document.getElementById('fase-tag'),
   progreso: document.getElementById('progreso'),
   velas: document.getElementById('velas'),
@@ -328,7 +346,9 @@ function actualizarHUD() {
   dom.panelEntrada.hidden = !enJuego || st.estadoReloj === 'pausa';
   dom.panelPausa.hidden = st.estadoReloj !== 'pausa';
   dom.panelFin.hidden = st.fase !== 'fin';
-  dom.hudTop.hidden = st.fase === 'portada';
+  // Sonido e idioma siempre visibles (también en portada); estado izquierdo oculto en portada
+  dom.hudTop.hidden = false;
+  dom.hudEstado.hidden = st.fase === 'portada';
   dom.btnSaltarForma.hidden = !(st.fase === 'forma' || st.fase === 'forma_repaso');
   dom.btnPausa.hidden = !enJuego;
 
@@ -414,7 +434,7 @@ function sincronizarTodo() {
   if (st.fase === 'seleccion') {
     controles.limpiar();
     if (vista) vista.mostrarPuertas(true);
-    fijarFrase(T().seleccionFrase);
+    fijarFrase(esTactil() ? T().seleccionFraseTactil : T().seleccionFrase);
     return;
   }
 
@@ -564,6 +584,7 @@ function manejarEscape() {
     fraseAntesDePausa = dom.frase.textContent;
     sesion.pausar();
     if (vista) vista.ocultarCuenta(true);
+    anunciarLector('');
     fijarFrase(T().pausaFrase);
     actualizarHUD();
   }
@@ -597,6 +618,7 @@ document.addEventListener('visibilitychange', () => {
       fraseAntesDePausa = dom.frase.textContent;
       if (sesion.pausar()) {
         if (vista) vista.ocultarCuenta(true);
+        anunciarLector('');
         fijarFrase(T().pausaFrase);
         actualizarHUD();
       }
@@ -657,7 +679,11 @@ dom.btnSonido.addEventListener('click', () => {
 dom.btnIdioma.addEventListener('click', () => {
   idioma = idioma === 'es' ? 'en' : 'es';
   document.documentElement.lang = idioma;
+  try { window.localStorage?.setItem('dojo-lang', idioma); } catch { /* bloqueado */ }
   if (vista) vista.cambiarIdioma(idioma);
+  const st = sesion.obtenerEstado();
+  if (st.fase === 'portada') fijarFrase(T().portadaFrase);
+  else if (st.fase === 'seleccion') fijarFrase(esTactil() ? T().seleccionFraseTactil : T().seleccionFrase);
   actualizarHUD();
 });
 
@@ -691,6 +717,7 @@ if (modoPrueba) {
       fraseAntesDePausa = dom.frase.textContent;
       const ok = sesion.pausar();
       if (ok && vista) vista.ocultarCuenta(true);
+      if (ok) anunciarLector('');
       actualizarHUD();
       return ok;
     },

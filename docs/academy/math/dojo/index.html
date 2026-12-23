@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#07050a">
   <meta name="description" content="Dojo de cálculo mental rápido de 13ghosts.io. Puertas de suma y resta en una arena 3D.">
   <title>Dojo · 13ghosts</title>
@@ -18,17 +19,17 @@
 
     <div id="dojo-stage" class="dojo-stage"></div>
 
-    <header id="hud-top" class="hud-top" hidden>
-      <div class="hud-group">
+    <header id="hud-top" class="hud-top">
+      <div id="hud-estado" class="hud-group" hidden>
         <span id="fase-tag" class="fase-tag">Forma</span>
         <span id="progreso" class="progreso"></span>
         <span id="velas" class="velas" role="img" aria-label="3 de 3 velas encendidas"></span>
         <span id="racha" class="racha" aria-live="polite"></span>
       </div>
       <div class="hud-group hud-acciones">
-        <button id="btn-sonido" class="btn-hud" type="button">Sonido</button>
+        <button id="btn-sonido" class="btn-hud" type="button">♪</button>
         <button id="btn-idioma" class="btn-hud" type="button">ES</button>
-        <button id="btn-pausa" class="btn-hud" type="button">Pausa</button>
+        <button id="btn-pausa" class="btn-hud" type="button" hidden>❚❚</button>
       </div>
     </header>
 

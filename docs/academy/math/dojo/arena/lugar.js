@@ -232,6 +232,7 @@ export function crearLugar(THREE, { atlas, mobile = false } = {}) {
     uTime: { value: 0 },
     uCalor: { value: 0 },
     uAmenaza: { value: 0 },
+    uToriiDim: { value: 0.40 },
     uRatio: { value: initialRatio },
   };
 
@@ -243,7 +244,7 @@ export function crearLugar(THREE, { atlas, mobile = false } = {}) {
     vertexShader: `
       attribute float aGlyph, aSeed, aEdge;
       uniform float uTime, uCalor, uAmenaza, uRatio;
-      varying float vGlyph, vEdge, vFog, vPulse;
+      varying float vGlyph, vEdge, vFog, vPulse, vCenterMask;
 
       void main() {
         vec3 p = position;
@@ -256,34 +257,36 @@ export function crearLugar(THREE, { atlas, mobile = false } = {}) {
         vGlyph = aGlyph;
         vEdge = aEdge;
         vPulse = 0.85 + 0.15 * sin(uTime * (1.8 + uAmenaza * 5.0) + aSeed * 6.283);
+        // Más oscuro detrás del cuerpo central del espectro para separación inmediata
+        vCenterMask = 0.25 + 0.75 * smoothstep(0.95, 2.45, abs(p.x));
 
         gl_Position = projectionMatrix * mv;
-        float sz = (84.0 + aSeed * 30.0 + aEdge * uCalor * 22.0);
-        gl_PointSize = clamp(uRatio * sz / dist, 5.5, 30.0);
+        float sz = (74.0 + aSeed * 24.0 + aEdge * uCalor * 18.0);
+        gl_PointSize = clamp(uRatio * sz / dist, 4.5, 24.0);
       }
     `,
     fragmentShader: `
       uniform sampler2D uAtlas;
-      uniform float uCols, uRows, uCalor, uAmenaza;
-      varying float vGlyph, vEdge, vFog, vPulse;
+      uniform float uCols, uRows, uCalor, uAmenaza, uToriiDim;
+      varying float vGlyph, vEdge, vFog, vPulse, vCenterMask;
 
       void main() {
+        if (uToriiDim <= 0.005) discard;
         vec2 origin = vec2(mod(vGlyph, uCols), floor(vGlyph / uCols));
         vec2 uv = (origin + gl_PointCoord) / vec2(uCols, uRows);
         float mask = texture2D(uAtlas, uv).a;
         if (mask < 0.05) discard;
 
-        vec3 dimCrimson = vec3(0.56, 0.14, 0.24);
-        vec3 red = vec3(1.0, 0.180, 0.298);   // #ff2e4c
-        vec3 ember = vec3(1.0, 0.416, 0.169); // #ff6a2b
+        vec3 dimCrimson = vec3(0.46, 0.10, 0.19);
+        vec3 red = vec3(0.92, 0.15, 0.26);
+        vec3 ember = vec3(1.0, 0.416, 0.169);
 
-        vec3 col = mix(dimCrimson, red, 0.36 + vEdge * 0.50 + uAmenaza * 0.20);
-        col = mix(col, ember, clamp(vEdge * uCalor * 0.90, 0.0, 1.0));
+        vec3 col = mix(dimCrimson, red, 0.32 + vEdge * 0.45 + uAmenaza * 0.18);
+        col = mix(col, ember, clamp(vEdge * uCalor * 0.75, 0.0, 1.0));
 
-        // Con amenaza alta la periferia lejana se cierra un poco mientras los bordes laten
-        float threatScale = mix(1.0, 0.65 + 0.55 * vEdge, uAmenaza);
-        float alpha = mask * (0.34 + 0.44 * vEdge + 0.28 * uCalor * vEdge) * vFog * vPulse * threatScale;
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+        float threatScale = mix(1.0, 0.62 + 0.48 * vEdge, uAmenaza);
+        float alpha = mask * (0.30 + 0.42 * vEdge + 0.22 * uCalor * vEdge) * vFog * vPulse * threatScale * vCenterMask * uToriiDim;
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.75));
       }
     `,
   });
@@ -390,6 +393,7 @@ export function crearLugar(THREE, { atlas, mobile = false } = {}) {
     uTime: { value: 0 },
     uCalor: { value: 0 },
     uAmenaza: { value: 0 },
+    uEclipseDim: { value: 1.0 },
   };
   const moonMat = new THREE.ShaderMaterial({
     transparent: true,
@@ -404,10 +408,13 @@ export function crearLugar(THREE, { atlas, mobile = false } = {}) {
       }
     `,
     fragmentShader: `
-      uniform float uTime, uCalor, uAmenaza;
+      uniform float uTime, uCalor, uAmenaza, uEclipseDim;
       varying vec2 vUv;
 
       void main() {
+        // Se apaga conforme sube amenaza (el espectro lo tapa) o si uEclipseDim baja
+        float vis = (1.0 - smoothstep(0.12, 0.65, uAmenaza)) * uEclipseDim;
+        if (vis <= 0.01) discard;
         vec2 p = (vUv - 0.5) * 2.0; // -1..1
         float r = length(p);
         if (r > 1.0) discard;
@@ -431,15 +438,15 @@ export function crearLugar(THREE, { atlas, mobile = false } = {}) {
         ringCol = mix(ringCol, ember, clamp(uCalor * 0.35 * ring, 0.0, 1.0));
 
         float glowAlpha = (ring * 0.92 + corona * (0.65 + uCalor * 0.35) + outerGlow) * pulse * edgeFade;
-        // Dentro del disco prima el negro absoluto del eclipse; en el borde brilla el anillo fino
         vec3 col = mix(ringCol, bg, blackDisc * (1.0 - ring * 0.88));
-        float alpha = max(blackDisc * 0.98, clamp(glowAlpha, 0.0, 0.92));
+        float alpha = max(blackDisc * 0.98, clamp(glowAlpha, 0.0, 0.92)) * vis;
         gl_FragColor = vec4(col, alpha);
       }
     `,
   });
   const moonMesh = new THREE.Mesh(moonGeo, moonMat);
   moonMesh.position.set(0, 5.15, -26.5);
+  moonMesh.renderOrder = -2;
   grupo.add(moonMesh);
   disposables.push(moonGeo, moonMat);
 
@@ -476,6 +483,11 @@ export function crearLugar(THREE, { atlas, mobile = false } = {}) {
     emberUniforms.uRatio.value = r;
   }
 
+  function setVisibilidad({ torii = 0.40, eclipse = 1.0 } = {}) {
+    toriiUniforms.uToriiDim.value = Math.max(0, Math.min(1, torii));
+    moonUniforms.uEclipseDim.value = Math.max(0, Math.min(1, eclipse));
+  }
+
   function dispose() {
     for (const item of disposables) {
       if (item && typeof item.dispose === 'function') item.dispose();
@@ -486,6 +498,7 @@ export function crearLugar(THREE, { atlas, mobile = false } = {}) {
   return {
     grupo,
     actualizar,
+    setVisibilidad,
     setRatio,
     dispose,
   };

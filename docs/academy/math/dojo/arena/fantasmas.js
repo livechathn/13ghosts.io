@@ -225,8 +225,8 @@ export function crearFantasma(THREE, { atlas: atlasCompartido = null, mobile = f
         vPart = aPart;
         vTailFade = tailFade;
         gl_Position = projectionMatrix * mv;
-        float baseSize = aPart > 0.5 && aPart < 1.5 ? 115.0 : aPart > 2.5 ? 90.0 : 84.0;
-        gl_PointSize = clamp(uRatio * (baseSize + aSeed * 34.0 + uHit * 26.0 + uLunge * 22.0) / max(-mv.z, 0.45), 6.0, 48.0);
+        float baseSize = aPart > 0.5 && aPart < 1.5 ? 128.0 : aPart > 2.5 ? 106.0 : 96.0;
+        gl_PointSize = clamp(uRatio * (baseSize + aSeed * 36.0 + uHit * 28.0 + uLunge * 24.0) / max(-mv.z, 0.45), 7.5, 52.0);
       }
     `,
     fragmentShader: `
@@ -241,26 +241,31 @@ export function crearFantasma(THREE, { atlas: atlasCompartido = null, mobile = f
         float mask = texture2D(uAtlas, uv).a;
         if (mask < 0.04) discard;
 
-        vec3 col = mix(uColorBase, uColorCore, 0.35 + vDepth * 0.45 + uGuardian * 0.25 + uApproach * 0.28);
+        vec3 col = mix(uColorBase, uColorCore, 0.45 + vDepth * 0.45 + uGuardian * 0.25 + uApproach * 0.28);
         if (vPart > 0.5 && vPart < 1.5) {
-          col = mix(vec3(1.0, 0.32, 0.38), vec3(1.0, 0.94, 0.84), 0.55 + uGuardian * 0.3 + uLunge * 0.35);
+          col = mix(vec3(1.0, 0.42, 0.48), vec3(1.0, 0.96, 0.90), 0.62 + uGuardian * 0.3 + uLunge * 0.35);
         } else if (vPart > 1.5 && vPart < 2.5) {
-          col = mix(uColorCore, uColorHot, 0.55 + uHeat * 0.45);
+          col = mix(uColorCore, uColorHot, 0.6 + uHeat * 0.4);
         } else if (vPart > 2.5) {
-          col = mix(uColorCore, vec3(1.0, 0.72, 0.55), uApproach * 0.55 + uLunge * 0.6);
+          col = mix(vec3(1.0, 0.38, 0.48), vec3(1.0, 0.82, 0.66), 0.35 + uApproach * 0.5 + uLunge * 0.55);
+        } else {
+          // Cabeza y hombros más brillantes para destacarse sobre el fondo de torii
+          col = mix(col, vec3(1.0, 0.62, 0.58), clamp(vTailFade * 0.35 + uApproach * 0.22, 0.0, 0.55));
         }
         col = mix(col, uColorHot, clamp(uHeat * 0.3 + uHit * 0.75 + uLunge * 0.45, 0.0, 1.0));
 
         float fade = (1.0 - smoothstep(0.52, 1.0, uSplit)) * uAlpha * vTailFade;
-        float alpha = mask * (0.28 + 0.62 * vDepth + uApproach * 0.16) * fade;
-        if (vPart > 0.5 && vPart < 1.5) alpha *= 1.4;
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
+        float alpha = mask * (0.44 + 0.56 * vDepth + uApproach * 0.18) * fade;
+        if (vPart > 0.5 && vPart < 1.5) alpha *= 1.45;
+        if (vPart > 2.5) alpha *= 1.25;
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.98));
       }
     `,
   });
 
   const mesh = new THREE.Points(geometry, material);
   mesh.position.set(0, 0.18, -5.2);
+  mesh.renderOrder = 2;
 
   let baseY = 0.18;
   let splitT = 0;

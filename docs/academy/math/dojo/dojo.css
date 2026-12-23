@@ -101,6 +101,7 @@ input:focus-visible {
 }
 
 .hud-acciones {
+  margin-left: auto;
   flex-shrink: 0;
   gap: 5px;
 }

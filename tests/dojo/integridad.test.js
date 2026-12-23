@@ -46,6 +46,9 @@ test('index.html tiene todos sus recursos locales y todos los IDs que usa princi
     assert.ok(fs.existsSync(destino), `Recurso local faltante en HTML: ${ref}`);
   }
 
+  // Meta noindex,nofollow obligatoria antes de publicar
+  assert.match(html, /<meta\s+name="robots"\s+content="noindex,nofollow"\s*>/i, 'Falta <meta name="robots" content="noindex,nofollow"> en index.html');
+
   // Todos los getElementById de principal.js existen en index.html
   for (const m of principal.matchAll(/getElementById\(['"]([^'"]+)['"]\)/g)) {
     const id = m[1];
