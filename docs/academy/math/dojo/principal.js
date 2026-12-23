@@ -304,13 +304,21 @@ function actualizarHUD() {
   dom.btnJugar.textContent = textos.jugar;
   dom.btnConfirmar.textContent = textos.confirmar;
   dom.btnSaltarForma.textContent = textos.saltarForma;
-  dom.btnPausa.textContent = st.estadoReloj === 'pausa' ? textos.reanudar : textos.pausa;
+  const pausado = st.estadoReloj === 'pausa';
+  dom.btnPausa.textContent = pausado ? '▶' : '❚❚';
+  dom.btnPausa.setAttribute('aria-label', pausado ? textos.reanudar : textos.pausa);
+  dom.btnPausa.title = pausado ? textos.reanudar : textos.pausa;
   dom.btnReanudar.textContent = textos.reanudar;
   dom.btnPuertasPausa.textContent = textos.salirPuertas;
   dom.btnOtraVez.textContent = textos.otraVez;
   dom.btnPuertasFin.textContent = textos.salirPuertas;
-  dom.btnSonido.textContent = sonido.estaActivo() ? textos.sonidoOn : textos.sonidoOff;
+  const conSonido = sonido.estaActivo();
+  dom.btnSonido.textContent = '♪';
+  dom.btnSonido.dataset.silencio = conSonido ? '0' : '1';
+  dom.btnSonido.setAttribute('aria-label', conSonido ? textos.sonidoOn : textos.sonidoOff);
+  dom.btnSonido.title = conSonido ? textos.sonidoOn : textos.sonidoOff;
   dom.btnIdioma.textContent = idioma.toUpperCase();
+  dom.btnIdioma.setAttribute('aria-label', idioma === 'es' ? 'Idioma: Español' : 'Language: English');
   dom.input.placeholder = textos.inputPlaceholder;
   dom.fuentesNota.textContent = textos.fuentesNota;
   dom.fuentesNota.hidden = st.fase !== 'seleccion';
@@ -346,7 +354,8 @@ function actualizarHUD() {
 
   renderVelas(st.velas, st.maxVelas);
   const rachaVal = st.fase === 'guardian' ? st.rachaGuardian : st.rachaCombate;
-  dom.racha.textContent = rachaVal > 0 ? interpolar(textos.racha, { n: rachaVal }) : '';
+  dom.racha.textContent = rachaVal > 0 ? `×${rachaVal}` : '';
+  dom.racha.setAttribute('aria-label', rachaVal > 0 ? interpolar(textos.racha, { n: rachaVal }) : '');
   dom.racha.dataset.activa = rachaVal > 0 ? '1' : '0';
   if (st.estadoReloj === 'pausa' || !enJuego) mostrarCuentaRef('');
 
