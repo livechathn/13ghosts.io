@@ -482,7 +482,7 @@ test('partidaId sube en cada partida: dos puertas y dos rondas seguidas con los 
   assert.equal(av.puertas.resta.calma, 1, 'Debe guardar la segunda puerta (resta)');
 });
 
-test('división con resto en calma: escribir solo el cociente correcto no cuenta como error (semilla 1, division-nueves R1 p2)', () => {
+test('división con resto en calma: sin r con cociente correcto dice Vas bien; con otro número sin r conserva instrucción sin confirmar', () => {
   const sesion = crearSesion({ puertaId: 'division-nueves', semilla: 1, semillaFija: true, modo: 'calma' });
   sesion.jugar({ modo: 'calma', ronda: 1 });
   // Puesto 1 (guiada exacta)
@@ -492,16 +492,26 @@ test('división con resto en calma: escribir solo el cociente correcto no cuenta
   if (r1.pasoIntermedio) sesion.responder(fmt(st.cuenta.respuesta));
   sesion.continuar();
 
-  // Puesto 2 (guiada con resto): avanzar el hueco y luego enviar solo el cociente sin `r`
+  // Puesto 2 (guiada con resto): avanzar el hueco y probar ambos casos sin `r`
   st = sesion.obtenerEstado();
   assert.equal(st.puestoCombate, 2);
   assert.ok(st.cuenta.respuesta.r > 0, `Esperaba resto > 0 en p2 (${st.cuenta.texto})`);
   const rHueco = sesion.responder(fmt(st.huecoForma.valorEsperado));
   if (rHueco.pasoIntermedio) {
+    // Caso A: otro número sin r -> NO confirma nada (cocienteCorrecto: false)
+    const otroNumero = String(st.cuenta.respuesta.q + 1);
+    const rOtro = sesion.responder(otroNumero);
+    assert.equal(rOtro.valida, false);
+    assert.equal(rOtro.faltaResto, true);
+    assert.equal(rOtro.cocienteCorrecto, false);
+    assert.equal(sesion.obtenerEstado().revisandoError, false);
+
+    // Caso B: cociente correcto sin r -> cocienteCorrecto: true («Vas bien…»)
     const soloCociente = String(st.cuenta.respuesta.q);
     const rParcial = sesion.responder(soloCociente);
     assert.equal(rParcial.valida, false);
     assert.equal(rParcial.faltaResto, true);
+    assert.equal(rParcial.cocienteCorrecto, true);
     assert.equal(sesion.obtenerEstado().revisandoError, false, 'No debe contar como error');
     assert.equal(sesion.obtenerEstado().aciertosCalma, 1);
 
@@ -544,18 +554,12 @@ test('error en guiada con calma entra a revisión paso a paso manual y al final 
   assert.equal(st.aciertosCalma, 0);
 });
 
-test('monotonía de dígitos en calma: 8 puertas × 5 rondas × 80 semillas sin bajar ancho/total ni repetir cuentas', async () => {
+test('monotonía de ancho en calma: 8 puertas × 5 rondas × 80 semillas sin bajar el número más ancho ni repetir cuentas', async () => {
   const { puertasAbiertas } = await import('../../docs/academy/math/dojo/motor/registro.js');
 
-  function pesoDigitos(cuenta) {
+  function anchoMax(cuenta) {
     const nums = (String(cuenta.texto).match(/\d+/g) || []).map((s) => s.length);
-    return {
-      maxW: nums.length ? Math.max(...nums) : 0,
-      totalW: nums.reduce((a, b) => a + b, 0),
-    };
-  }
-  function cmpDigitos(a, b) {
-    return a.maxW !== b.maxW ? a.maxW - b.maxW : a.totalW - b.totalW;
+    return nums.length ? Math.max(...nums) : 0;
   }
 
   for (const puerta of puertasAbiertas()) {
@@ -564,7 +568,7 @@ test('monotonía de dígitos en calma: 8 puertas × 5 rondas × 80 semillas sin 
       for (let seed = 1; seed <= 80; seed++) {
         const s = crearSesion({ puertaId: puerta.id, modo: 'calma', semilla: seed, semillaFija: true });
         s.jugar({ modo: 'calma', ronda });
-        let prev = null;
+        let prevW = 0;
         let prevTxt = '';
         const vistas = new Set();
         for (let p = 0; p < TOTAL_ACIERTOS_CALMA; p++) {
@@ -572,14 +576,12 @@ test('monotonía de dígitos en calma: 8 puertas × 5 rondas × 80 semillas sin 
           assert.equal(vistas.has(st.cuenta.texto), false, `Cuenta repetida en ${puerta.id} R${ronda} seed=${seed}: ${st.cuenta.texto}`);
           vistas.add(st.cuenta.texto);
           if (puerta.id !== 'dia-semana') {
-            const cur = pesoDigitos(st.cuenta);
-            if (prev) {
-              assert.ok(
-                cmpDigitos(cur, prev) >= 0,
-                `Bajada de dígitos en ${puerta.id} R${ronda} p${p + 1} seed=${seed}: "${prevTxt}" (${prev.maxW},${prev.totalW}) -> "${st.cuenta.texto}" (${cur.maxW},${cur.totalW})`,
-              );
-            }
-            prev = cur;
+            const curW = anchoMax(st.cuenta);
+            assert.ok(
+              curW >= prevW,
+              `Bajada de ancho en ${puerta.id} R${ronda} p${p + 1} seed=${seed}: "${prevTxt}" (${prevW}) -> "${st.cuenta.texto}" (${curW})`,
+            );
+            prevW = curW;
             prevTxt = st.cuenta.texto;
           }
           let resuelta = false;
@@ -600,16 +602,23 @@ test('monotonía de dígitos en calma: 8 puertas × 5 rondas × 80 semillas sin 
     }
   }
 
-  // Verificar que la parecida tras un error conserva técnica, nivel y ancho
-  const sErr = crearSesion({ puertaId: 'multiplicacion', modo: 'calma', semilla: 2, semillaFija: true });
-  sErr.jugar({ modo: 'calma', ronda: 5 });
-  const antes = sErr.obtenerEstado().cuenta;
-  const anchoAntes = pesoDigitos(antes).maxW;
-  sErr.responder('999999999');
-  while (sErr.obtenerEstado().revisandoError) sErr.avanzarPasoError();
-  const despues = sErr.obtenerEstado().cuenta;
-  assert.equal(despues.tecnica, antes.tecnica);
-  assert.equal(despues.nivel, antes.nivel);
-  assert.equal(pesoDigitos(despues).maxW, anchoAntes);
-  assert.notEqual(despues.texto, antes.texto);
+  // Verificar que la parecida tras un error conserva técnica, nivel y exactamente el mismo ancho
+  for (const [puertaId, ronda, seed] of [
+    ['multiplicacion', 5, 2],
+    ['division-directa', 4, 1],
+    ['cuadrados', 5, 1],
+  ]) {
+    const sErr = crearSesion({ puertaId, modo: 'calma', semilla: seed, semillaFija: true });
+    sErr.jugar({ modo: 'calma', ronda });
+    const antes = sErr.obtenerEstado().cuenta;
+    const anchoAntes = anchoMax(antes);
+    const respMala = sErr.obtenerEstado().puertaObj.entrada.tipo === 'cociente' ? '999 r 0' : '999999999';
+    sErr.responder(respMala);
+    while (sErr.obtenerEstado().revisandoError) sErr.avanzarPasoError();
+    const despues = sErr.obtenerEstado().cuenta;
+    assert.equal(despues.tecnica, antes.tecnica, `Técnica distinta en ${puertaId}`);
+    assert.equal(despues.nivel, antes.nivel, `Nivel distinto en ${puertaId}`);
+    assert.equal(anchoMax(despues), anchoAntes, `Ancho distinto tras error en ${puertaId}: "${antes.texto}" -> "${despues.texto}"`);
+    assert.notEqual(despues.texto, antes.texto);
+  }
 });

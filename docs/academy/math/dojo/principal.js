@@ -1109,7 +1109,7 @@ function manejarConfirmar() {
   const res = sesion.responder(valorCrudo);
   if (!res.valida) {
     if (res.faltaResto) {
-      fijarFrase(() => T().faltaRestoCalma);
+      fijarFrase(() => (res.cocienteCorrecto ? T().faltaRestoCalma : T().divisionResto));
       controles.enfocar();
       return;
     }

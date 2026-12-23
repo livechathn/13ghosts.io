@@ -42,8 +42,7 @@ function pesoDigitosCuenta(cuenta) {
 }
 
 function cmpDigitos(a, b) {
-  if (a.maxW !== b.maxW) return a.maxW - b.maxW;
-  return a.totalW - b.totalW;
+  return a.maxW - b.maxW;
 }
 
 export function crearSesion(opciones = {}) {
@@ -814,11 +813,17 @@ export function crearSesion(opciones = {}) {
     return null;
   }
 
-  function esCocienteSinResto(textoCrudo, valorLeido) {
-    if (modo !== 'calma' || puerta.entrada?.tipo !== 'cociente') return false;
-    if (!cuentaActual?.respuesta || cuentaActual.respuesta.r <= 0) return false;
-    if (/r/i.test(String(textoCrudo || ''))) return false;
-    return valorLeido && valorLeido.q === cuentaActual.respuesta.q && valorLeido.r === 0;
+  function verificarCocienteSinResto(textoCrudo, valorLeido) {
+    if (modo !== 'calma' || puerta.entrada?.tipo !== 'cociente') return null;
+    if (!cuentaActual?.respuesta || cuentaActual.respuesta.r <= 0) return null;
+    if (/r/i.test(String(textoCrudo || ''))) return null;
+    if (!valorLeido || valorLeido.r !== 0) return null;
+    return {
+      valida: false,
+      faltaResto: true,
+      cocienteCorrecto: valorLeido.q === cuentaActual.respuesta.q,
+      motivo: 'falta_resto',
+    };
   }
 
   function entrarRevisionErrorCalma(respuestaEsperada) {
@@ -866,10 +871,9 @@ export function crearSesion(opciones = {}) {
           entrarRevisionErrorCalma(infoHueco.valorEsperado);
           return { valida: true, acierto: false, pasoIntermedio: false, etapaForma: 'hueco', motivo: 'incorrecta', ms: 0, velas, fase };
         }
-        // Si en división con resto escribió solo el cociente correcto, no cuenta como error
-        if (esCocienteSinResto(texto, valor)) {
-          return { valida: false, faltaResto: true, motivo: 'falta_resto' };
-        }
+        // Si en división con resto escribió un número sin `r`, no cuenta como error
+        const sinResto = verificarCocienteSinResto(texto, valor);
+        if (sinResto) return sinResto;
         // Etapa final de la cuenta guiada: pide la respuesta completa de la cuenta
         const aciertoFinal = puerta.entrada.igual(valor, cuentaActual.respuesta);
         if (aciertoFinal) {
@@ -904,9 +908,8 @@ export function crearSesion(opciones = {}) {
     }
 
     if (modo === 'calma' && fase === 'combate') {
-      if (esCocienteSinResto(texto, valor)) {
-        return { valida: false, faltaResto: true, motivo: 'falta_resto' };
-      }
+      const sinResto = verificarCocienteSinResto(texto, valor);
+      if (sinResto) return sinResto;
       const acierto = puerta.entrada.igual(valor, cuentaActual.respuesta);
       if (acierto) {
         intentoResuelto = true;
