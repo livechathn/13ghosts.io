@@ -51,8 +51,9 @@ export function buildGlyphAtlas(THREE) {
   return { texture: tex, cols, rows, count: GLIFOS.length };
 }
 
-export function crearFantasma(THREE, { mobile = false } = {}) {
-  const atlas = buildGlyphAtlas(THREE);
+export function crearFantasma(THREE, { atlas: atlasCompartido = null, mobile = false } = {}) {
+  const atlas = atlasCompartido || buildGlyphAtlas(THREE);
+  const atlasPropio = !atlasCompartido;
   const count = mobile ? 640 : 1200;
 
   const positions = new Float32Array(count * 3);
@@ -360,7 +361,7 @@ export function crearFantasma(THREE, { mobile = false } = {}) {
   function dispose() {
     geometry.dispose();
     material.dispose();
-    atlas.texture.dispose();
+    if (atlasPropio) atlas.texture.dispose();
   }
 
   return {

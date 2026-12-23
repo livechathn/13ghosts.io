@@ -1,42 +1,19 @@
 /**
  * Escena Three.js principal del Dojo (primera persona, negro con rojo 13ghosts).
  * Carga three.js local desde ../../../../board/vendor/three.module.min.js (r180, sin CDN).
- * Incluye selección de 8 puertas en la escena (2 encendidas + 6 selladas), brasas que reaccionan
- * a la racha, recuperación de webglcontextlost y DPR acotado (1.75 escritorio / 1.5 móvil).
+ * Comparte un único atlas de glifos entre fantasma, lugar (Turing) y portales (Turing).
+ * Recuperación de webglcontextlost y DPR acotado (1.75 escritorio / 1.5 móvil).
  */
 
-import { crearFantasma } from './fantasmas.js';
+import { buildGlyphAtlas, crearFantasma } from './fantasmas.js';
 import { crearCorte } from './corte.js';
 import { crearCifras } from './cifras.js';
+import { crearLugar } from './lugar.js';
+import { crearPortales } from './portales.js';
 
 function esMovil() {
   if (typeof window === 'undefined') return false;
   return window.innerWidth < 768 || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
-}
-
-function crearCartelPuerta(THREE, titulo, abierta) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, 256, 96);
-  ctx.fillStyle = abierta ? 'rgba(26, 8, 16, 0.85)' : 'rgba(12, 10, 16, 0.72)';
-  ctx.beginPath();
-  ctx.roundRect(6, 10, 244, 76, 14);
-  ctx.fill();
-  ctx.strokeStyle = abierta ? '#ff2e4c' : '#3a2d40';
-  ctx.lineWidth = abierta ? 3.5 : 2;
-  ctx.stroke();
-
-  ctx.font = '700 28px ui-monospace, SFMono-Regular, Consolas, monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = abierta ? '#fff8f6' : '#7a6d82';
-  ctx.fillText(titulo, 128, 48);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
 }
 
 export async function montarEscena(contenedor, { puertas = [], idioma = 'es', onElegirPuerta = null, onContextoPerdido = null } = {}) {
@@ -61,175 +38,56 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
   contenedor.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2('#07050a', 0.085);
+  scene.fog = new THREE.FogExp2('#07050a', 0.048);
 
-  const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 40);
+  const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 60);
   camera.position.set(0, 0.45, 3.1);
   camera.lookAt(0, 0.25, -3.4);
 
-  // Luces del dojo (el rojo central se intensifica con la racha)
-  const luzAmb = new THREE.AmbientLight('#2b1a28', 0.9);
-  const luzRoja = new THREE.PointLight('#ff2e4c', 2.4, 18, 1.4);
-  luzRoja.position.set(0, 2.2, -1.6);
-  const luzSuelo = new THREE.PointLight('#ff6a2b', 0.9, 12, 1.8);
-  luzSuelo.position.set(0, -1.3, -2.5);
-  scene.add(luzAmb, luzRoja, luzSuelo);
-
-  // Suelo con anillos emisivos del tatami
-  const sueloGeo = new THREE.RingGeometry(1.5, 4.4, 48, 2);
-  const sueloMat = new THREE.MeshBasicMaterial({
-    color: '#341320',
-    wireframe: true,
-    transparent: true,
-    opacity: 0.35,
-  });
-  const suelo = new THREE.Mesh(sueloGeo, sueloMat);
-  suelo.rotation.x = -Math.PI / 2;
-  suelo.position.set(0, -1.75, -3.2);
-  scene.add(suelo);
-
-  const aroGeo = new THREE.RingGeometry(1.38, 1.48, 48);
-  const aroMat = new THREE.MeshBasicMaterial({
-    color: '#ff2e4c',
-    transparent: true,
-    opacity: 0.42,
-    side: THREE.DoubleSide,
-  });
-  const aro = new THREE.Mesh(aroGeo, aroMat);
-  aro.rotation.x = -Math.PI / 2;
-  aro.position.set(0, -1.73, -3.4);
-  scene.add(aro);
-
-  // Brasas / cenizas del dojo (un solo Points, se enciende con la racha)
-  const emberCount = mobile ? 90 : 180;
-  const emberPos = new Float32Array(emberCount * 3);
-  const emberSpd = new Float32Array(emberCount);
-  for (let i = 0; i < emberCount; i++) {
-    emberPos[i * 3] = (Math.random() - 0.5) * 10;
-    emberPos[i * 3 + 1] = -2.0 + Math.random() * 5.5;
-    emberPos[i * 3 + 2] = -0.5 - Math.random() * 8.5;
-    emberSpd[i] = 0.25 + Math.random() * 0.65;
-  }
-  const emberGeo = new THREE.BufferGeometry();
-  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
-  const emberMat = new THREE.PointsMaterial({
-    color: '#ff5244',
-    size: mobile ? 0.055 : 0.065,
-    transparent: true,
-    opacity: 0.38,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const embers = new THREE.Points(emberGeo, emberMat);
-  scene.add(embers);
-
-  // Fantasma, hoja de corte y cifras explicativas
-  const fantasma = crearFantasma(THREE, { mobile });
+  // Un solo atlas de glifos compartido entre santuario, portales y espectros
+  const atlas = buildGlyphAtlas(THREE);
+  const lugar = crearLugar(THREE, { atlas, mobile });
+  const portales = crearPortales(THREE, { atlas, mobile, puertas, idioma });
+  const fantasma = crearFantasma(THREE, { atlas, mobile });
   const corte = crearCorte(THREE, { mobile });
   const cifras = crearCifras(THREE);
-  scene.add(fantasma.mesh, corte.grupo, cifras.grupo);
 
-  // Grupo de puertas 3D (2 encendidas en primer plano + 6 selladas en segundo plano)
-  const grupoPuertas = new THREE.Group();
-  grupoPuertas.visible = false;
-  scene.add(grupoPuertas);
+  portales.grupo.visible = false;
+  scene.add(lugar.grupo, portales.grupo, fantasma.mesh, corte.grupo, cifras.grupo);
 
-  const puertasMeshes = [];
-  const puertasDisposables = [];
+  // Referencia al eclipse (4º hijo de lugar.grupo) para encuadrarlo siempre por encima del espectro y cifras
+  const eclipseMesh = lugar.grupo.children[3] || null;
 
-  function construirPuertas(lang) {
-    while (grupoPuertas.children.length > 0) grupoPuertas.remove(grupoPuertas.children[0]);
-    for (const d of puertasDisposables) d.dispose();
-    puertasDisposables.length = 0;
-    puertasMeshes.length = 0;
-
-    const abiertas = puertas.filter((p) => p.estado === 'abierta');
-    const selladas = puertas.filter((p) => p.estado === 'sellada');
-
-    const marcoGeo = new THREE.BoxGeometry(1.55, 2.35, 0.14);
-    const marcoSelladaGeo = new THREE.BoxGeometry(1.05, 1.65, 0.1);
-    const cartelGeo = new THREE.PlaneGeometry(1.5, 0.56);
-    const cartelSelladaGeo = new THREE.PlaneGeometry(1.05, 0.39);
-    puertasDisposables.push(marcoGeo, marcoSelladaGeo, cartelGeo, cartelSelladaGeo);
-
-    abiertas.forEach((p, i) => {
-      const x = (i - (abiertas.length - 1) / 2) * 2.25;
-      const g = new THREE.Group();
-      g.position.set(x, 0.05, -2.5);
-
-      const mat = new THREE.MeshStandardMaterial({
-        color: '#1b0a12',
-        emissive: '#ff2e4c',
-        emissiveIntensity: 0.45,
-        roughness: 0.5,
-      });
-      const portal = new THREE.Mesh(marcoGeo, mat);
-      portal.userData = { puertaId: p.id, abierta: true };
-
-      const nombre = (p.textos[lang] || p.textos.es).nombre;
-      const tex = crearCartelPuerta(THREE, `${i + 1} · ${nombre}`, true);
-      const labelMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
-      const label = new THREE.Mesh(cartelGeo, labelMat);
-      label.position.set(0, 0, 0.12);
-      label.userData = { puertaId: p.id, abierta: true };
-
-      puertasDisposables.push(mat, tex, labelMat);
-      g.add(portal, label);
-      grupoPuertas.add(g);
-      puertasMeshes.push(portal, label);
-    });
-
-    selladas.forEach((p, i) => {
-      const ang = ((i / Math.max(1, selladas.length - 1)) - 0.5) * 1.45;
-      const rad = 6.2;
-      const g = new THREE.Group();
-      g.position.set(Math.sin(ang) * rad, 0.35, -Math.cos(ang) * rad - 0.4);
-      g.rotation.y = -ang;
-
-      const mat = new THREE.MeshStandardMaterial({
-        color: '#120e18',
-        emissive: '#221428',
-        emissiveIntensity: 0.25,
-        roughness: 0.85,
-      });
-      const portal = new THREE.Mesh(marcoSelladaGeo, mat);
-      portal.userData = { puertaId: p.id, abierta: false };
-
-      const nombre = (p.textos[lang] || p.textos.es).nombre;
-      const tex = crearCartelPuerta(THREE, nombre, false);
-      const labelMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.72 });
-      const label = new THREE.Mesh(cartelSelladaGeo, labelMat);
-      label.position.set(0, 0, 0.08);
-      label.userData = { puertaId: p.id, abierta: false };
-
-      puertasDisposables.push(mat, tex, labelMat);
-      g.add(portal, label);
-      grupoPuertas.add(g);
-      puertasMeshes.push(portal, label);
-    });
-  }
-
-  construirPuertas(idioma);
-
-  // Raycast para seleccionar puertas con clic / toque dentro de la escena
+  // Raycast sobre los hitboxes invisibles de portales.tocables
   const raycaster = new THREE.Raycaster();
   const puntero = new THREE.Vector2();
 
-  function onPointerDown(ev) {
-    if (!grupoPuertas.visible || !onElegirPuerta) return;
+  function pickPortal(ev) {
     const rect = renderer.domElement.getBoundingClientRect();
     puntero.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
     puntero.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(puntero, camera);
-    const hits = raycaster.intersectObjects(puertasMeshes, false);
-    if (hits.length > 0) {
-      const { puertaId, abierta } = hits[0].object.userData;
-      onElegirPuerta(puertaId, abierta);
-    }
+    const hits = raycaster.intersectObjects(portales.tocables, false);
+    return hits.length > 0 ? hits[0].object.userData : null;
   }
-  renderer.domElement.addEventListener('pointerdown', onPointerDown);
 
-  // Encuadre adaptativo al FOV más estrecho (móvil vertical vs escritorio horizontal)
+  function onPointerDown(ev) {
+    if (!portales.grupo.visible || !onElegirPuerta) return;
+    const hit = pickPortal(ev);
+    if (hit) onElegirPuerta(hit.puertaId, hit.abierta);
+  }
+
+  function onPointerMove(ev) {
+    if (!portales.grupo.visible) return;
+    const hit = pickPortal(ev);
+    portales.resaltar(hit && hit.abierta ? hit.puertaId : null);
+    renderer.domElement.style.cursor = hit && hit.abierta ? 'pointer' : '';
+  }
+
+  renderer.domElement.addEventListener('pointerdown', onPointerDown);
+  renderer.domElement.addEventListener('pointermove', onPointerMove);
+
+  // Encuadre adaptativo al FOV más estrecho (móvil vertical, móvil horizontal, escritorio)
   function ajustarTamano() {
     const w = contenedor.clientWidth || window.innerWidth;
     const h = contenedor.clientHeight || window.innerHeight;
@@ -248,10 +106,15 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
     fantasma.mesh.position.x = offsetX;
     corte.grupo.position.x = offsetX;
 
-    // En celular vertical subimos fantasma y cifras para despejar la zona de frase + entrada + teclado
-    cifras.grupo.position.y = vertical ? 1.12 : landscapeMovil ? 0.22 : 0.42;
-    fantasma.setBaseY(vertical ? 0.92 : landscapeMovil ? 0.1 : 0.18);
-    corte.grupo.position.y = vertical ? 1.05 : landscapeMovil ? 0.18 : 0.25;
+    // En celular vertical subimos fantasma y cifras para despejar frase + respuesta + teclado
+    cifras.grupo.position.y = vertical ? 1.05 : landscapeMovil ? 0.22 : 0.42;
+    fantasma.setBaseY(vertical ? 0.82 : landscapeMovil ? 0.1 : 0.18);
+    corte.grupo.position.y = vertical ? 0.98 : landscapeMovil ? 0.18 : 0.25;
+
+    // Eclipse siempre coronando el cielo por encima de la cabeza del espectro y las cifras
+    if (eclipseMesh) {
+      eclipseMesh.position.y = vertical ? 12.4 : landscapeMovil ? 7.6 : 6.2;
+    }
 
     // Ancho visible real en el plano de las cifras con margen seguro
     const distCifras = camera.position.z - cifras.grupo.position.z;
@@ -259,13 +122,14 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
     const visW = visH * aspect;
     cifras.setAnchoMaximo(landscapeMovil ? visW * 0.5 : visW * 0.84);
 
-    // En móvil vertical escalamos el grupo de puertas para que las 2 abiertas quepan completas
-    grupoPuertas.scale.setScalar(vertical ? Math.min(1, (visW * 0.92) / 4.4) : 1);
-    grupoPuertas.position.y = vertical ? 0.85 : 0.1;
+    // Portales adaptados al aspecto real
+    portales.ajustar(aspect);
+    portales.grupo.position.y = vertical ? 0.45 : 0;
 
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     renderer.setPixelRatio(dpr);
     fantasma.setRatio(dpr);
+    lugar.setRatio(dpr);
     renderer.setSize(w, h, false);
     dibujar(performance.now());
   }
@@ -287,30 +151,14 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
     heat += (targetHeat - heat) * Math.min(1, dt * 3.5);
     if (golpeRojo > 0) golpeRojo = Math.max(0, golpeRojo - dt * 2.6);
 
-    // La luz principal viene del fantasma y crece con la amenaza y la racha
-    const zFantasma = fantasma.getZ();
-    luzRoja.position.z = zFantasma + 0.8;
-    luzRoja.intensity = 2.2 + heat * 2.8 + amenaza * 2.4 + golpeRojo * 3.8;
-    luzSuelo.intensity = 0.8 + heat * 1.4 + amenaza * 1.2;
-    aroMat.opacity = 0.3 + heat * 0.45 + amenaza * 0.25;
-    emberMat.opacity = 0.25 + heat * 0.45 + amenaza * 0.25;
-
-    // Brasas suben suavemente
-    if (!reduced) {
-      const arr = emberGeo.attributes.position.array;
-      const mult = 1 + heat * 1.4 + amenaza * 1.2;
-      for (let i = 0; i < emberCount; i++) {
-        arr[i * 3 + 1] += emberSpd[i] * mult * dt;
-        if (arr[i * 3 + 1] > 3.6) arr[i * 3 + 1] = -2.0;
-      }
-      emberGeo.attributes.position.needsUpdate = true;
+    lugar.actualizar(dt, tSec, { calor: heat, amenaza, reducido: reduced });
+    if (portales.grupo.visible) {
+      portales.actualizar(dt, tSec, { reducido: reduced });
     }
-
     fantasma.actualizar(dt, tSec, { heat, reduced });
     const shake = Math.max(corte.actualizar(dt), golpeRojo * 0.9);
     cifras.actualizar(dt, tSec, { reduced });
 
-    // Retroceso breve de cámara en el corte o embestida (desactivado en reduced-motion)
     if (!reduced && shake > 0.001) {
       camera.position.x = (Math.random() - 0.5) * 0.16 * shake;
       camera.position.y = 0.45 + (Math.random() - 0.5) * 0.12 * shake;
@@ -327,7 +175,7 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
     rafId = 0;
     if (document.hidden || perdido) return;
     dibujar(now);
-    if (!reduced || corte.estaActivo()) {
+    if (!reduced || corte.estaActivo() || golpeRojo > 0.01) {
       rafId = requestAnimationFrame(loop);
     }
   }
@@ -373,14 +221,22 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
 
   return {
     mostrarPuertas(visible) {
-      grupoPuertas.visible = visible;
+      portales.grupo.visible = visible;
       fantasma.setVisible(!visible);
       cifras.grupo.visible = !visible;
-      if (visible) cifras.limpiar();
+      if (visible) {
+        amenaza = 0;
+        cifras.limpiar();
+      } else {
+        portales.resaltar(null);
+        renderer.domElement.style.cursor = '';
+      }
       activarLoop();
     },
     prepararCombate({ guardian = false, indice = 0 } = {}) {
-      grupoPuertas.visible = false;
+      portales.grupo.visible = false;
+      portales.resaltar(null);
+      renderer.domElement.style.cursor = '';
       fantasma.setVisible(true);
       cifras.grupo.visible = true;
       amenaza = 0;
@@ -407,7 +263,7 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
     },
     ocultarCuenta(oculta) {
       cifras.grupo.visible = !oculta;
-      fantasma.setVisible(!oculta && !grupoPuertas.visible);
+      fantasma.setVisible(!oculta && !portales.grupo.visible);
       activarLoop();
     },
     mostrarPaso(paso, opciones = {}) {
@@ -423,7 +279,7 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
       targetHeat = Math.min(1, racha / 6);
     },
     cambiarIdioma(lang) {
-      construirPuertas(lang);
+      portales.setIdioma(lang);
       activarLoop();
     },
     dispose() {
@@ -432,18 +288,15 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
       document.removeEventListener('visibilitychange', onVisibility);
       reducedQuery.removeEventListener('change', onReducedChange);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('webglcontextlost', onLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
       fantasma.dispose();
       corte.dispose();
       cifras.dispose();
-      sueloGeo.dispose();
-      sueloMat.dispose();
-      aroGeo.dispose();
-      aroMat.dispose();
-      emberGeo.dispose();
-      emberMat.dispose();
-      for (const d of puertasDisposables) d.dispose();
+      lugar.dispose();
+      portales.dispose();
+      atlas.texture.dispose();
       renderer.dispose();
     },
   };
