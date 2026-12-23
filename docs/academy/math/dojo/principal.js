@@ -186,6 +186,15 @@ function reglaTecnicaCuenta(puertaObj, cuenta) {
 }
 
 function pistaParaCuenta(puertaObj, cuenta) {
+  // En bandera siempre genera la pista con los números reales de la cuenta en pantalla
+  if (puertaObj.id === 'division-directa' && cuenta.tecnica === 'bandera') {
+    return pistaTecnica(puertaObj.id, cuenta.tecnica, idioma, cuenta);
+  }
+  // En las demás técnicas, usar el texto del primer paso real de la cuenta
+  if (cuenta?.pasos?.[0]) {
+    const paso0 = textoPaso(puertaObj, idioma, cuenta.pasos[0]);
+    if (paso0) return paso0;
+  }
   const p = pistaTecnica(puertaObj.id, cuenta.tecnica, idioma, cuenta);
   return p || reglaTecnicaCuenta(puertaObj, cuenta);
 }
@@ -444,20 +453,7 @@ function correrFormaHastaHueco(st) {
     }
     const p = pasosHastaHueco[idx];
     if (vista) vista.mostrarPaso(p, { duracion: 0.26, mostrarHueco: false });
-    const mostrarQueHacesMovil = idx === 0
-      && esTactil()
-      && st.modo === 'calma'
-      && st.puestoCombate === 1
-      && !esPrimeraSumaFija(st);
-    if (mostrarQueHacesMovil) {
-      const puertaId = st.puerta;
-      fijarFrase(() => {
-        const exp = (PUERTAS_EXPLICACION[idioma] || PUERTAS_EXPLICACION.es)[puertaId];
-        return exp ? exp.queHaces : textoPaso(st.puertaObj, idioma, p);
-      });
-    } else {
-      fijarFrase(() => textoPaso(st.puertaObj, idioma, p));
-    }
+    fijarFrase(() => textoPaso(st.puertaObj, idioma, p));
     const esPrevioAlHueco = idx === pasosHastaHueco.length - 2;
     idx++;
     programarAnimacion(pasoSiguiente, esPrevioAlHueco ? 1250 : 760);

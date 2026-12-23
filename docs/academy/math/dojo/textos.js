@@ -298,13 +298,13 @@ export const PISTAS_TECNICA = {
     'multiplicacion.cruzada': 'Multiplica en cruz y suma los dos resultados.',
     'multiplicacion.complemento': 'Multiplica las últimas cifras. El resultado ocupa los dos lugares del final.',
     'division-nueves.nueve': 'Suma las cifras y mira cuántos 9 caben en esa suma. Lo que queda es el resto.',
-    'division-nueves.noventa': 'En 105 ÷ 99, ¿cuánto le falta a 99 para llegar a 100?',
+    'division-nueves.noventa': '¿Cuánto le falta al divisor para llegar a 100 o a 1000?',
     'division-directa.una': 'Reparte desde la izquierda y pasa lo que sobre a la siguiente cifra.',
-    'division-directa.bandera': 'En 84 ÷ 21, empieza con 8 ÷ 2 y guarda el 1 del 21 para ajustar.',
+    'division-directa.bandera': 'Divide primero entre las decenas y guarda la última cifra para ajustar.',
     'division-transponer.transponer': '¿Cuánto más necesita cada grupo de 10, 100 o 1000?',
     'cuadrados.cinco': 'Aparta el 5 final y multiplica lo que queda por el número que sigue.',
     'cuadrados.base': '¿Cuánto le falta o le sobra para llegar a 100? Multiplícalo por sí mismo.',
-    'cuadrados.duplex': 'Primero, multiplica la primera cifra por sí misma. Para 32², empieza con 3 × 3.',
+    'cuadrados.duplex': 'Multiplica la primera cifra por sí misma y sigue con los cruces.',
     'dia-semana.mismo-mes': 'Resta las fechas y salta semanas completas antes de contar los días sueltos.',
     'dia-semana.ancla': 'Si sabes qué día cae el 4 de abril, ya sabes el del 6 de junio de ese año.',
     'dia-semana.completa': 'Cuenta los años y suma un día más por cada año bisiesto.',
@@ -321,13 +321,13 @@ export const PISTAS_TECNICA = {
     'multiplicacion.cruzada': 'Multiply diagonally and add the products that cross.',
     'multiplicacion.complemento': 'Multiply the last digits. Write the result in the last two places.',
     'division-nueves.nueve': 'Add the digits and see how many 9s fit into the sum. What’s left is the remainder.',
-    'division-nueves.noventa': 'In 105 ÷ 99, how much do you add to 99 to reach 100?',
+    'division-nueves.noventa': 'How much do you add to the divisor to reach 100 or 1,000?',
     'division-directa.una': 'Divide from the left and carry what’s left over to the next digit.',
-    'division-directa.bandera': 'For 84 ÷ 21, start with 8 ÷ 2 and save the 1 in 21 for the next step.',
+    'division-directa.bandera': 'Divide by the tens digit first and save the last digit to adjust.',
     'division-transponer.transponer': 'How much more does each group of 10, 100 or 1,000 need?',
     'cuadrados.cinco': 'Set the final 5 aside and multiply what’s left by the next number.',
     'cuadrados.base': 'Find how far the number is above or below 100. Multiply that difference by itself.',
-    'cuadrados.duplex': 'Multiply the first digit by itself. For 32², start with 3 × 3.',
+    'cuadrados.duplex': 'Multiply the first digit by itself, then work across the pairs.',
     'dia-semana.mismo-mes': 'Subtract the dates and skip whole weeks before counting the extra days.',
     'dia-semana.ancla': 'April 4 and June 6 always fall on the same weekday in a given year.',
     'dia-semana.completa': 'Count the years and add an extra day for each leap year.',
@@ -342,6 +342,18 @@ export function interpolar(plantilla, datos = {}) {
 export function pistaTecnica(puertaId, tecnicaId, idioma = 'es', cuenta = null) {
   const pack = PISTAS_TECNICA[idioma] || PISTAS_TECNICA.es;
   const clave = `${puertaId}.${tecnicaId}`;
+  // En bandera, generar la pista con los números reales de la cuenta en pantalla
+  if (clave === 'division-directa.bandera' && cuenta?.datos) {
+    const { dividendo, divisor, principal, bandera } = cuenta.datos;
+    if (dividendo && divisor && principal !== undefined && bandera !== undefined) {
+      const sDiv = String(dividendo);
+      const d0 = Number(sDiv[0]);
+      const primero = d0 >= principal || sDiv.length === 1 ? d0 : Number(sDiv.slice(0, 2));
+      return idioma === 'en'
+        ? `Start with ${primero} ÷ ${principal} and save the ${bandera} in ${divisor} for the next step.`
+        : `Empieza con ${primero} ÷ ${principal} y guarda el ${bandera} de ${divisor} para ajustar.`;
+    }
+  }
   // Día de la semana en nivel 0 usa pista de mismo mes si la técnica es ancla/mismo-mes
   let txt = pack[clave] || '';
   if (puertaId === 'dia-semana' && cuenta && cuenta.nivel === 0 && pack['dia-semana.mismo-mes']) {

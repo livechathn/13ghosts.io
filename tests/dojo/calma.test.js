@@ -409,12 +409,24 @@ test('textos de portada y calma no contienen amenazas, prisa ni mención de relo
     assert.equal(p.textos.es.nombre, PUERTAS_EXPLICACION.es[id].nombre, `Nombre ES distinto en ${id}`);
     assert.equal(p.textos.en.nombre, PUERTAS_EXPLICACION.en[id].nombre, `Nombre EN distinto en ${id}`);
   }
-  // Todas las 21 pistas en ES y EN son suficientemente breves para caber en 2 líneas a 360px
+  // Todas las 21 pistas en ES y EN son suficientemente breves para caber en 2 líneas a 360px y no llevan ejemplos ajenos
+  const ejemplosAjenos = /84\s*÷\s*21|105\s*÷\s*99|32²|Si el día 1 es lunes/i;
   for (const lang of ['es', 'en']) {
     for (const [k, txt] of Object.entries(PISTAS_TECNICA[lang])) {
       assert.ok(txt.length <= 85, `Pista demasiado larga para 2 líneas a 360px (${lang}.${k}: ${txt.length} chars): ${txt}`);
+      assert.equal(ejemplosAjenos.test(txt), false, `Ejemplo ajeno en pista (${lang}.${k}): ${txt}`);
     }
   }
+  // En bandera la pista se genera dinámicamente con la cuenta en pantalla
+  const cuentaBandera = { datos: { dividendo: 84, divisor: 41, principal: 4, bandera: 1 } };
+  assert.equal(
+    pistaTecnica('division-directa', 'bandera', 'es', cuentaBandera),
+    'Empieza con 8 ÷ 4 y guarda el 1 de 41 para ajustar.',
+  );
+  assert.equal(
+    pistaTecnica('division-directa', 'bandera', 'en', cuentaBandera),
+    'Start with 8 ÷ 4 and save the 1 in 41 for the next step.',
+  );
 });
 
 test('partidaId sube en cada partida: dos puertas y dos rondas seguidas con los mismos 8 turnos guardan avance', () => {
