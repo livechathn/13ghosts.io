@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07050a">
+  <meta name="description" content="Dojo de cálculo mental rápido de 13ghosts.io. Puertas de suma y resta en una arena 3D.">
+  <title>Dojo · 13ghosts</title>
+  <link rel="icon" href="../../../assets/favicon.svg">
+  <link rel="stylesheet" href="dojo.css">
+  <script type="module" src="principal.js"></script>
+</head>
+<body>
+  <div class="dojo-app">
+    <div id="tiempo-wrap" class="tiempo-wrap" hidden aria-hidden="true">
+      <div id="tiempo-barra" class="tiempo-barra"></div>
+    </div>
+
+    <div id="dojo-stage" class="dojo-stage"></div>
+
+    <header id="hud-top" class="hud-top" hidden>
+      <div class="hud-group">
+        <span id="fase-tag" class="fase-tag">Forma</span>
+        <span id="progreso" class="progreso"></span>
+        <span id="velas" class="velas" role="img" aria-label="3 de 3 velas encendidas"></span>
+        <span id="racha" class="racha"></span>
+      </div>
+      <div class="hud-group">
+        <button id="btn-sonido" class="btn-hud" type="button">Sonido</button>
+        <button id="btn-idioma" class="btn-hud" type="button">ES</button>
+        <button id="btn-pausa" class="btn-hud" type="button">Pausa</button>
+      </div>
+    </header>
+
+    <main class="hud-bottom">
+      <p id="frase" class="frase" role="status" aria-live="polite"></p>
+
+      <div id="panel-portada" class="panel-portada">
+        <button id="btn-jugar" class="btn-primario" type="button">Jugar</button>
+      </div>
+
+      <div id="panel-entrada" class="panel-entrada" hidden>
+        <div class="entrada-fila">
+          <input
+            id="respuesta"
+            class="respuesta-input"
+            type="text"
+            inputmode="none"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+            aria-label="Respuesta"
+            placeholder="Respuesta"
+          >
+          <button id="btn-confirmar" class="btn-confirmar" type="button">Cortar</button>
+        </div>
+        <div id="keypad" class="keypad" aria-label="Teclado numérico"></div>
+        <button id="btn-saltar-forma" class="btn-saltar" type="button" hidden>Saltar Forma</button>
+      </div>
+
+      <p id="fuentes-nota" class="fuentes-nota"></p>
+    </main>
+
+    <div id="panel-pausa" class="overlay" hidden role="dialog" aria-modal="true" aria-label="Pausa">
+      <div class="card">
+        <h2>Pausa</h2>
+        <div class="card-acciones">
+          <button id="btn-reanudar" class="btn-primario" type="button">Seguir</button>
+          <button id="btn-puertas-pausa" class="btn-secundario" type="button">Elegir puerta</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-fin" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="fin-titulo">
+      <div class="card">
+        <h2 id="fin-titulo">Puerta superada</h2>
+        <p id="fin-resumen"></p>
+        <p id="fin-guardian"></p>
+        <div class="card-acciones">
+          <button id="btn-otra-vez" class="btn-primario" type="button">Jugar otra vez</button>
+          <button id="btn-puertas-fin" class="btn-secundario" type="button">Elegir puerta</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

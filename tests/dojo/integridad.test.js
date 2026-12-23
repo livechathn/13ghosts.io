@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const DOJO_DIR = path.resolve('docs/academy/math/dojo');
+
+function listarArchivos(dir) {
+  const res = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) res.push(...listarArchivos(full));
+    else res.push(full);
+  }
+  return res;
+}
+
+test('todos los JS del Dojo pasan node --check y sus imports relativos existen', () => {
+  const archivos = listarArchivos(DOJO_DIR).filter((f) => f.endsWith('.js'));
+  assert.ok(archivos.length >= 13, `Esperaba al menos 13 archivos JS, encontré ${archivos.length}`);
+
+  const importRe = /(?:from\s+['"](\.[^'"]+)['"]|import\(\s*['"](\.[^'"]+)['"]\s*\)|new\s+URL\(\s*['"](\.[^'"]+)['"]\s*,\s*import\.meta\.url\s*\))/g;
+
+  for (const archivo of archivos) {
+    execFileSync(process.execPath, ['--check', archivo]);
+    const src = fs.readFileSync(archivo, 'utf8');
+    let m;
+    while ((m = importRe.exec(src)) !== null) {
+      const rel = m[1] || m[2] || m[3];
+      const destino = path.resolve(path.dirname(archivo), rel);
+      assert.ok(fs.existsSync(destino), `Import roto en ${path.relative(DOJO_DIR, archivo)}: ${rel} -> ${destino}`);
+    }
+  }
+});
+
+test('index.html tiene todos sus recursos locales y todos los IDs que usa principal.js', () => {
+  const html = fs.readFileSync(path.join(DOJO_DIR, 'index.html'), 'utf8');
+  const principal = fs.readFileSync(path.join(DOJO_DIR, 'principal.js'), 'utf8');
+
+  // Enlaces locales en href/src
+  for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+    const ref = m[1];
+    assert.ok(!/^https?:\/\//i.test(ref), `Petición externa prohibida en HTML: ${ref}`);
+    const destino = path.resolve(DOJO_DIR, ref);
+    assert.ok(fs.existsSync(destino), `Recurso local faltante en HTML: ${ref}`);
+  }
+
+  // Todos los getElementById de principal.js existen en index.html
+  for (const m of principal.matchAll(/getElementById\(['"]([^'"]+)['"]\)/g)) {
+    const id = m[1];
+    assert.ok(html.includes(`id="${id}"`), `Falta id="${id}" en index.html`);
+  }
+
+  // window.__dojo solo bajo modoPrueba
+  assert.ok(principal.includes('if (modoPrueba) {\n  window.__dojo'), 'window.__dojo debe condicionarse a ?prueba=1');
+});
+
+test('cero peticiones externas (CDN/HTTP) y cero referencias prohibidas (Jedi / Star Wars)', () => {
+  const archivos = listarArchivos(DOJO_DIR);
+  for (const archivo of archivos) {
+    const txt = fs.readFileSync(archivo, 'utf8');
+    assert.equal(/https?:\/\//i.test(txt), false, `URL externa prohibida en ${path.relative(DOJO_DIR, archivo)}`);
+    assert.equal(/\b(jedi|star\s*wars|sith|lightsaber|padawan)\b/i.test(txt), false, `Referencia prohibida en ${path.relative(DOJO_DIR, archivo)}`);
+  }
+});

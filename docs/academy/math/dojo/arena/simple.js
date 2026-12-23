@@ -1,0 +1,101 @@
+/**
+ * Vista de respaldo HTML puro (sin WebGL): misma partida, mismas fichas y pasos completos,
+ * incluyendo barra de vinculum (neg:true) y selección de puertas accesible.
+ */
+
+export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegirPuerta = null } = {}) {
+  let lang = idioma;
+
+  const caja = document.createElement('div');
+  caja.className = 'dojo-simple';
+  const fichasEl = document.createElement('div');
+  fichasEl.className = 'dojo-simple-fichas';
+  const puertasEl = document.createElement('div');
+  puertasEl.className = 'dojo-simple-puertas';
+  puertasEl.hidden = true;
+  caja.append(fichasEl, puertasEl);
+  contenedor.innerHTML = '';
+  contenedor.appendChild(caja);
+
+  function renderPuertas() {
+    puertasEl.innerHTML = '';
+    puertas.forEach((p, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = p.estado === 'abierta' ? 'puerta-btn abierta' : 'puerta-btn sellada';
+      const nombre = (p.textos[lang] || p.textos.es).nombre;
+      btn.textContent = p.estado === 'abierta' ? `${idx + 1} · ${nombre}` : `${nombre}`;
+      btn.setAttribute('aria-disabled', p.estado === 'abierta' ? 'false' : 'true');
+      btn.addEventListener('click', () => {
+        if (onElegirPuerta) onElegirPuerta(p.id, p.estado === 'abierta');
+      });
+      puertasEl.appendChild(btn);
+    });
+  }
+
+  renderPuertas();
+
+  function renderFichas(fichas, huecoId = null) {
+    fichasEl.innerHTML = '';
+    const filas = new Map();
+    for (const f of fichas) {
+      const r = f.fila ?? 0;
+      if (!filas.has(r)) filas.set(r, []);
+      filas.get(r).push(f);
+    }
+    for (const filaKey of [...filas.keys()].sort((a, b) => a - b)) {
+      const row = document.createElement('div');
+      row.className = 'simple-fila';
+      for (const f of filas.get(filaKey)) {
+        const span = document.createElement('span');
+        const esHueco = huecoId && f.id === huecoId;
+        span.className = `simple-ficha rol-${f.rol}${f.neg ? ' neg' : ''}${esHueco ? ' hueco' : ''}`;
+        span.textContent = esHueco ? '?' : f.txt;
+        row.appendChild(span);
+      }
+      fichasEl.appendChild(row);
+    }
+  }
+
+  return {
+    mostrarPuertas(visible) {
+      puertasEl.hidden = !visible;
+      fichasEl.hidden = visible;
+    },
+    prepararCombate({ guardian = false } = {}) {
+      puertasEl.hidden = true;
+      fichasEl.hidden = false;
+      caja.dataset.guardian = guardian ? '1' : '0';
+    },
+    mostrarCuenta(texto) {
+      const partes = texto.split(/\s+/).filter(Boolean);
+      const fichas = partes.map((p, i) => ({
+        id: `q_${i}`,
+        txt: p,
+        rol: p === '+' || p === '−' || p === '×' ? 'op' : 'dato',
+        neg: false,
+        fila: 0,
+      }));
+      renderFichas(fichas, null);
+    },
+    mostrarPaso(paso, { mostrarHueco = false } = {}) {
+      if (!paso || !paso.fichas) return;
+      renderFichas(paso.fichas, mostrarHueco ? paso.hueco : null);
+    },
+    cortar() {
+      caja.classList.remove('corte-flash');
+      void caja.offsetWidth;
+      caja.classList.add('corte-flash');
+    },
+    fijarRacha(racha) {
+      caja.style.setProperty('--racha-glow', String(Math.min(1, racha / 6)));
+    },
+    cambiarIdioma(nuevoLang) {
+      lang = nuevoLang;
+      renderPuertas();
+    },
+    dispose() {
+      contenedor.innerHTML = '';
+    },
+  };
+}

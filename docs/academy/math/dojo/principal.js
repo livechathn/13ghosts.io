@@ -1,0 +1,605 @@
+/**
+ * Conector principal del Dojo: une motor/sesion.js, arena Three.js (o fallback HTML),
+ * sonido Web Audio, controles físicos/táctiles y HUD mínimo.
+ * No hace aritmética ni decide reglas: todo vive en sesion.js y puertas/*.js.
+ */
+
+import { crearSesion } from './motor/sesion.js';
+import { PUERTAS, puertasAbiertas } from './motor/registro.js';
+import { TEXTOS, interpolar, textoPaso } from './textos.js';
+import { crearSonido } from './arena/sonido.js';
+import { montarControles } from './arena/controles.js';
+import { montarSimple } from './arena/simple.js';
+
+const params = new URLSearchParams(window.location.search);
+const modoPrueba = params.get('prueba') === '1';
+const semillaParam = Number(params.get('seed'));
+const semillaInicial = Number.isFinite(semillaParam) && semillaParam > 0 ? semillaParam : (Date.now() & 0x7fffffff);
+
+let idioma = document.documentElement.lang === 'en' ? 'en' : 'es';
+const T = () => TEXTOS[idioma] || TEXTOS.es;
+
+// Referencias DOM
+const dom = {
+  stage: document.getElementById('dojo-stage'),
+  hudTop: document.getElementById('hud-top'),
+  faseTag: document.getElementById('fase-tag'),
+  progreso: document.getElementById('progreso'),
+  velas: document.getElementById('velas'),
+  racha: document.getElementById('racha'),
+  barraTiempo: document.getElementById('tiempo-barra'),
+  barraWrap: document.getElementById('tiempo-wrap'),
+  btnSonido: document.getElementById('btn-sonido'),
+  btnIdioma: document.getElementById('btn-idioma'),
+  btnPausa: document.getElementById('btn-pausa'),
+  frase: document.getElementById('frase'),
+  panelPortada: document.getElementById('panel-portada'),
+  btnJugar: document.getElementById('btn-jugar'),
+  panelEntrada: document.getElementById('panel-entrada'),
+  input: document.getElementById('respuesta'),
+  btnConfirmar: document.getElementById('btn-confirmar'),
+  btnSaltarForma: document.getElementById('btn-saltar-forma'),
+  keypad: document.getElementById('keypad'),
+  panelPausa: document.getElementById('panel-pausa'),
+  btnReanudar: document.getElementById('btn-reanudar'),
+  btnPuertasPausa: document.getElementById('btn-puertas-pausa'),
+  panelFin: document.getElementById('panel-fin'),
+  finTitulo: document.getElementById('fin-titulo'),
+  finResumen: document.getElementById('fin-resumen'),
+  finGuardian: document.getElementById('fin-guardian'),
+  btnOtraVez: document.getElementById('btn-otra-vez'),
+  btnPuertasFin: document.getElementById('btn-puertas-fin'),
+  fuentesNota: document.getElementById('fuentes-nota'),
+};
+
+const sonido = crearSonido();
+let vista = null;
+let animTimer = null;
+let animSaltarCb = null;
+let relojInterval = null;
+
+function cancelarAnimacion() {
+  if (animTimer) {
+    clearTimeout(animTimer);
+    animTimer = null;
+  }
+  animSaltarCb = null;
+}
+
+function fijarFrase(txt) {
+  dom.frase.textContent = txt || '';
+}
+
+function renderVelas(n, max) {
+  dom.velas.innerHTML = '';
+  dom.velas.setAttribute('aria-label', interpolar(T().velasAria, { n, max }));
+  for (let i = 0; i < max; i++) {
+    const s = document.createElement('span');
+    s.className = i < n ? 'vela encendida' : 'vela apagada';
+    s.setAttribute('aria-hidden', 'true');
+    dom.velas.appendChild(s);
+  }
+}
+
+function formatearSeg(ms) {
+  return (ms / 1000).toFixed(1);
+}
+
+const sesion = crearSesion({
+  puertaId: 'suma',
+  semilla: semillaInicial,
+  primeraVisita: true,
+  ahora: () => performance.now(),
+});
+
+const controles = montarControles({
+  input: dom.input,
+  keypad: dom.keypad,
+  onConfirmar: manejarConfirmar,
+  onDigito: () => sonido.tocarTecla(),
+  onEscape: manejarEscape,
+  onElegirIndice: (idx) => {
+    const st = sesion.obtenerEstado();
+    if (st.fase !== 'seleccion') return false;
+    const abiertas = puertasAbiertas();
+    if (abiertas[idx]) {
+      elegirPuertaDesdeVista(abiertas[idx].id, true);
+      return true;
+    }
+    return false;
+  },
+});
+
+function elegirPuertaDesdeVista(puertaId, abierta) {
+  sonido.desbloquear();
+  if (!abierta) {
+    sonido.tocarFallo(false);
+    fijarFrase(T().selladaFrase);
+    return;
+  }
+  sonido.tocarTecla();
+  cancelarAnimacion();
+  sesion.elegirPuerta(puertaId);
+  sincronizarTodo();
+}
+
+async function iniciarVista() {
+  const opts = {
+    puertas: PUERTAS,
+    idioma,
+    onElegirPuerta: elegirPuertaDesdeVista,
+    onContextoPerdido: () => {
+      // Si se pierde WebGL, caemos limpiamente a la vista HTML sin perder la partida
+      if (vista) vista.dispose();
+      vista = montarSimple(dom.stage, { puertas: PUERTAS, idioma, onElegirPuerta: elegirPuertaDesdeVista });
+      sincronizarTodo();
+    },
+  };
+
+  try {
+    const testCanvas = document.createElement('canvas');
+    const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
+    if (!gl) throw new Error('Sin WebGL');
+    const { montarEscena } = await import('./arena/escena.js');
+    vista = await montarEscena(dom.stage, opts);
+  } catch {
+    vista = montarSimple(dom.stage, opts);
+  }
+  sincronizarTodo();
+}
+
+function correrPasos(cuenta, { duracionTotalMs = 950, alTerminar = null, incluirFrases = false } = {}) {
+  cancelarAnimacion();
+  const pasos = cuenta.pasos || [];
+  if (pasos.length === 0) {
+    if (alTerminar) alTerminar();
+    return;
+  }
+  const st = sesion.obtenerEstado();
+  const porPaso = Math.max(140, Math.floor(duracionTotalMs / pasos.length));
+  let idx = 0;
+
+  const finalizar = () => {
+    cancelarAnimacion();
+    if (alTerminar) alTerminar();
+  };
+  animSaltarCb = finalizar;
+
+  function siguiente() {
+    if (idx >= pasos.length) {
+      finalizar();
+      return;
+    }
+    const paso = pasos[idx];
+    if (vista) {
+      vista.mostrarPaso(paso, { duracion: Math.min(0.28, porPaso / 1000), mostrarHueco: false });
+    }
+    if (incluirFrases) {
+      const f = textoPaso(st.puertaObj, idioma, paso);
+      if (f) fijarFrase(f);
+    }
+    idx++;
+    animTimer = setTimeout(siguiente, porPaso);
+  }
+  siguiente();
+}
+
+function correrFormaHastaHueco(st) {
+  cancelarAnimacion();
+  const cuenta = st.cuenta;
+  const info = st.huecoForma;
+  if (!cuenta || !info) {
+    habilitarEscritura();
+    return;
+  }
+  const pasosHastaHueco = cuenta.pasos.slice(0, info.indicePaso + 1);
+  let idx = 0;
+
+  const abrirHueco = () => {
+    cancelarAnimacion();
+    const pasoHueco = cuenta.pasos[info.indicePaso];
+    if (vista) vista.mostrarPaso(pasoHueco, { duracion: 0.25, mostrarHueco: true });
+    fijarFrase(textoPaso(st.puertaObj, idioma, pasoHueco) || T().formaGuia);
+    habilitarEscritura();
+  };
+  animSaltarCb = abrirHueco;
+
+  function pasoSiguiente() {
+    if (idx >= pasosHastaHueco.length - 1) {
+      abrirHueco();
+      return;
+    }
+    const p = pasosHastaHueco[idx];
+    if (vista) vista.mostrarPaso(p, { duracion: 0.26, mostrarHueco: false });
+    fijarFrase(textoPaso(st.puertaObj, idioma, p));
+    idx++;
+    animTimer = setTimeout(pasoSiguiente, 680);
+  }
+  pasoSiguiente();
+}
+
+function habilitarEscritura() {
+  dom.input.disabled = false;
+  dom.btnConfirmar.disabled = false;
+  controles.limpiar();
+  sesion.listoParaEscribir();
+  controles.enfocar();
+  actualizarBarraTiempo();
+}
+
+function presentarCuentaActual() {
+  const st = sesion.obtenerEstado();
+  if (!st.cuenta) return;
+  dom.input.disabled = true;
+  dom.btnConfirmar.disabled = true;
+  controles.poblarTeclado(st.puertaObj.entrada.teclas);
+
+  if (vista) {
+    vista.prepararCombate({ guardian: st.fase === 'guardian' });
+    vista.fijarRacha(st.fase === 'guardian' ? st.rachaGuardian * 1.4 : st.rachaCombate);
+  }
+
+  if (st.fase === 'forma' || st.fase === 'forma_repaso') {
+    if (st.fase === 'forma_repaso') {
+      fijarFrase(T().sinVelasFrase);
+    } else {
+      fijarFrase(interpolar(T().anuncioHueco, { texto: st.cuenta.texto }));
+    }
+    correrFormaHastaHueco(st);
+  } else {
+    if (vista) vista.mostrarCuenta(st.cuenta.texto);
+    if (st.fase === 'guardian' && st.rachaGuardian === 0 && st.intentosGuardian === 0) {
+      sonido.tocarGuardian();
+      fijarFrase(T().guardianEntrada);
+    } else {
+      fijarFrase(interpolar(T().anuncioCuenta, { texto: st.cuenta.texto }));
+    }
+    habilitarEscritura();
+  }
+}
+
+function actualizarHUD() {
+  const st = sesion.obtenerEstado();
+  const textos = T();
+
+  dom.btnJugar.textContent = textos.jugar;
+  dom.btnConfirmar.textContent = textos.confirmar;
+  dom.btnSaltarForma.textContent = textos.saltarForma;
+  dom.btnPausa.textContent = st.estadoReloj === 'pausa' ? textos.reanudar : textos.pausa;
+  dom.btnReanudar.textContent = textos.reanudar;
+  dom.btnPuertasPausa.textContent = textos.salirPuertas;
+  dom.btnOtraVez.textContent = textos.otraVez;
+  dom.btnPuertasFin.textContent = textos.salirPuertas;
+  dom.btnSonido.textContent = sonido.estaActivo() ? textos.sonidoOn : textos.sonidoOff;
+  dom.btnIdioma.textContent = idioma.toUpperCase();
+  dom.input.placeholder = textos.inputPlaceholder;
+  dom.fuentesNota.textContent = textos.fuentesNota;
+
+  const enJuego = st.fase === 'forma' || st.fase === 'combate' || st.fase === 'forma_repaso' || st.fase === 'guardian';
+  dom.panelPortada.hidden = st.fase !== 'portada';
+  dom.panelEntrada.hidden = !enJuego || st.estadoReloj === 'pausa';
+  dom.panelPausa.hidden = st.estadoReloj !== 'pausa';
+  dom.panelFin.hidden = st.fase !== 'fin';
+  dom.hudTop.hidden = st.fase === 'portada';
+  dom.btnSaltarForma.hidden = !(st.fase === 'forma' || st.fase === 'forma_repaso');
+  dom.btnPausa.hidden = !enJuego;
+
+  const usaReloj = st.fase === 'combate' || st.fase === 'guardian';
+  dom.barraWrap.hidden = !usaReloj;
+  dom.velas.hidden = !usaReloj;
+  dom.racha.hidden = !usaReloj;
+
+  if (st.fase === 'forma') dom.faseTag.textContent = textos.faseForma;
+  else if (st.fase === 'forma_repaso') dom.faseTag.textContent = textos.faseRepaso;
+  else if (st.fase === 'combate') dom.faseTag.textContent = textos.faseCombate;
+  else if (st.fase === 'guardian') dom.faseTag.textContent = textos.faseGuardian;
+  else if (st.fase === 'seleccion') dom.faseTag.textContent = textos.puertas;
+  else if (st.fase === 'fin') dom.faseTag.textContent = textos.finTitulo;
+
+  if (st.fase === 'combate') {
+    dom.progreso.textContent = interpolar(textos.puestoDe, { n: st.puestoCombate, total: st.totalPuestos });
+  } else if (st.fase === 'guardian') {
+    dom.progreso.textContent = interpolar(textos.guardianRacha, { n: st.rachaGuardian, obj: st.guardianObjetivo });
+  } else {
+    dom.progreso.textContent = '';
+  }
+
+  renderVelas(st.velas, st.maxVelas);
+  const rachaVal = st.fase === 'guardian' ? st.rachaGuardian : st.rachaCombate;
+  dom.racha.textContent = rachaVal > 0 ? interpolar(textos.racha, { n: rachaVal }) : '';
+
+  if (st.fase === 'fin' && st.resumenFinal) {
+    const comp = st.resumenFinal.comparacion;
+    dom.finTitulo.textContent = textos.finTitulo;
+    if (!comp.disponible) {
+      dom.finResumen.textContent = textos.finSinComp;
+    } else if (comp.deltaMs < 0) {
+      dom.finResumen.textContent = interpolar(textos.finMejoro, {
+        antes: formatearSeg(comp.medianaAntesMs),
+        despues: formatearSeg(comp.medianaDespuesMs),
+        delta: formatearSeg(Math.abs(comp.deltaMs)),
+        pares: comp.pares,
+      });
+    } else if (comp.deltaMs === 0) {
+      dom.finResumen.textContent = interpolar(textos.finIgual, {
+        antes: formatearSeg(comp.medianaAntesMs),
+        despues: formatearSeg(comp.medianaDespuesMs),
+        pares: comp.pares,
+      });
+    } else {
+      dom.finResumen.textContent = interpolar(textos.finEmpeoro, {
+        antes: formatearSeg(comp.medianaAntesMs),
+        despues: formatearSeg(comp.medianaDespuesMs),
+        delta: formatearSeg(comp.deltaMs),
+        pares: comp.pares,
+      });
+    }
+    dom.finGuardian.textContent = interpolar(textos.finGuardianStats, {
+      intentos: comp.intentosGuardian,
+      fallos: comp.fallosGuardian,
+    });
+  }
+}
+
+function sincronizarTodo() {
+  const st = sesion.obtenerEstado();
+  actualizarHUD();
+
+  if (st.fase === 'portada') {
+    if (vista) {
+      vista.prepararCombate({ guardian: false });
+      vista.mostrarCuenta('47 + 38');
+      vista.fijarRacha(1);
+    }
+    fijarFrase(T().portadaFrase);
+    return;
+  }
+
+  if (st.fase === 'seleccion') {
+    if (vista) vista.mostrarPuertas(true);
+    fijarFrase(T().seleccionFrase);
+    return;
+  }
+
+  if (st.fase === 'fin') {
+    sonido.tocarVictoria();
+    if (vista) vista.fijarRacha(6);
+    fijarFrase(T().finTitulo);
+    return;
+  }
+
+  presentarCuentaActual();
+}
+
+function manejarResolucion(res) {
+  const st = sesion.obtenerEstado();
+  const textos = T();
+  const trazo = (st.puertaObj.textos[idioma] || st.puertaObj.textos.es).trazo || 'derecha';
+
+  if (res.acierto) {
+    dom.input.disabled = true;
+    dom.btnConfirmar.disabled = true;
+    const rachaActual = st.fase === 'guardian' ? st.rachaGuardian : st.rachaCombate;
+    sonido.tocarCorte(Math.max(1, rachaActual));
+    if (vista) {
+      vista.cortar(trazo);
+      vista.fijarRacha(st.fase === 'guardian' ? st.rachaGuardian * 1.4 : st.rachaCombate);
+    }
+    fijarFrase(textos.aciertoFrase);
+    actualizarHUD();
+
+    // Los pasos corren en < 1.2 s (950 ms) sin frenar el siguiente
+    correrPasos(st.cuenta, {
+      duracionTotalMs: 950,
+      incluirFrases: false,
+      alTerminar: () => {
+        sesion.continuar();
+        sincronizarTodo();
+      },
+    });
+  } else {
+    sonido.tocarFallo(res.motivo === 'tiempo');
+    if (st.fase === 'forma' || st.fase === 'forma_repaso') {
+      fijarFrase(textos.formaError);
+      controles.limpiar();
+      controles.enfocar();
+      return;
+    }
+
+    dom.input.disabled = true;
+    dom.btnConfirmar.disabled = true;
+    if (st.fase === 'guardian') {
+      fijarFrase(textos.guardianReinicia);
+    } else if (res.motivo === 'tiempo') {
+      fijarFrase(interpolar(textos.falloTiempo, { resp: st.cuenta.respuesta }));
+    } else {
+      fijarFrase(interpolar(textos.falloIncorrecta, { resp: st.cuenta.respuesta }));
+    }
+    actualizarHUD();
+
+    // Tras un fallo corren los pasos completos (saltables con Enter o toque)
+    correrPasos(st.cuenta, {
+      duracionTotalMs: Math.min(3200, Math.max(1600, st.cuenta.pasos.length * 750)),
+      incluirFrases: true,
+      alTerminar: () => {
+        sesion.continuar();
+        sincronizarTodo();
+      },
+    });
+  }
+}
+
+function manejarConfirmar() {
+  sonido.desbloquear();
+  const st = sesion.obtenerEstado();
+
+  if (st.fase === 'portada') {
+    sesion.jugar();
+    sincronizarTodo();
+    return;
+  }
+
+  if (animSaltarCb) {
+    animSaltarCb();
+    return;
+  }
+
+  if (st.estadoReloj === 'pausa') {
+    sesion.reanudar();
+    actualizarHUD();
+    controles.enfocar();
+    return;
+  }
+
+  if (st.esperandoContinuar) {
+    sesion.continuar();
+    sincronizarTodo();
+    return;
+  }
+
+  const res = sesion.responder(dom.input.value);
+  if (!res.valida) return; // vacía o ilegible: no cuenta como fallo
+  manejarResolucion(res);
+}
+
+function manejarEscape() {
+  const st = sesion.obtenerEstado();
+  if (st.fase === 'portada') {
+    sesion.irASeleccion();
+    sincronizarTodo();
+    return;
+  }
+  if (st.fase === 'seleccion') return;
+  if (st.fase === 'fin') {
+    sesion.irASeleccion();
+    sincronizarTodo();
+    return;
+  }
+  if (st.estadoReloj === 'pausa') {
+    sesion.reanudar();
+    actualizarHUD();
+    controles.enfocar();
+  } else {
+    sesion.pausar();
+    fijarFrase(T().pausaFrase);
+    actualizarHUD();
+  }
+}
+
+function actualizarBarraTiempo() {
+  const st = sesion.obtenerEstado();
+  if (st.restanteMs === null || !st.plazoActualMs) return;
+  const pct = Math.max(0, Math.min(100, (st.restanteMs / st.plazoActualMs) * 100));
+  dom.barraTiempo.style.width = `${pct.toFixed(1)}%`;
+  dom.barraTiempo.dataset.alerta = pct < 25 ? '1' : '0';
+}
+
+// Tick ligero del reloj (congela en pausa/mostrando/hidden)
+relojInterval = setInterval(() => {
+  const st = sesion.obtenerEstado();
+  if (st.estadoReloj !== 'respondiendo') return;
+  const vencido = sesion.tick();
+  actualizarBarraTiempo();
+  if (vencido) manejarResolucion(vencido);
+}, 80);
+
+// Ocultar la pestaña congela el tiempo automáticamente
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    const st = sesion.obtenerEstado();
+    if (st.fase === 'combate' || st.fase === 'guardian') {
+      if (sesion.pausar()) {
+        fijarFrase(T().pausaFrase);
+        actualizarHUD();
+      }
+    }
+  }
+});
+
+// Botones UI
+dom.btnJugar.addEventListener('click', () => {
+  sonido.desbloquear();
+  sonido.tocarTecla();
+  sesion.jugar();
+  sincronizarTodo();
+});
+
+dom.btnConfirmar.addEventListener('click', manejarConfirmar);
+
+dom.btnSaltarForma.addEventListener('click', () => {
+  sonido.desbloquear();
+  sonido.tocarTecla();
+  cancelarAnimacion();
+  sesion.saltarForma();
+  sincronizarTodo();
+});
+
+dom.btnPausa.addEventListener('click', manejarEscape);
+
+dom.btnReanudar.addEventListener('click', () => {
+  sesion.reanudar();
+  actualizarHUD();
+  controles.enfocar();
+});
+
+dom.btnPuertasPausa.addEventListener('click', () => {
+  cancelarAnimacion();
+  sesion.irASeleccion();
+  sincronizarTodo();
+});
+
+dom.btnOtraVez.addEventListener('click', () => {
+  sonido.desbloquear();
+  sesion.jugar();
+  sincronizarTodo();
+});
+
+dom.btnPuertasFin.addEventListener('click', () => {
+  sesion.irASeleccion();
+  sincronizarTodo();
+});
+
+dom.btnSonido.addEventListener('click', () => {
+  sonido.alternar();
+  actualizarHUD();
+});
+
+dom.btnIdioma.addEventListener('click', () => {
+  idioma = idioma === 'es' ? 'en' : 'es';
+  document.documentElement.lang = idioma;
+  if (vista) vista.cambiarIdioma(idioma);
+  actualizarHUD();
+});
+
+// Un toque en el escenario salta pasos cuando están corriendo
+dom.stage.addEventListener('click', () => {
+  if (animSaltarCb) animSaltarCb();
+});
+
+// Gancho de prueba automatizada SOLO cuando ?prueba=1 está en la URL
+if (modoPrueba) {
+  window.__dojo = {
+    estado: () => sesion.obtenerEstado(),
+    cuenta: () => sesion.obtenerEstado().cuenta,
+    jugar: () => { sesion.jugar(); sincronizarTodo(); return sesion.obtenerEstado(); },
+    elegirPuerta: (id) => { sesion.elegirPuerta(id); sincronizarTodo(); return sesion.obtenerEstado(); },
+    irASeleccion: () => { cancelarAnimacion(); sesion.irASeleccion(); sincronizarTodo(); return sesion.obtenerEstado(); },
+    saltarForma: () => { cancelarAnimacion(); sesion.saltarForma(); sincronizarTodo(); return sesion.obtenerEstado(); },
+    responder: (txt) => {
+      if (animSaltarCb) animSaltarCb();
+      dom.input.value = String(txt);
+      const r = sesion.responder(String(txt));
+      if (r.valida) manejarResolucion(r);
+      return r;
+    },
+    continuar: () => {
+      if (animSaltarCb) animSaltarCb();
+      else { sesion.continuar(); sincronizarTodo(); }
+      return sesion.obtenerEstado();
+    },
+    pausar: () => { const ok = sesion.pausar(); actualizarHUD(); return ok; },
+    reanudar: () => { const ok = sesion.reanudar(); actualizarHUD(); return ok; },
+  };
+}
+
+iniciarVista();
