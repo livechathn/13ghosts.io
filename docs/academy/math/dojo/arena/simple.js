@@ -3,8 +3,9 @@
  * incluyendo barra de vinculum (neg:true) y selección de puertas accesible.
  */
 
-export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegirPuerta = null } = {}) {
+export function montarSimple(contenedor, { puertas = [], idioma = 'es', avance = null, onElegirPuerta = null } = {}) {
   let lang = idioma;
+  let avanceActual = avance;
   let ultimasFichas = null;
   let ultimoHueco = null;
 
@@ -26,7 +27,9 @@ export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegir
       btn.type = 'button';
       btn.className = p.estado === 'abierta' ? 'puerta-btn abierta' : 'puerta-btn sellada';
       const nombre = (p.textos[lang] || p.textos.es).nombre;
-      btn.textContent = p.estado === 'abierta' ? `${idx + 1} · ${nombre}` : `${nombre}`;
+      const prog = avanceActual?.puertas?.[p.id];
+      const marca = prog ? (prog.reloj ? ' ★' : prog.calma > 0 ? ' ✓' : '') : '';
+      btn.textContent = p.estado === 'abierta' ? `${idx + 1} · ${nombre}${marca}` : `${nombre}`;
       btn.setAttribute('aria-disabled', p.estado === 'abierta' ? 'false' : 'true');
       btn.addEventListener('click', () => {
         if (onElegirPuerta) onElegirPuerta(p.id, p.estado === 'abierta');
@@ -112,6 +115,10 @@ export function montarSimple(contenedor, { puertas = [], idioma = 'es', onElegir
       lang = nuevoLang;
       renderPuertas();
       if (ultimasFichas) renderFichas(ultimasFichas, ultimoHueco);
+    },
+    actualizarAvance(nuevoAvance) {
+      avanceActual = nuevoAvance;
+      renderPuertas();
     },
     dispose() {
       contenedor.innerHTML = '';

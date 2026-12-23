@@ -310,6 +310,56 @@ input:focus-visible {
   padding-bottom: 18px;
 }
 
+.panel-seleccion {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: min(460px, 100%);
+}
+
+.modo-toggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  background: rgba(18, 13, 24, 0.88);
+  border: 1px solid var(--line-soft);
+}
+
+.btn-modo {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 7px 14px;
+  font: 700 0.8rem/1 var(--mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.btn-modo[aria-pressed="true"] {
+  background: rgba(125, 248, 213, 0.14);
+  border-color: rgba(125, 248, 213, 0.48);
+  color: var(--mint);
+}
+
+.avance-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.avance-nota {
+  font-size: 0.76rem;
+  color: var(--muted);
+  text-align: center;
+}
+
 .btn-primario {
   background: linear-gradient(135deg, #ff2e4c, #b91437);
   border: 1px solid rgba(255, 190, 200, 0.4);

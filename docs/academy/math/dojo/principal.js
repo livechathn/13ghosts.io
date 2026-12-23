@@ -5,6 +5,7 @@
  */
 
 import { crearSesion } from './motor/sesion.js';
+import { leerAvance, registrarAvance, borrarAvance, tieneAvance } from './motor/avance.js';
 import { PUERTAS, puertasAbiertas } from './motor/registro.js';
 import { TEXTOS, interpolar, textoPaso, textoPregunta } from './textos.js';
 import { crearSonido } from './arena/sonido.js';
@@ -51,11 +52,17 @@ const dom = {
   btnSonido: document.getElementById('btn-sonido'),
   btnIdioma: document.getElementById('btn-idioma'),
   btnPausa: document.getElementById('btn-pausa'),
+  btnPuertasHud: document.getElementById('btn-puertas-hud'),
   cuentaRef: document.getElementById('cuenta-ref'),
   anuncioSr: document.getElementById('anuncio-sr'),
   frase: document.getElementById('frase'),
   panelPortada: document.getElementById('panel-portada'),
   btnJugar: document.getElementById('btn-jugar'),
+  panelSeleccion: document.getElementById('panel-seleccion'),
+  btnModoCalma: document.getElementById('btn-modo-calma'),
+  btnModoReloj: document.getElementById('btn-modo-reloj'),
+  avanceNota: document.getElementById('avance-nota'),
+  btnBorrarAvance: document.getElementById('btn-borrar-avance'),
   panelEntrada: document.getElementById('panel-entrada'),
   entradaFila: document.getElementById('entrada-fila'),
   input: document.getElementById('respuesta'),
@@ -65,6 +72,7 @@ const dom = {
   opcionesDias: document.getElementById('opciones-dias'),
   panelPausa: document.getElementById('panel-pausa'),
   btnReanudar: document.getElementById('btn-reanudar'),
+  btnCambiarModoPausa: document.getElementById('btn-cambiar-modo-pausa'),
   btnPuertasPausa: document.getElementById('btn-puertas-pausa'),
   panelFin: document.getElementById('panel-fin'),
   finTitulo: document.getElementById('fin-titulo'),
@@ -75,6 +83,8 @@ const dom = {
   finValDespues: document.getElementById('fin-val-despues'),
   finResumen: document.getElementById('fin-resumen'),
   finGuardian: document.getElementById('fin-guardian'),
+  btnSeguirCalma: document.getElementById('btn-seguir-calma'),
+  btnConReloj: document.getElementById('btn-con-reloj'),
   btnOtraVez: document.getElementById('btn-otra-vez'),
   btnPuertasFin: document.getElementById('btn-puertas-fin'),
   fuentesNota: document.getElementById('fuentes-nota'),
@@ -98,6 +108,9 @@ let cuentaRefFnAntesDePausa = () => '';
 let viendoPasoPrevio = false;
 let velasPrevias = 3;
 let relojInterval = null;
+let modoSeleccionado = 'calma';
+let avance = leerAvance();
+let finRegistradoTurno = -1;
 
 function cancelarAnimacion() {
   if (animTimer) {
@@ -198,6 +211,7 @@ function formatearSeg(ms) {
 
 const sesion = crearSesion({
   puertaId: puertasAbiertas()[0]?.id || 'suma',
+  modo: 'calma',
   semilla: semillaFijaUrl,
   semillaFija: semillaFijaUrl !== undefined,
   primeraVisita: true,
@@ -240,7 +254,7 @@ function elegirPuertaDesdeVista(puertaId, abierta) {
   }
   sonido.tocarTecla();
   cancelarAnimacion();
-  sesion.elegirPuerta(puertaId);
+  sesion.elegirPuerta(puertaId, { modo: modoSeleccionado });
   sincronizarTodo();
 }
 
@@ -248,11 +262,12 @@ async function iniciarVista() {
   const opts = {
     puertas: PUERTAS,
     idioma,
+    avance,
     onElegirPuerta: elegirPuertaDesdeVista,
     onContextoPerdido: () => {
       // Si se pierde WebGL, caemos limpiamente a la vista HTML sin perder la partida
       if (vista) vista.dispose();
-      vista = montarSimple(dom.stage, { puertas: PUERTAS, idioma, onElegirPuerta: elegirPuertaDesdeVista });
+      vista = montarSimple(dom.stage, { puertas: PUERTAS, idioma, avance, onElegirPuerta: elegirPuertaDesdeVista });
       sincronizarTodo();
     },
   };
@@ -395,7 +410,10 @@ function presentarCuentaActual() {
   if (st.fase === 'forma' || st.fase === 'forma_repaso') {
     const cuentaRef = st.cuenta;
     mostrarCuentaRef(() => textoCuenta(cuentaRef));
-    anunciarLector(() => interpolar(T().anuncioHueco, { texto: textoCuenta(cuentaRef) }));
+    anunciarLector(() => interpolar(
+      st.modo === 'calma' ? T().anuncioHuecoCalma : T().anuncioHueco,
+      { texto: textoCuenta(cuentaRef) },
+    ));
     if (st.fase === 'forma_repaso') {
       fijarFrase(() => T().sinVelasFrase);
     } else {
@@ -404,15 +422,40 @@ function presentarCuentaActual() {
     correrFormaHastaHueco(st);
   } else {
     const cuentaRef = st.cuenta;
+    const puertaRef = st.puertaObj;
     mostrarCuentaRef('');
     if (vista) vista.mostrarCuenta(st.cuenta.texto, { textoEn: st.cuenta.textoEn });
-    anunciarLector(() => interpolar(T().anuncioCuenta, { texto: textoCuenta(cuentaRef) }));
+    anunciarLector(() => interpolar(
+      st.modo === 'calma' ? T().anuncioCuentaCalma : T().anuncioCuenta,
+      { texto: textoCuenta(cuentaRef) },
+    ));
+    if (st.modo === 'calma') {
+      if (st.cambioTecnica) {
+        // Primero pista corta de la nueva técnica, después se habilita la respuesta
+        cancelarAnimacion();
+        viendoPasoPrevio = true;
+        dom.input.placeholder = T().miraPlaceholder;
+        fijarFrase(() => reglaTecnicaCuenta(puertaRef, cuentaRef));
+        const abrirRespuesta = () => {
+          if (sesion.obtenerEstado().estadoReloj === 'pausa') {
+            animSuspendidaCb = abrirRespuesta;
+            return;
+          }
+          cancelarAnimacion();
+          habilitarEscritura();
+        };
+        animSaltarCb = abrirRespuesta;
+        programarAnimacion(abrirRespuesta, 1400);
+        return;
+      }
+      fijarFrase(() => reglaTecnicaCuenta(puertaRef, cuentaRef));
+      habilitarEscritura();
+      return;
+    }
     if (st.fase === 'guardian' && st.rachaGuardian === 0 && st.intentosGuardian === 0) {
       sonido.tocarGuardian();
       fijarFrase(() => T().guardianEntrada);
     } else if (st.fase === 'combate' && st.puestoCombate <= 3) {
-      const cuentaRef = st.cuenta;
-      const puertaRef = st.puertaObj;
       fijarFrase(() => reglaTecnicaCuenta(puertaRef, cuentaRef));
     } else {
       fijarFrase('');
@@ -425,17 +468,33 @@ function actualizarHUD() {
   const st = sesion.obtenerEstado();
   const textos = T();
 
+  const esCalma = st.modo === 'calma';
   dom.btnJugar.textContent = textos.jugar;
-  dom.btnConfirmar.textContent = textos.confirmar;
+  dom.btnConfirmar.textContent = esCalma ? textos.confirmarCalma : textos.confirmar;
   dom.btnSaltarForma.textContent = textos.saltarForma;
   const pausado = st.estadoReloj === 'pausa';
   dom.btnPausa.textContent = pausado ? '▶' : '❚❚';
   dom.btnPausa.setAttribute('aria-label', pausado ? textos.reanudar : textos.pausa);
   dom.btnPausa.title = pausado ? textos.reanudar : textos.pausa;
+  dom.btnPuertasHud.setAttribute('aria-label', textos.salirPuertas);
+  dom.btnPuertasHud.title = textos.salirPuertas;
   dom.btnReanudar.textContent = textos.reanudar;
+  dom.btnCambiarModoPausa.textContent = esCalma ? textos.conReloj : textos.conCalma;
   dom.btnPuertasPausa.textContent = textos.salirPuertas;
+  dom.btnSeguirCalma.textContent = textos.seguirCalma;
+  dom.btnConReloj.textContent = textos.conReloj;
   dom.btnOtraVez.textContent = textos.otraVez;
   dom.btnPuertasFin.textContent = textos.salirPuertas;
+  dom.btnModoCalma.textContent = textos.modoCalma;
+  dom.btnModoReloj.textContent = textos.modoReloj;
+  dom.btnModoCalma.setAttribute('aria-pressed', modoSeleccionado === 'calma' ? 'true' : 'false');
+  dom.btnModoReloj.setAttribute('aria-pressed', modoSeleccionado === 'reloj' ? 'true' : 'false');
+  const nCompletadas = Object.keys(avance.puertas || {}).length;
+  dom.avanceNota.textContent = nCompletadas > 0
+    ? interpolar(textos.avanceResumen, { n: nCompletadas, total: puertasAbiertas().length })
+    : textos.avanceNota;
+  dom.btnBorrarAvance.textContent = textos.borrarAvance;
+  dom.btnBorrarAvance.hidden = !tieneAvance(avance);
   const conSonido = sonido.estaActivo();
   dom.btnSonido.textContent = '♪';
   dom.btnSonido.dataset.silencio = conSonido ? '0' : '1';
@@ -456,6 +515,7 @@ function actualizarHUD() {
     animando: Boolean(animTimer || animSuspendidaCb),
   }));
   dom.panelPortada.hidden = st.fase !== 'portada';
+  dom.panelSeleccion.hidden = st.fase !== 'seleccion';
   dom.panelEntrada.hidden = !enJuego || st.estadoReloj === 'pausa';
   dom.panelPausa.hidden = st.estadoReloj !== 'pausa';
   dom.panelFin.hidden = st.fase !== 'fin';
@@ -464,20 +524,24 @@ function actualizarHUD() {
   dom.hudEstado.hidden = st.fase === 'portada';
   dom.btnSaltarForma.hidden = !(st.fase === 'forma' || st.fase === 'forma_repaso');
   dom.btnPausa.hidden = !enJuego;
+  dom.btnPuertasHud.hidden = !enJuego;
 
-  const usaReloj = st.fase === 'combate' || st.fase === 'guardian';
+  const usaReloj = Boolean(st.usaReloj);
   dom.barraWrap.hidden = !usaReloj;
   dom.velas.hidden = !usaReloj;
   dom.racha.hidden = !usaReloj;
 
-  if (st.fase === 'forma') dom.faseTag.textContent = textos.faseForma;
+  if (esCalma && enJuego) dom.faseTag.textContent = textos.modoCalma;
+  else if (st.fase === 'forma') dom.faseTag.textContent = textos.faseForma;
   else if (st.fase === 'forma_repaso') dom.faseTag.textContent = textos.faseRepaso;
   else if (st.fase === 'combate') dom.faseTag.textContent = textos.faseCombate;
   else if (st.fase === 'guardian') dom.faseTag.textContent = textos.faseGuardian;
   else if (st.fase === 'seleccion') dom.faseTag.textContent = textos.puertas;
-  else if (st.fase === 'fin') dom.faseTag.textContent = textos.finTitulo;
+  else if (st.fase === 'fin') dom.faseTag.textContent = esCalma ? textos.finTituloCalma : textos.finTitulo;
 
-  if (st.fase === 'combate') {
+  if (esCalma && enJuego) {
+    dom.progreso.textContent = interpolar(textos.puestoDe, { n: st.puestoCombate, total: st.totalPuestos });
+  } else if (st.fase === 'combate') {
     dom.progreso.textContent = interpolar(textos.puestoDe, { n: st.puestoCombate, total: st.totalPuestos });
   } else if (st.fase === 'guardian') {
     dom.progreso.textContent = interpolar(textos.guardianRacha, { n: st.rachaGuardian, obj: st.guardianObjetivo });
@@ -493,42 +557,62 @@ function actualizarHUD() {
   if (st.estadoReloj === 'pausa' || !enJuego) mostrarCuentaRef('');
 
   if (st.fase === 'fin' && st.resumenFinal) {
-    const comp = st.resumenFinal.comparacion;
-    dom.finTitulo.textContent = textos.finTitulo;
-    dom.finLblAntes.textContent = textos.finAntes;
-    dom.finLblDespues.textContent = textos.finDespues;
-    if (!comp.disponible) {
+    if (st.resumenFinal.modo === 'calma') {
+      dom.finTitulo.textContent = textos.finTituloCalma;
       dom.finComparacion.hidden = true;
-      dom.finResumen.textContent = textos.finSinComp;
-      dom.finResumen.dataset.estado = 'neutro';
+      dom.finGuardian.textContent = '';
+      dom.finResumen.dataset.estado = 'mejoro';
+      const tieneSig = st.resumenFinal.siguienteRondaCalma !== null;
+      dom.finResumen.textContent = tieneSig
+        ? interpolar(textos.finSubCalma, {
+            ronda: st.resumenFinal.rondaCalma,
+            nivel: st.resumenFinal.siguienteNivelCalma,
+          })
+        : interpolar(textos.finSubCalmaMax, { ronda: st.resumenFinal.rondaCalma });
+      dom.btnSeguirCalma.hidden = !tieneSig;
+      dom.btnConReloj.hidden = false;
+      dom.btnOtraVez.hidden = tieneSig;
     } else {
-      dom.finComparacion.hidden = false;
-      const antesStr = formatearSeg(comp.medianaAntesMs);
-      const despuesStr = formatearSeg(comp.medianaDespuesMs);
-      dom.finValAntes.textContent = `${antesStr} s`;
-      dom.finValDespues.textContent = `${despuesStr} s`;
-      const deltaDec = Number(despuesStr) - Number(antesStr);
-      if (Math.abs(deltaDec) < 0.05) {
-        dom.finResumen.textContent = interpolar(textos.finIgual, { pares: comp.pares });
+      dom.btnSeguirCalma.hidden = true;
+      dom.btnConReloj.hidden = true;
+      dom.btnOtraVez.hidden = false;
+      const comp = st.resumenFinal.comparacion;
+      dom.finTitulo.textContent = textos.finTitulo;
+      dom.finLblAntes.textContent = textos.finAntes;
+      dom.finLblDespues.textContent = textos.finDespues;
+      if (!comp.disponible) {
+        dom.finComparacion.hidden = true;
+        dom.finResumen.textContent = textos.finSinComp;
         dom.finResumen.dataset.estado = 'neutro';
-      } else if (deltaDec < 0) {
-        dom.finResumen.textContent = interpolar(textos.finMejoro, {
-          delta: Math.abs(deltaDec).toFixed(1),
-          pares: comp.pares,
-        });
-        dom.finResumen.dataset.estado = 'mejoro';
       } else {
-        dom.finResumen.textContent = interpolar(textos.finEmpeoro, {
-          delta: deltaDec.toFixed(1),
-          pares: comp.pares,
-        });
-        dom.finResumen.dataset.estado = 'empeoro';
+        dom.finComparacion.hidden = false;
+        const antesStr = formatearSeg(comp.medianaAntesMs);
+        const despuesStr = formatearSeg(comp.medianaDespuesMs);
+        dom.finValAntes.textContent = `${antesStr} s`;
+        dom.finValDespues.textContent = `${despuesStr} s`;
+        const deltaDec = Number(despuesStr) - Number(antesStr);
+        if (Math.abs(deltaDec) < 0.05) {
+          dom.finResumen.textContent = interpolar(textos.finIgual, { pares: comp.pares });
+          dom.finResumen.dataset.estado = 'neutro';
+        } else if (deltaDec < 0) {
+          dom.finResumen.textContent = interpolar(textos.finMejoro, {
+            delta: Math.abs(deltaDec).toFixed(1),
+            pares: comp.pares,
+          });
+          dom.finResumen.dataset.estado = 'mejoro';
+        } else {
+          dom.finResumen.textContent = interpolar(textos.finEmpeoro, {
+            delta: deltaDec.toFixed(1),
+            pares: comp.pares,
+          });
+          dom.finResumen.dataset.estado = 'empeoro';
+        }
       }
+      dom.finGuardian.textContent = interpolar(textos.finGuardianStats, {
+        intentos: comp.intentosGuardian,
+        fallos: comp.fallosGuardian,
+      });
     }
-    dom.finGuardian.textContent = interpolar(textos.finGuardianStats, {
-      intentos: comp.intentosGuardian,
-      fallos: comp.fallosGuardian,
-    });
   }
 }
 
@@ -541,8 +625,9 @@ function sincronizarTodo() {
     viendoPasoPrevio = false;
     if (vista) {
       vista.prepararCombate({ guardian: false });
-      vista.mostrarCuenta('47 + 38');
+      vista.mostrarCuenta('7 + 3 + 5');
       vista.fijarRacha(1);
+      if (vista.setAmenaza) vista.setAmenaza(0);
     }
     anunciarLector('');
     fijarFrase(() => T().portadaFrase);
@@ -552,7 +637,10 @@ function sincronizarTodo() {
   if (st.fase === 'seleccion') {
     controles.limpiar();
     viendoPasoPrevio = false;
-    if (vista) vista.mostrarPuertas(true);
+    if (vista) {
+      if (vista.actualizarAvance) vista.actualizarAvance(avance);
+      vista.mostrarPuertas(true);
+    }
     const nAbiertas = puertasAbiertas().length;
     anunciarLector('');
     fijarFrase(() => (esTactil() ? T().seleccionFraseTactil : interpolar(T().seleccionFrase, { n: nAbiertas })));
@@ -562,9 +650,15 @@ function sincronizarTodo() {
   if (st.fase === 'fin') {
     controles.limpiar();
     viendoPasoPrevio = false;
+    if (finRegistradoTurno !== st.turno) {
+      finRegistradoTurno = st.turno;
+      avance = registrarAvance(st.puerta, { modo: st.modo, ronda: st.rondaCalma || 1 });
+      if (vista && vista.actualizarAvance) vista.actualizarAvance(avance);
+      actualizarHUD();
+    }
     sonido.tocarVictoria();
     if (vista) vista.fijarRacha(6);
-    anunciarLector(() => T().finTitulo);
+    anunciarLector(() => (st.modo === 'calma' ? T().finTituloCalma : T().finTitulo));
     fijarFrase('');
     return;
   }
@@ -590,9 +684,9 @@ function manejarResolucion(res) {
     if (st.fase === 'forma' || st.fase === 'forma_repaso') {
       const pasoHueco = st.huecoForma?.paso;
       const puertaRef = st.puertaObj;
-      fijarFrase(() => textoPaso(puertaRef, idioma, pasoHueco) || T().aciertoFrase);
+      fijarFrase(() => textoPaso(puertaRef, idioma, pasoHueco) || (st.modo === 'calma' ? T().aciertoCalma : T().aciertoFrase));
     } else {
-      fijarFrase(() => T().aciertoFrase);
+      fijarFrase(() => (st.modo === 'calma' ? T().aciertoCalma : T().aciertoFrase));
     }
     actualizarHUD();
 
@@ -622,6 +716,35 @@ function manejarResolucion(res) {
     dom.input.disabled = true;
     dom.btnConfirmar.disabled = true;
     controles.setOpcionesHabilitadas(false);
+    const respObj = st.cuenta.respuesta;
+    const puertaRef = st.puertaObj;
+    const fmtResp = () => (puertaRef.entrada.formato ? puertaRef.entrada.formato(respObj, idioma) : String(respObj));
+
+    if (st.modo === 'calma') {
+      // En calma nunca embiste ni hay golpe rojo: el error enseña y vuelve otra parecida
+      fijarFrase(() => interpolar(T().falloCalma, { resp: fmtResp() }));
+      actualizarHUD();
+      cancelarAnimacion();
+      const iniciarExplicacionCalma = () => {
+        if (sesion.obtenerEstado().estadoReloj === 'pausa') {
+          animSuspendidaCb = iniciarExplicacionCalma;
+          return;
+        }
+        mostrarCuentaRef(() => textoCuenta(st.cuenta));
+        correrPasos(st.cuenta, {
+          duracionTotalMs: Math.min(3400, Math.max(1800, st.cuenta.pasos.length * 800)),
+          incluirFrases: true,
+          alTerminar: () => {
+            sesion.continuar();
+            sincronizarTodo();
+          },
+        });
+      };
+      animSaltarCb = iniciarExplicacionCalma;
+      programarAnimacion(iniciarExplicacionCalma, 320);
+      return;
+    }
+
     // Consecuencia visible: el fantasma embiste, la pantalla acusa el golpe, la vela suelta humo y todo se frena antes de explicar
     if (vista && vista.embestir) vista.embestir();
     if (dom.app) {
@@ -629,9 +752,6 @@ function manejarResolucion(res) {
       void dom.app.offsetWidth;
       dom.app.classList.add('golpe-rojo');
     }
-    const respObj = st.cuenta.respuesta;
-    const puertaRef = st.puertaObj;
-    const fmtResp = () => (puertaRef.entrada.formato ? puertaRef.entrada.formato(respObj, idioma) : String(respObj));
     if (st.fase === 'guardian') {
       fijarFrase(() => T().guardianReinicia);
     } else if (res.motivo === 'tiempo') {
@@ -677,7 +797,7 @@ function pausarUI() {
     if (vista) vista.ocultarCuenta(true);
     mostrarCuentaRef('');
     anunciarLector('');
-    fijarFrase(() => T().pausaFrase);
+    fijarFrase(() => (st.modo === 'calma' ? T().pausaFraseCalma : T().pausaFrase));
     actualizarHUD();
   }
   return ok;
@@ -798,8 +918,47 @@ dom.btnSaltarForma.addEventListener('click', () => {
 
 dom.btnPausa.addEventListener('click', manejarEscape);
 
+dom.btnPuertasHud.addEventListener('click', () => {
+  sonido.desbloquear();
+  sonido.tocarTecla();
+  cancelarAnimacion();
+  sesion.irASeleccion();
+  sincronizarTodo();
+});
+
+dom.btnModoCalma.addEventListener('click', () => {
+  sonido.tocarTecla();
+  modoSeleccionado = 'calma';
+  actualizarHUD();
+});
+
+dom.btnModoReloj.addEventListener('click', () => {
+  sonido.tocarTecla();
+  modoSeleccionado = 'reloj';
+  actualizarHUD();
+});
+
+dom.btnBorrarAvance.addEventListener('click', () => {
+  sonido.tocarTecla();
+  borrarAvance();
+  avance = leerAvance();
+  if (vista && vista.actualizarAvance) vista.actualizarAvance(avance);
+  actualizarHUD();
+});
+
 dom.btnReanudar.addEventListener('click', () => {
   reanudarUI();
+});
+
+dom.btnCambiarModoPausa.addEventListener('click', () => {
+  sonido.desbloquear();
+  sonido.tocarTecla();
+  cancelarAnimacion();
+  const st = sesion.obtenerEstado();
+  const nuevoModo = st.modo === 'calma' ? 'reloj' : 'calma';
+  modoSeleccionado = nuevoModo;
+  sesion.elegirPuerta(st.puerta, { modo: nuevoModo });
+  sincronizarTodo();
 });
 
 dom.btnPuertasPausa.addEventListener('click', () => {
@@ -808,9 +967,28 @@ dom.btnPuertasPausa.addEventListener('click', () => {
   sincronizarTodo();
 });
 
+dom.btnSeguirCalma.addEventListener('click', () => {
+  sonido.desbloquear();
+  sonido.tocarTecla();
+  cancelarAnimacion();
+  sesion.siguienteRondaCalma();
+  sincronizarTodo();
+});
+
+dom.btnConReloj.addEventListener('click', () => {
+  sonido.desbloquear();
+  sonido.tocarTecla();
+  cancelarAnimacion();
+  modoSeleccionado = 'reloj';
+  sesion.elegirPuerta(sesion.obtenerEstado().puerta, { modo: 'reloj' });
+  sincronizarTodo();
+});
+
 dom.btnOtraVez.addEventListener('click', () => {
   sonido.desbloquear();
-  sesion.jugar();
+  cancelarAnimacion();
+  const st = sesion.obtenerEstado();
+  sesion.elegirPuerta(st.puerta, { modo: st.modo });
   sincronizarTodo();
 });
 
@@ -853,8 +1031,10 @@ if (modoPrueba) {
   window.__dojo = {
     estado: () => sesion.obtenerEstado(),
     cuenta: () => sesion.obtenerEstado().cuenta,
-    jugar: () => { sesion.jugar(); sincronizarTodo(); return sesion.obtenerEstado(); },
-    elegirPuerta: (id) => { sesion.elegirPuerta(id); sincronizarTodo(); return sesion.obtenerEstado(); },
+    avance: () => avance,
+    jugar: (opts) => { sesion.jugar(opts); sincronizarTodo(); return sesion.obtenerEstado(); },
+    elegirPuerta: (id, opts) => { sesion.elegirPuerta(id, opts); sincronizarTodo(); return sesion.obtenerEstado(); },
+    siguienteRondaCalma: () => { sesion.siguienteRondaCalma(); sincronizarTodo(); return sesion.obtenerEstado(); },
     irASeleccion: () => { cancelarAnimacion(); sesion.irASeleccion(); sincronizarTodo(); return sesion.obtenerEstado(); },
     saltarForma: () => { cancelarAnimacion(); sesion.saltarForma(); sincronizarTodo(); return sesion.obtenerEstado(); },
     responder: (txt) => {
