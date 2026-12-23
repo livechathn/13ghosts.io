@@ -8,6 +8,18 @@
 <script defer src="../lesson-language.js"></script>
 <script type="module" src="../lab.js"></script><script defer src="../figuras-vivas.js"></script>
 <script type="module" src="../quant-glyphs.js"></script>
+  <meta property="og:title" content="用五天的比特币价格，能预测第六天吗？">
+  <meta property="og:description" content="用真实数据训练模型，再看看它的预测是否比“明天的价格和今天一样”更准。附拼音和西班牙语译文。">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://13ghosts.io/academy/math/intro-quant-pytorch/zh/">
+  <meta property="og:site_name" content="13ghosts">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:locale:alternate" content="es_HN">
+  <meta property="og:image" content="https://13ghosts.io/assets/og/quant-zh.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="收益率与张量。一条绿色直线穿过示意折线图，下方是线性模型公式 ŷ = wx + b。">
+  <meta name="twitter:card" content="summary_large_image">
 </head><body data-fig-csv="../btc-usdt-diario.csv"><header class="bar"><div class="wrap"><a class="brand" href="../../../../">13<span>GHOSTS</span></a><a href="../../../">Academy</a><span>Math</span></div></header><main class="wrap"><nav class="lesson-languages" data-lesson-languages aria-label="Idioma de la lección"><a href="../?lang=es" lang="es" hreflang="es">Español</a><a href="./?lang=zh" lang="zh-Hans" hreflang="zh-Hans" aria-current="page">中文</a></nav><header class="intro"><div class="quant-glyph-field" aria-hidden="true"></div><p class="eyebrow">Academy / Math / 00</p><h1>收益率、张量与一个最小模型</h1><p class="heading-pinyin" lang="zh-Latn">shōu yì lǜ、 zhāng liàng yǔ yí gè zuì xiǎo mó xíng</p><p class="heading-es" lang="es">Rentabilidad, tensores y un modelo mínimo</p><div class="zh-block"><p class="zh-text">用 BTC/USDT 的真实价格训练一个线性模型。然后衡量它是否比“明天的价格等于今天”这个假设预测效果更好。</p><p class="pinyin" lang="zh-Latn">yòng BTC/USDT de zhēn shí jià gé xùn liàn yí gè xiàn xìng mó xíng。 rán hòu héng liáng tā shì fǒu bǐ“míng tiān de jià gé děng yú jīn tiān” zhè ge jiǎ shè yù cè xiào guǒ gèng hǎo。</p><p class="translation" lang="es">Entrena un modelo lineal con precios reales de BTC/USDT. Después mide si predice mejor que asumir que el precio de mañana será igual al de hoy.</p></div>
 <div class="zh-block"><p class="zh-text">作者 Linder · Python + PyTorch · 2 小时 · 免费访问</p><p class="pinyin" lang="zh-Latn">zuò zhě Linder · Python + PyTorch · 2 xiǎo shí · miǎn fèi fǎng wèn</p><p class="translation" lang="es">Por Linder · Python + PyTorch · 2 horas · Acceso libre</p></div></header><section class="lab" aria-labelledby="lab-title">
 <header class="lab-head"><div><p class="eyebrow">交互实验室 · jiāo hù shí yàn shì · Laboratorio interactivo</p><h2 id="lab-title">用五天预测第六天</h2></div><span class="market">BTC / USDT</span></header>
