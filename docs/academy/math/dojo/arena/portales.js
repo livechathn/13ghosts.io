@@ -451,7 +451,7 @@ export function crearPortales(THREE, { atlas, mobile = false, puertas = [], idio
   // -------------------------------------------------------------------------
   // 4) Hitboxes invisibles para raycasting (0 draw calls en WebGLRenderer)
   // -------------------------------------------------------------------------
-  const hitGeo = new THREE.PlaneGeometry(1.55, 2.55, 1, 1);
+  const hitGeo = new THREE.PlaneGeometry(1.65, 2.85, 1, 1);
   const hitMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
   disposables.push(hitGeo, hitMat);
 
@@ -467,6 +467,7 @@ export function crearPortales(THREE, { atlas, mobile = false, puertas = [], idio
   // Matrices auxiliares para InstancedMesh
   const dummy = new THREE.Object3D();
   const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+  let labelScaleBoost = 1.06;
 
   function sincronizarInstancias() {
     for (let i = 0; i < count; i++) {
@@ -489,18 +490,18 @@ export function crearPortales(THREE, { atlas, mobile = false, puertas = [], idio
       vortexHighlightAttr[i] = hi;
 
       // Nombre flotante encima del arco (sin caja, con aire limpio sobre la cúspide)
-      const yOffset = abierta ? 1.44 : 1.40;
+      const yOffset = abierta ? 1.46 : 1.40;
       dummy.position.set(pos.x, pos.y + yOffset * sc, pos.z + 0.05);
       dummy.rotation.set(0, rotY, 0);
-      const labelSc = sc * (abierta ? 1.06 + hi * 0.06 : 0.94);
+      const labelSc = sc * (abierta ? labelScaleBoost + hi * 0.06 : 0.94);
       dummy.scale.setScalar(labelSc);
       dummy.updateMatrix();
       labelMesh.setMatrixAt(i, dummy.matrix);
       labelHiAttr[i] = hi;
 
-      // Hitbox raycastable
+      // Hitbox raycastable (cubre arco y etiqueta superior)
       const hit = tocables[i];
-      hit.position.set(pos.x, pos.y + 0.12 * sc, pos.z + 0.02);
+      hit.position.set(pos.x, pos.y + 0.22 * sc, pos.z + 0.02);
       hit.rotation.set(0, rotY, 0);
       hit.scale.setScalar(sc);
       hit.updateMatrixWorld();
@@ -524,31 +525,47 @@ export function crearPortales(THREE, { atlas, mobile = false, puertas = [], idio
       else selladasIdx.push(i);
     }
 
-    // Disposición de puertas abiertas (soporta 1, 2, 3, 4 o más)
+    // Disposición de puertas abiertas: 2 filas×4 cols en escritorio y 4 filas×2 cols en celular vertical
+    // respetando HUD superior y panel inferior (selector de modo + avance)
     const nOpen = abiertasIdx.length;
+    labelScaleBoost = portrait && nOpen > 4 ? 1.48 : nOpen > 4 ? 1.22 : 1.06;
+
     for (let k = 0; k < nOpen; k++) {
       const i = abiertasIdx[k];
       if (portrait) {
         if (nOpen <= 2) {
-          // En 390x844 (fov=62, cam.z=4.1) caben completas lado a lado con nombre encima
           const spacing = nOpen === 1 ? 0 : 1.72;
           const x = (k - (nOpen - 1) / 2) * spacing;
           portalPos[i].set(x, -0.35, -2.55);
           portalRotY[i] = -x * 0.14;
           portalScale[i] = 0.86;
         } else {
-          // 3+ abiertas en vertical: rejilla de 2 columnas
+          // 8 puertas en celular vertical (360x640, 390x844; fov=60, cam.z=4.35): 2 cols × 4 filas
           const col = k % 2;
           const row = Math.floor(k / 2);
           const rows = Math.ceil(nOpen / 2);
-          const x = (col - 0.5) * 1.68;
-          const y = ((rows - 1) / 2 - row) * 2.10 - 0.10;
-          portalPos[i].set(x, y, -2.85);
-          portalRotY[i] = -x * 0.12;
-          portalScale[i] = 0.70;
+          const x = (col - 0.5) * 2.48;
+          const stepY = rows >= 4 ? 1.48 : 1.85;
+          const topY = rows >= 4 ? 3.12 : 2.10;
+          const y = topY - row * stepY;
+          portalPos[i].set(x, y, -4.75);
+          portalRotY[i] = -x * 0.05;
+          portalScale[i] = rows >= 4 ? 0.46 : 0.58;
         }
+      } else if (nOpen > 4) {
+        // Escritorio / tablet con 5–8 puertas (fov=46, cam.z=3.1): rejilla 4 columnas × 2 filas
+        const cols = 4;
+        const col = k % cols;
+        const row = Math.floor(k / cols);
+        const stepX = compact ? 1.62 : 2.20;
+        const x = (col - (cols - 1) / 2) * stepX;
+        const y = row === 0 ? 1.70 : -0.15;
+        const z = (compact ? -4.90 : -4.20) - Math.abs(x) * 0.04;
+        portalPos[i].set(x, y, z);
+        portalRotY[i] = -x * 0.04;
+        portalScale[i] = compact ? 0.50 : 0.58;
       } else {
-        // Horizontal: arco frontal elegante
+        // 1–4 puertas en horizontal: arco frontal
         const maxSpan = compact ? 3.2 : 4.8;
         const step = nOpen <= 1 ? 0 : Math.min(2.45, maxSpan / (nOpen - 1));
         const x = (k - (nOpen - 1) / 2) * step;

@@ -7,7 +7,7 @@
 import { crearSesion } from './motor/sesion.js';
 import { leerAvance, registrarAvance, borrarAvance, tieneAvance, storageDisponible } from './motor/avance.js';
 import { PUERTAS, puertasAbiertas } from './motor/registro.js';
-import { TEXTOS, interpolar, pistaTecnica, textoPaso, textoPregunta } from './textos.js';
+import { TEXTOS, PUERTAS_EXPLICACION, interpolar, pistaTecnica, textoPaso, textoPregunta } from './textos.js';
 import { crearSonido } from './arena/sonido.js';
 import { montarControles, debeHabilitarOpciones } from './arena/controles.js';
 import { montarSimple } from './arena/simple.js';
@@ -59,6 +59,7 @@ const dom = {
   panelPortada: document.getElementById('panel-portada'),
   btnJugar: document.getElementById('btn-jugar'),
   panelSeleccion: document.getElementById('panel-seleccion'),
+  puertaInfo: document.getElementById('puerta-info'),
   btnModoCalma: document.getElementById('btn-modo-calma'),
   btnModoReloj: document.getElementById('btn-modo-reloj'),
   avanceNota: document.getElementById('avance-nota'),
@@ -117,6 +118,8 @@ const puedeGuardarAvance = storageDisponible();
 let confirmandoBorrado = false;
 let avisoBorrado = false;
 let finRegistradoTurno = -1;
+let puertaResaltadaId = null;
+let restoExplicadoEnPuerta = null;
 
 function cancelarAnimacion() {
   if (animTimer) {
@@ -187,7 +190,31 @@ function pistaParaCuenta(puertaObj, cuenta) {
 }
 
 function esPrimeraSumaFija(st) {
-  return st.modo === 'calma' && st.cuenta && st.cuenta.id === 'suma.parejas:fija';
+  return st.modo === 'calma' && st.cuenta && st.cuenta.texto === '7 + 3 + 5' && st.puerta === 'suma';
+}
+
+function actualizarPuertaInfo() {
+  if (!dom.puertaInfo) return;
+  const st = sesion.obtenerEstado();
+  if (st.fase !== 'seleccion' || !puertaResaltadaId) {
+    dom.puertaInfo.hidden = true;
+    dom.puertaInfo.textContent = '';
+    return;
+  }
+  const pack = PUERTAS_EXPLICACION[idioma] || PUERTAS_EXPLICACION.es;
+  const info = pack[puertaResaltadaId];
+  if (!info) {
+    dom.puertaInfo.hidden = true;
+    dom.puertaInfo.textContent = '';
+    return;
+  }
+  dom.puertaInfo.textContent = `${info.queHaces} ${info.porQue} ${info.paraQue}`;
+  dom.puertaInfo.hidden = false;
+}
+
+function onResaltarPuerta(puertaId) {
+  puertaResaltadaId = puertaId || null;
+  actualizarPuertaInfo();
 }
 
 function textoCuenta(cuenta) {
@@ -279,10 +306,11 @@ async function iniciarVista() {
     idioma,
     avance,
     onElegirPuerta: elegirPuertaDesdeVista,
+    onResaltarPuerta,
     onContextoPerdido: () => {
       // Si se pierde WebGL, caemos limpiamente a la vista HTML sin perder la partida
       if (vista) vista.dispose();
-      vista = montarSimple(dom.stage, { puertas: PUERTAS, idioma, avance, onElegirPuerta: elegirPuertaDesdeVista });
+      vista = montarSimple(dom.stage, { puertas: PUERTAS, idioma, avance, onElegirPuerta: elegirPuertaDesdeVista, onResaltarPuerta });
       sincronizarTodo();
     },
   };
@@ -449,12 +477,26 @@ function presentarCuentaActual() {
       { n: st.puestoCombate, total: st.totalPuestos, texto: textoCuenta(cuentaRef) },
     ));
     if (st.modo === 'calma') {
-      if (st.cambioTecnica) {
-        // Primero pista corta de la nueva técnica, después se habilita la respuesta
+      const esCociente = puertaRef.entrada?.tipo === 'cociente';
+      const tieneResto = esCociente && cuentaRef.respuesta && cuentaRef.respuesta.r > 0;
+      const mostrarGuiaResto = tieneResto && restoExplicadoEnPuerta !== puertaRef.id;
+      const fraseCalmaCuenta = () => {
+        if (mostrarGuiaResto) {
+          return cuentaRef.texto === '17 ÷ 5' ? T().divisionRestoAlterno : T().divisionResto;
+        }
+        if (esCociente && cuentaRef.respuesta && cuentaRef.respuesta.r === 0 && st.puestoCombate <= 3) {
+          return T().divisionExacta;
+        }
+        return pistaParaCuenta(puertaRef, cuentaRef);
+      };
+      if (mostrarGuiaResto) restoExplicadoEnPuerta = puertaRef.id;
+
+      if (st.cambioTecnica || mostrarGuiaResto) {
+        // Primero pista corta de la nueva técnica (o ejemplo de r), después se habilita la respuesta
         cancelarAnimacion();
         viendoPasoPrevio = true;
         dom.input.placeholder = T().miraPlaceholder;
-        fijarFrase(() => pistaParaCuenta(puertaRef, cuentaRef));
+        fijarFrase(fraseCalmaCuenta);
         const abrirRespuesta = () => {
           if (sesion.obtenerEstado().estadoReloj === 'pausa') {
             animSuspendidaCb = abrirRespuesta;
@@ -464,10 +506,10 @@ function presentarCuentaActual() {
           habilitarEscritura();
         };
         animSaltarCb = abrirRespuesta;
-        programarAnimacion(abrirRespuesta, 1400);
+        programarAnimacion(abrirRespuesta, mostrarGuiaResto ? 1800 : 1400);
         return;
       }
-      fijarFrase(() => pistaParaCuenta(puertaRef, cuentaRef));
+      fijarFrase(fraseCalmaCuenta);
       habilitarEscritura();
       return;
     }
@@ -552,9 +594,10 @@ function actualizarHUD() {
   // Sonido e idioma siempre visibles (también en portada); estado izquierdo oculto en portada
   dom.hudTop.hidden = false;
   dom.hudEstado.hidden = st.fase === 'portada';
-  dom.btnSaltarForma.hidden = !(st.fase === 'forma' || st.fase === 'forma_repaso');
+  dom.btnSaltarForma.hidden = esCalma || !(st.fase === 'forma' || st.fase === 'forma_repaso');
   dom.btnPausa.hidden = !enJuego;
   dom.btnPuertasHud.hidden = !enJuego;
+  actualizarPuertaInfo();
 
   const usaReloj = Boolean(st.usaReloj);
   dom.barraWrap.hidden = !usaReloj;
@@ -662,6 +705,9 @@ function sincronizarTodo() {
   if (st.fase === 'seleccion') {
     controles.limpiar();
     viendoPasoPrevio = false;
+    puertaResaltadaId = null;
+    restoExplicadoEnPuerta = null;
+    actualizarPuertaInfo();
     if (vista) {
       if (vista.actualizarAvance) vista.actualizarAvance(avance);
       vista.mostrarPuertas(true);
@@ -697,6 +743,28 @@ function manejarResolucion(res) {
   const trazo = (st.puertaObj.textos[idioma] || st.puertaObj.textos.es).trazo || 'derecha';
 
   if (res.acierto) {
+    // En las 2 guiadas con calma, tras acertar el hueco se pide el resultado final de la cuenta
+    if (res.pasoIntermedio && st.modo === 'calma' && st.fase === 'forma') {
+      sonido.tocarCorte(1);
+      const pasoHueco = st.huecoForma?.paso;
+      const puertaRef = st.puertaObj;
+      if (vista && pasoHueco) {
+        vista.mostrarPaso(pasoHueco, { duracion: 0.25, mostrarHueco: false });
+      }
+      if (esPrimeraSumaFija(st)) {
+        fijarFrase(() => T().primeraSumaSigue);
+      } else {
+        fijarFrase(() => {
+          const base = textoPaso(puertaRef, idioma, pasoHueco);
+          return base ? `${base} ${T().calmaGuia}` : T().calmaGuia;
+        });
+      }
+      controles.limpiar();
+      controles.enfocar();
+      actualizarHUD();
+      return;
+    }
+
     dom.input.disabled = true;
     dom.btnConfirmar.disabled = true;
     controles.setOpcionesHabilitadas(false);
@@ -733,10 +801,16 @@ function manejarResolucion(res) {
     if (st.fase === 'forma' || st.fase === 'forma_repaso') {
       const pasoHueco = st.huecoForma?.paso;
       const puertaRef = st.puertaObj;
-      fijarFrase(() => {
-        const preg = textoPregunta(puertaRef, idioma, pasoHueco);
-        return preg ? `${preg} · ${T().formaError}` : T().formaError;
-      });
+      if (st.modo === 'calma' && res.etapaForma === 'final') {
+        fijarFrase(() => (esPrimeraSumaFija(st)
+          ? `${T().primeraSumaSigue} · ${T().formaError}`
+          : `${T().calmaGuia} · ${T().formaError}`));
+      } else {
+        fijarFrase(() => {
+          const preg = esPrimeraSumaFija(st) ? T().primeraSumaHueco : textoPregunta(puertaRef, idioma, pasoHueco);
+          return preg ? `${preg} · ${T().formaError}` : T().formaError;
+        });
+      }
       controles.limpiar();
       controles.enfocar();
       return;

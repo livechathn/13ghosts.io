@@ -84,7 +84,7 @@ function crearPuertaSumaProvisional({ pocasCombinaciones = false } = {}) {
     };
   }
 
-  const escalera = [
+  const ronda1 = [
     { tecnica: 'parejas', nivel: 0, escalon: 1 },
     { tecnica: 'parejas', nivel: 0, escalon: 1 },
     { tecnica: 'parejas', nivel: 0, escalon: 2 },
@@ -95,13 +95,30 @@ function crearPuertaSumaProvisional({ pocasCombinaciones = false } = {}) {
     { tecnica: 'izquierda', nivel: 0, escalon: 3 },
   ];
 
+  // Nuevo contrato: 5 rondas de 8 puestos en `escaleras` + `primeraCuenta` en la puerta
+  const escaleras = [
+    ronda1,
+    ronda1.map((p) => ({ tecnica: p.tecnica, nivel: 1, escalon: 1 })),
+    ronda1.map((p) => ({ tecnica: p.tecnica, nivel: 2, escalon: 1 })),
+    ronda1.map((p) => ({ tecnica: p.tecnica, nivel: 3, escalon: 1 })),
+    ronda1.map((p) => ({ tecnica: p.tecnica, nivel: 4, escalon: 1 })),
+  ];
+
   const puerta = {
     ...sumaReal,
-    escalera,
+    escaleras,
+    primeraCuenta: {
+      tecnica: 'parejas',
+      nivel: 0,
+      escalon: 1,
+      datos: { sumandos: [7, 3, 5], par: [0, 1] },
+      texto: '7 + 3 + 5',
+      respuesta: 15,
+    },
     tecnicas: sumaReal.tecnicas.map(wrapTecnica),
   };
 
-  return { puerta, llamadas };
+  return { puerta, llamadas, ronda1 };
 }
 
 test('modo por defecto sigue siendo reloj; calma desactiva reloj, velas y Guardián', () => {
@@ -135,9 +152,9 @@ test('modo por defecto sigue siendo reloj; calma desactiva reloj, velas y Guardi
   assert.equal(sCalma.tick(), null);
 });
 
-test('calma exige 8 aciertos (2 guiados + 6 libres), sigue escalera y falla reintenta en el mismo puesto', () => {
+test('calma exige 8 aciertos (2 guiados en 2 pasos: hueco y resultado final + 6 libres), sigue escaleras y falla reintenta en el mismo puesto', () => {
   const reloj = crearRelojFalso();
-  const { puerta, llamadas } = crearPuertaSumaProvisional();
+  const { puerta, llamadas, ronda1 } = crearPuertaSumaProvisional();
   const sesion = crearSesion({
     ahora: reloj.ahora,
     semilla: 42,
@@ -148,14 +165,24 @@ test('calma exige 8 aciertos (2 guiados + 6 libres), sigue escalera y falla rein
   let st = sesion.jugar();
   const vistos = [];
 
-  // 2 guiadas en Forma
+  // 2 guiadas en Forma: primero hueco (ej. 10), luego resultado final (ej. 15)
   for (let i = 0; i < GUIADAS_CALMA; i++) {
     st = sesion.obtenerEstado();
     assert.equal(st.fase, 'forma');
     assert.equal(st.puestoCombate, i + 1);
+    assert.equal(st.etapaFormaCalma, 'hueco');
     vistos.push({ tecnica: st.cuenta.tecnica, nivel: st.cuenta.nivel, escalon: st.cuenta.escalon });
-    const r = sesion.responder(String(st.huecoForma.valorEsperado));
-    assert.equal(r.acierto, true);
+
+    const rHueco = sesion.responder(String(st.huecoForma.valorEsperado));
+    assert.equal(rHueco.acierto, true);
+    assert.equal(rHueco.pasoIntermedio, true);
+    assert.equal(sesion.obtenerEstado().aciertosCalma, i, 'El hueco solo no cuenta el acierto aún');
+    assert.equal(sesion.obtenerEstado().etapaFormaCalma, 'final');
+
+    const rFinal = sesion.responder(String(st.cuenta.respuesta));
+    assert.equal(rFinal.acierto, true);
+    assert.equal(rFinal.pasoIntermedio, false);
+    assert.equal(sesion.obtenerEstado().aciertosCalma, i + 1);
     sesion.continuar();
   }
 
@@ -223,7 +250,7 @@ test('calma exige 8 aciertos (2 guiados + 6 libres), sigue escalera y falla rein
   assert.equal(st.resumenFinal.comparacion, null);
 
   // Verificar escalera exacta en los 8 puestos completados
-  assert.deepEqual(vistos, puerta.escalera);
+  assert.deepEqual(vistos, ronda1);
   // Verificar que generar recibió escalon como 3er argumento (ej. puesto 8 tiene escalon 3)
   assert.ok(llamadas.some((c) => c.tecnica === 'izquierda' && c.nivel === 0 && c.escalon === 3));
 });
@@ -267,10 +294,11 @@ test('con pocas combinaciones en nivel 0 evita repetir la última cuenta y no se
   });
 
   sesion.jugar();
-  // Pasar 2 guiadas
+  // Pasar 2 guiadas (hueco + final)
   for (let i = 0; i < GUIADAS_CALMA; i++) {
     const st = sesion.obtenerEstado();
     sesion.responder(String(st.huecoForma.valorEsperado));
+    sesion.responder(String(st.cuenta.respuesta));
     sesion.continuar();
   }
 

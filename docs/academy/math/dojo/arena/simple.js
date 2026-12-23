@@ -3,7 +3,7 @@
  * incluyendo barra de vinculum (neg:true) y selección de puertas accesible.
  */
 
-export function montarSimple(contenedor, { puertas = [], idioma = 'es', avance = null, onElegirPuerta = null } = {}) {
+export function montarSimple(contenedor, { puertas = [], idioma = 'es', avance = null, onElegirPuerta = null, onResaltarPuerta = null } = {}) {
   let lang = idioma;
   let avanceActual = avance;
   let ultimasFichas = null;
@@ -34,6 +34,10 @@ export function montarSimple(contenedor, { puertas = [], idioma = 'es', avance =
       btn.addEventListener('click', () => {
         if (onElegirPuerta) onElegirPuerta(p.id, p.estado === 'abierta');
       });
+      if (onResaltarPuerta && p.estado === 'abierta') {
+        btn.addEventListener('pointerenter', () => onResaltarPuerta(p.id));
+        btn.addEventListener('focus', () => onResaltarPuerta(p.id));
+      }
       puertasEl.appendChild(btn);
     });
   }

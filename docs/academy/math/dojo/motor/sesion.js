@@ -54,6 +54,7 @@ export function crearSesion(opciones = {}) {
   const rondasCalmaPorPuerta = new Map();
   let escaleraActiva = [];
   let aciertosCalma = 0;
+  let etapaFormaCalma = 'hueco'; // 'hueco' | 'final'
   let ultimaCuentaTexto = null;
   let tecnicaAnteriorCalma = null;
   let cambioTecnicaCalma = false;
@@ -110,6 +111,24 @@ export function crearSesion(opciones = {}) {
   }
 
   function construirEscaleraCalma(puertaObj, ronda) {
+    // Nuevo contrato: puerta.escaleras = 5 rondas de 8 puestos leídas tal cual, sin sustituir niveles
+    if (Array.isArray(puertaObj.escaleras) && puertaObj.escaleras.length > 0) {
+      const idxRonda = clamp(ronda - 1, 0, puertaObj.escaleras.length - 1);
+      const rondaEsc = puertaObj.escaleras[idxRonda];
+      if (Array.isArray(rondaEsc) && rondaEsc.length > 0) {
+        const out = [];
+        for (let i = 0; i < TOTAL_ACIERTOS_CALMA; i++) {
+          const p = rondaEsc[Math.min(i, rondaEsc.length - 1)];
+          out.push({
+            tecnica: p.tecnica,
+            nivel: p.nivel,
+            escalon: p.escalon ?? 1,
+          });
+        }
+        return out;
+      }
+    }
+    // Respaldo temporal mientras llegan todas las puertas con `escaleras`
     const base = Array.isArray(puertaObj.escalera) && puertaObj.escalera.length > 0
       ? puertaObj.escalera
       : Array.from({ length: TOTAL_ACIERTOS_CALMA }, (_, i) => ({
@@ -168,6 +187,7 @@ export function crearSesion(opciones = {}) {
     ultimoResultado = null;
     resumenFinal = null;
     aciertosCalma = 0;
+    etapaFormaCalma = 'hueco';
     ultimaCuentaTexto = null;
     tecnicaAnteriorCalma = null;
     cambioTecnicaCalma = false;
@@ -326,23 +346,18 @@ export function crearSesion(opciones = {}) {
       base = puerta.primeraCuenta();
     } else if (puerta.primeraCuenta && typeof puerta.primeraCuenta === 'object') {
       base = puerta.primeraCuenta;
-    } else if (puerta.id === 'suma' && tec.id === 'parejas') {
-      base = {
-        datos: { sumandos: [7, 3, 5], par: [0, 1] },
-        texto: '7 + 3 + 5',
-        respuesta: 15,
-      };
     }
     if (!base) return null;
+    const tecCuenta = base.tecnica ? tecnicaPorId(base.tecnica) : tec;
     textosVistos.add(base.texto);
     ultimasCinco.push(base.texto);
     if (ultimasCinco.length > 5) ultimasCinco.shift();
     ultimaCuentaTexto = base.texto;
     const cuenta = {
-      id: `${puerta.id}.${tec.id}:fija`,
+      id: `${puerta.id}.${tecCuenta.id}:fija`,
       puerta: puerta.id,
-      tecnica: tec.id,
-      nivel,
+      tecnica: tecCuenta.id,
+      nivel: base.nivel ?? nivel,
       escalon: base.escalon ?? escalon,
       seed: 0,
       datos: base.datos,
@@ -351,7 +366,7 @@ export function crearSesion(opciones = {}) {
       respuesta: base.respuesta,
       pasos: [],
     };
-    cuenta.pasos = tec.pasos(cuenta);
+    cuenta.pasos = tecCuenta.pasos(cuenta);
     return cuenta;
   }
 
@@ -390,6 +405,7 @@ export function crearSesion(opciones = {}) {
     const idx = clamp(indicePuesto, 0, TOTAL_ACIERTOS_CALMA - 1);
     const puesto = escaleraActiva[idx];
     puestoCombate = idx + 1;
+    etapaFormaCalma = 'hueco';
     cambioTecnicaCalma = !esReintento
       && idx >= GUIADAS_CALMA
       && tecnicaAnteriorCalma !== null
@@ -776,17 +792,44 @@ export function crearSesion(opciones = {}) {
 
     if (fase === 'forma' || fase === 'forma_repaso') {
       const infoHueco = obtenerPasoConHueco(cuentaActual);
+      if (modo === 'calma' && fase === 'forma') {
+        const huecoEsFinal = !infoHueco || puerta.entrada.igual(infoHueco.valorEsperado, cuentaActual.respuesta);
+        if (etapaFormaCalma === 'hueco' && !huecoEsFinal) {
+          const aciertoHueco = puerta.entrada.igual(valor, infoHueco.valorEsperado);
+          if (aciertoHueco) {
+            etapaFormaCalma = 'final';
+            ultimoResultado = { acierto: true, motivo: null, ms: 0, respuesta: infoHueco.valorEsperado, pasoIntermedio: true };
+            emitir('paso_forma', { ms: 0, motivo: null });
+            return { valida: true, acierto: true, pasoIntermedio: true, etapaForma: 'final', motivo: null, ms: 0, velas, fase };
+          }
+          ultimoResultado = { acierto: false, motivo: 'incorrecta', ms: 0, respuesta: infoHueco.valorEsperado };
+          emitir('fallo', { ms: 0, motivo: 'incorrecta' });
+          return { valida: true, acierto: false, pasoIntermedio: false, etapaForma: 'hueco', motivo: 'incorrecta', ms: 0, velas, fase };
+        }
+        // Etapa final de la cuenta guiada: pide la respuesta completa de la cuenta
+        const aciertoFinal = puerta.entrada.igual(valor, cuentaActual.respuesta);
+        if (aciertoFinal) {
+          intentoResuelto = true;
+          esperandoContinuar = true;
+          estadoReloj = 'mostrando';
+          statsTecnica[cuentaActual.tecnica].aciertos += 1;
+          aciertosCalma += 1;
+          tecnicaAnteriorCalma = cuentaActual.tecnica;
+          ultimoResultado = { acierto: true, motivo: null, ms: 0, respuesta: cuentaActual.respuesta, pasoIntermedio: false };
+          emitir('acierto', { ms: 0, motivo: null });
+          return { valida: true, acierto: true, pasoIntermedio: false, etapaForma: 'completada', motivo: null, ms: 0, velas, fase };
+        }
+        ultimoResultado = { acierto: false, motivo: 'incorrecta', ms: 0, respuesta: cuentaActual.respuesta };
+        emitir('fallo', { ms: 0, motivo: 'incorrecta' });
+        return { valida: true, acierto: false, pasoIntermedio: false, etapaForma: 'final', motivo: 'incorrecta', ms: 0, velas, fase };
+      }
+
       const esperado = infoHueco ? infoHueco.valorEsperado : cuentaActual.respuesta;
       const acierto = puerta.entrada.igual(valor, esperado);
       if (acierto) {
         intentoResuelto = true;
         esperandoContinuar = true;
         estadoReloj = 'mostrando';
-        if (modo === 'calma') {
-          statsTecnica[cuentaActual.tecnica].aciertos += 1;
-          aciertosCalma += 1;
-          tecnicaAnteriorCalma = cuentaActual.tecnica;
-        }
         ultimoResultado = { acierto: true, motivo: null, ms: 0, respuesta: esperado };
         emitir('acierto', { ms: 0, motivo: null });
         return { valida: true, acierto: true, motivo: null, ms: 0, velas, fase };
@@ -956,6 +999,7 @@ export function crearSesion(opciones = {}) {
       rondaCalma: modo === 'calma' ? rondaCalma : null,
       maxRondaCalma: MAX_RONDA_CALMA,
       aciertosCalma,
+      etapaFormaCalma: modo === 'calma' && fase === 'forma' ? etapaFormaCalma : null,
       cambioTecnica: modo === 'calma' ? cambioTecnicaCalma : false,
       escalon: cuentaActual ? (cuentaActual.escalon ?? 1) : null,
       semilla: semillaActual,

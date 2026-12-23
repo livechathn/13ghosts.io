@@ -16,7 +16,7 @@ function esMovil() {
   return window.innerWidth < 768 || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
 }
 
-export async function montarEscena(contenedor, { puertas = [], idioma = 'es', onElegirPuerta = null, onContextoPerdido = null } = {}) {
+export async function montarEscena(contenedor, { puertas = [], idioma = 'es', onElegirPuerta = null, onResaltarPuerta = null, onContextoPerdido = null } = {}) {
   const threeUrl = new URL('../../../../board/vendor/three.module.min.js', import.meta.url).href;
   const THREE = await import(threeUrl);
 
@@ -77,11 +77,17 @@ export async function montarEscena(contenedor, { puertas = [], idioma = 'es', on
     if (hit) onElegirPuerta(hit.puertaId, hit.abierta);
   }
 
+  let ultimoResaltado = null;
   function onPointerMove(ev) {
     if (!portales.grupo.visible) return;
     const hit = pickPortal(ev);
-    portales.resaltar(hit && hit.abierta ? hit.puertaId : null);
-    renderer.domElement.style.cursor = hit && hit.abierta ? 'pointer' : '';
+    const id = hit && hit.abierta ? hit.puertaId : null;
+    portales.resaltar(id);
+    renderer.domElement.style.cursor = id ? 'pointer' : '';
+    if (id !== ultimoResaltado) {
+      ultimoResaltado = id;
+      if (onResaltarPuerta) onResaltarPuerta(id);
+    }
   }
 
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
