@@ -403,4 +403,63 @@ test('textos de portada y calma no contienen amenazas, prisa ni mención de relo
     assert.equal(p.textos.es.nombre, PUERTAS_EXPLICACION.es[id].nombre, `Nombre ES distinto en ${id}`);
     assert.equal(p.textos.en.nombre, PUERTAS_EXPLICACION.en[id].nombre, `Nombre EN distinto en ${id}`);
   }
+  // Todas las 21 pistas en ES y EN son suficientemente breves para caber en 2 líneas a 360px
+  for (const lang of ['es', 'en']) {
+    for (const [k, txt] of Object.entries(PISTAS_TECNICA[lang])) {
+      assert.ok(txt.length <= 85, `Pista demasiado larga para 2 líneas a 360px (${lang}.${k}: ${txt.length} chars): ${txt}`);
+    }
+  }
+});
+
+test('partidaId sube en cada partida: dos puertas y dos rondas seguidas con los mismos 8 turnos guardan avance', () => {
+  const mem = new Map();
+  const fakeStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+
+  const sesion = crearSesion({ semilla: 31, modo: 'calma' });
+  let finRegistradoPartida = -1;
+
+  function jugarRondaSinFallos() {
+    for (let i = 0; i < TOTAL_ACIERTOS_CALMA; i++) {
+      const st = sesion.obtenerEstado();
+      if (st.fase === 'forma' && st.etapaFormaCalma === 'hueco') {
+        sesion.responder(String(st.huecoForma.valorEsperado));
+      }
+      const st2 = sesion.obtenerEstado();
+      sesion.responder(String(st2.cuenta.respuesta));
+      sesion.continuar();
+    }
+    const fin = sesion.obtenerEstado();
+    assert.equal(fin.fase, 'fin');
+    assert.equal(fin.turno, TOTAL_ACIERTOS_CALMA);
+    if (finRegistradoPartida !== fin.partidaId) {
+      finRegistradoPartida = fin.partidaId;
+      registrarAvance(fin.puerta, { modo: fin.modo, ronda: fin.rondaCalma || 1 }, fakeStorage);
+    }
+    return fin;
+  }
+
+  // Puerta 1 (suma ronda 1)
+  sesion.jugar({ modo: 'calma' });
+  const fin1 = jugarRondaSinFallos();
+
+  // Puerta 1 (suma ronda 2) con exactamente los mismos 8 turnos
+  sesion.siguienteRondaCalma();
+  const fin2 = jugarRondaSinFallos();
+
+  // Puerta 2 (resta ronda 1) con exactamente los mismos 8 turnos
+  sesion.elegirPuerta('resta', { modo: 'calma' });
+  const fin3 = jugarRondaSinFallos();
+
+  assert.equal(fin1.turno, 8);
+  assert.equal(fin2.turno, 8);
+  assert.equal(fin3.turno, 8);
+  assert.ok(fin1.partidaId < fin2.partidaId && fin2.partidaId < fin3.partidaId);
+
+  const av = leerAvance(fakeStorage);
+  assert.equal(av.puertas.suma.calma, 2, 'Debe guardar la ronda 2 de suma');
+  assert.equal(av.puertas.resta.calma, 1, 'Debe guardar la segunda puerta (resta)');
 });

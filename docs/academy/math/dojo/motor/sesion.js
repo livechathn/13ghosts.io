@@ -1007,6 +1007,7 @@ export function crearSesion(opciones = {}) {
       cambioTecnica: modo === 'calma' ? cambioTecnicaCalma : false,
       escalon: cuentaActual ? (cuentaActual.escalon ?? 1) : null,
       semilla: semillaActual,
+      partidaId: partidasIniciadas,
       fase,
       estadoReloj,
       turno,

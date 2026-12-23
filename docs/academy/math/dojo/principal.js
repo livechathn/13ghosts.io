@@ -117,7 +117,7 @@ let avance = leerAvance();
 const puedeGuardarAvance = storageDisponible();
 let confirmandoBorrado = false;
 let avisoBorrado = false;
-let finRegistradoTurno = -1;
+let finRegistradoPartida = -1;
 let puertaResaltadaId = null;
 let restoExplicadoEnPuerta = null;
 
@@ -778,8 +778,8 @@ function sincronizarTodo() {
   if (st.fase === 'fin') {
     controles.limpiar();
     viendoPasoPrevio = false;
-    if (finRegistradoTurno !== st.turno) {
-      finRegistradoTurno = st.turno;
+    if (finRegistradoPartida !== st.partidaId) {
+      finRegistradoPartida = st.partidaId;
       avance = registrarAvance(st.puerta, { modo: st.modo, ronda: st.rondaCalma || 1 });
       if (vista && vista.actualizarAvance) vista.actualizarAvance(avance);
       actualizarHUD();
