@@ -249,7 +249,7 @@ function fraseSegundoPasoGuiado(st) {
       if (!/=\s*\d+\.?$/.test(txtHueco.trim())) return txtHueco;
     }
   }
-  return T().calmaPideFinal;
+  return puertaRef.entrada?.tipo === 'opcion' ? T().eligeDia : T().calmaPideFinal;
 }
 
 function textoCuenta(cuenta) {
@@ -1003,9 +1003,10 @@ function manejarConfirmar() {
   if (!res.valida) {
     if (st.modo === 'calma') {
       const vacia = !valorCrudo || !valorCrudo.trim();
-      const esCociente = st.puertaObj?.entrada?.tipo === 'cociente';
-      if (vacia) fijarFrase(() => T().sinRespuesta);
-      else if (esCociente) fijarFrase(() => T().formatoCociente);
+      const tipo = st.puertaObj?.entrada?.tipo;
+      if (tipo === 'opcion') fijarFrase(() => T().eligeDia);
+      else if (vacia) fijarFrase(() => T().sinRespuesta);
+      else if (tipo === 'cociente') fijarFrase(() => T().formatoCociente);
     }
     return; // vacía o ilegible: no cuenta como fallo
   }

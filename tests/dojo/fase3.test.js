@@ -450,17 +450,28 @@ for (const esc of [1, 2, 3]) {
   });
 }
 
-test('dia-semana.ancla nivel 0: caso testigo «si el 1 es lunes, el 10 es miércoles» (9 días de avance)', () => {
+test('dia-semana.ancla nivel 0: caso testigo «si el 1 es lunes, el 10 es miércoles» (9 días de avance) y ordinales EN', () => {
   const tec = puertaDia.tecnicas.find((t) => t.id === 'ancla');
   const cuenta = {
     datos: { tipo: 'salto', d1: 1, w1: 1, d2: 10, avance: 9, semanas: 1, saltoSem: 7, dAncla: 8, resto: 2, respuesta: 3 },
     texto: 'Si el 1 es lunes, ¿qué día es el 10?',
-    textoEn: 'If the 1 is Monday, what day is the 10?',
+    textoEn: 'If the 1st is a Monday, what day is the 10th?',
     respuesta: 3,
     escalon: 2,
   };
   const pasos = tec.pasos(cuenta);
   verificarPasos(puertaDia, cuenta, pasos);
   assert.equal(pasos[1].datos.avance, 9);
+  assert.equal(pasos[0].datos.d1Ord, '1st');
+  assert.equal(pasos[0].datos.d2Ord, '10th');
+  assert.equal(pasos[2].datos.dAnclaOrd, '8th');
   assert.equal(pasos[pasos.length - 1].fichas[0].txt, 'miércoles');
+
+  // Comprobar ordinales generados (1st, 2nd, 3rd, 11th..13th, 21st..23rd, etc.)
+  const rng = crearAzar('dia-ordinales-en');
+  for (let i = 0; i < 200; i++) {
+    const c = tec.generar(rng, 0, (i % 3) + 1);
+    assert.match(c.textoEn, /^If the \d+(?:st|nd|rd|th) is a [A-Z][a-z]+, what day is the \d+(?:st|nd|rd|th)\?$/);
+    assert.ok(!/\b(?:11st|12nd|13rd|1th|2th|3th|21th|22th|23th)\b/.test(c.textoEn), `Ordinal inválido: ${c.textoEn}`);
+  }
 });

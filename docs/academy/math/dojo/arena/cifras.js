@@ -131,7 +131,10 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
   if (esHueco) return crearTexturaHueco(THREE);
 
   const chars = Math.max(1, txt.length);
-  const w = Math.min(720, Math.max(140, chars * 92 + 64));
+  const esFrase = chars > 12;
+  const fontSize = chars > 22 ? 44 : chars > 14 ? 52 : chars > 7 ? 62 : chars > 4 ? 76 : chars > 2 ? 92 : 114;
+  const anchoPorChar = esFrase ? Math.round(fontSize * 0.68) : 92;
+  const w = Math.min(1280, Math.max(140, chars * anchoPorChar + 72));
   const h = 192;
 
   const canvas = document.createElement('canvas');
@@ -141,7 +144,6 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
   ctx.clearRect(0, 0, w, h);
 
   const pal = PALETA_LUZ[rol] || PALETA_LUZ.dato;
-  const fontSize = chars > 7 ? 62 : chars > 4 ? 76 : chars > 2 ? 92 : 114;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -372,8 +374,30 @@ export function crearCifras(THREE, { idioma: idiomaInicial = 'es' } = {}) {
     }
   }
 
+  function partirEnDosLineas(str) {
+    const s = String(str || '').trim();
+    const idxComa = s.indexOf(', ');
+    if (idxComa > 0 && idxComa < s.length - 3) {
+      return [s.slice(0, idxComa + 1), s.slice(idxComa + 2)];
+    }
+    const palabras = s.split(/\s+/);
+    const mitad = Math.ceil(palabras.length / 2);
+    return [palabras.slice(0, mitad).join(' '), palabras.slice(mitad).join(' ')];
+  }
+
   function mostrarTextoDirecto(texto, { inmediato = false, textoEn = null } = {}) {
     const partes = texto.split(/\s+/).filter(Boolean);
+    const esPreguntaLarga = texto.length > 18 || partes.length > 5;
+    if (esPreguntaLarga) {
+      const [l1Es, l2Es] = partirEnDosLineas(texto);
+      const [l1En, l2En] = textoEn ? partirEnDosLineas(textoEn) : [undefined, undefined];
+      const fichas = [
+        { id: 'q_l0', txt: l1Es, txtEn: l1En, rol: 'dato', neg: false, fila: 0, col: 0 },
+        { id: 'q_l1', txt: l2Es, txtEn: l2En, rol: 'dato', neg: false, fila: 1, col: 0 },
+      ];
+      aplicarPaso({ clave: 'directo', fichas, hueco: null }, { duracion: 0.2, inmediato });
+      return;
+    }
     const partesEn = textoEn ? String(textoEn).split(/\s+/).filter(Boolean) : null;
     const fichas = partes.map((p, i) => ({
       id: `q_${i}`,

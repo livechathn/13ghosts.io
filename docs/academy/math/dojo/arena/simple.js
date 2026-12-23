@@ -81,6 +81,23 @@ export function montarSimple(contenedor, { puertas = [], idioma = 'es', avance =
     },
     mostrarCuenta(texto, { textoEn = null } = {}) {
       const partes = texto.split(/\s+/).filter(Boolean);
+      if (texto.length > 18 || partes.length > 5) {
+        const partir = (s) => {
+          const clean = String(s || '').trim();
+          const idx = clean.indexOf(', ');
+          if (idx > 0 && idx < clean.length - 3) return [clean.slice(0, idx + 1), clean.slice(idx + 2)];
+          const w = clean.split(/\s+/);
+          const m = Math.ceil(w.length / 2);
+          return [w.slice(0, m).join(' '), w.slice(m).join(' ')];
+        };
+        const [l1Es, l2Es] = partir(texto);
+        const [l1En, l2En] = textoEn ? partir(textoEn) : [undefined, undefined];
+        renderFichas([
+          { id: 'q_l0', txt: l1Es, txtEn: l1En, rol: 'dato', neg: false, fila: 0 },
+          { id: 'q_l1', txt: l2Es, txtEn: l2En, rol: 'dato', neg: false, fila: 1 },
+        ], null);
+        return;
+      }
       const partesEn = textoEn ? String(textoEn).split(/\s+/).filter(Boolean) : null;
       const fichas = partes.map((p, i) => ({
         id: `q_${i}`,

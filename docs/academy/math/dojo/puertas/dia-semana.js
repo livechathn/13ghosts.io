@@ -101,6 +101,17 @@ function claveReglaMes(mes, bisiesto) {
   return 'dia.mes.nueveCinco';
 }
 
+function ordinalEn(n) {
+  const abs = Math.abs(Math.trunc(Number(n)));
+  const mod100 = abs % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${abs}th`;
+  const mod10 = abs % 10;
+  if (mod10 === 1) return `${abs}st`;
+  if (mod10 === 2) return `${abs}nd`;
+  if (mod10 === 3) return `${abs}rd`;
+  return `${abs}th`;
+}
+
 function construirPasosSalto(cuenta) {
   const { d1, w1, d2, avance, semanas, saltoSem, dAncla, resto, respuesta } = cuenta.datos;
   const w1Es = DIAS_ES[w1];
@@ -111,11 +122,14 @@ function construirPasosSalto(cuenta) {
   const diasAvEn = avance === 1 ? 'day' : 'days';
   const diasRestoEs = resto === 1 ? 'día' : 'días';
   const diasRestoEn = resto === 1 ? 'day' : 'days';
+  const d1Ord = ordinalEn(d1);
+  const d2Ord = ordinalEn(d2);
+  const dAnclaOrd = ordinalEn(dAncla);
 
   const fichas0 = [
-    { id: 'd1_0', txt: `${d1} (${w1Es})`, txtEn: `${d1} (${w1En})`, rol: 'dato', neg: false, fila: 0, col: 0, grupo: 'a' },
+    { id: 'd1_0', txt: `${d1} (${w1Es})`, txtEn: `${d1Ord} (${w1En})`, rol: 'dato', neg: false, fila: 0, col: 0, grupo: 'a' },
     { id: 'op0', txt: '→', rol: 'op', neg: false, fila: 0, col: 1, grupo: 'op' },
-    { id: 'd2_0', txt: `${d2}`, rol: 'dato', neg: false, fila: 0, col: 2, grupo: 'b' },
+    { id: 'd2_0', txt: `${d2}`, txtEn: d2Ord, rol: 'dato', neg: false, fila: 0, col: 2, grupo: 'b' },
   ];
 
   const fichas1 = [
@@ -125,13 +139,13 @@ function construirPasosSalto(cuenta) {
   const pasos = [
     {
       clave: 'dia.salto.inicio',
-      datos: { d1, w1Es, w1En, d2 },
+      datos: { d1, d1Ord, w1Es, w1En, d2, d2Ord },
       fichas: fichas0,
       hueco: null,
     },
     {
       clave: 'dia.salto.avance',
-      datos: { d1, d2, avance, diasAvEs, diasAvEn },
+      datos: { d1, d1Ord, d2, d2Ord, avance, diasAvEs, diasAvEn },
       fichas: fichas1,
       hueco: null,
     },
@@ -140,6 +154,7 @@ function construirPasosSalto(cuenta) {
   let ultimosIds;
   if (semanas === 0) {
     const dMid = d1 + 1;
+    const dMidOrd = ordinalEn(dMid);
     const wMid = (w1 + 1) % 7;
     const wMidEs = DIAS_ES[wMid];
     const wMidEn = DIAS_EN[wMid];
@@ -151,7 +166,7 @@ function construirPasosSalto(cuenta) {
     pasos.push({
       clave: 'dia.salto.siguiente',
       pregunta: 'dia.salto.siguiente.pregunta',
-      datos: { d1, dMid, wMidEs, wMidEn, falta },
+      datos: { d1, d1Ord, dMid, dMidOrd, wMidEs, wMidEn, falta },
       fichas: fichas2,
       hueco: 'mid2',
     });
@@ -160,14 +175,14 @@ function construirPasosSalto(cuenta) {
     const semTxtEs = semanas === 1 ? '1 semana' : `${semanas} semanas`;
     const semTxtEn = semanas === 1 ? '1 week' : `${semanas} weeks`;
     const fichas2 = [
-      { id: 'da2', txt: `${dAncla}`, rol: 'apoyo', neg: false, de: ['av1'], fila: 0, col: 0, grupo: 'da' },
+      { id: 'da2', txt: `${dAncla}`, txtEn: dAnclaOrd, rol: 'apoyo', neg: false, de: ['av1'], fila: 0, col: 0, grupo: 'da' },
       { id: 'sep2', txt: '=', rol: 'op', neg: false, de: ['av1'], fila: 0, col: 1, grupo: 'op' },
       { id: 'anc2', txt: w1Es, txtEn: w1En, rol: 'resultado', neg: false, de: ['av1'], fila: 0, col: 2, grupo: 'ancla' },
     ];
     pasos.push({
       clave: 'dia.salto.semana',
       pregunta: 'dia.salto.semana.pregunta',
-      datos: { d1, saltoSem, semTxtEs, semTxtEn, dAncla, w1Es, w1En },
+      datos: { d1, d1Ord, saltoSem, semTxtEs, semTxtEn, dAncla, dAnclaOrd, w1Es, w1En },
       fichas: fichas2,
       hueco: 'anc2',
     });
@@ -178,7 +193,7 @@ function construirPasosSalto(cuenta) {
     ];
     pasos.push({
       clave: 'dia.salto.resto',
-      datos: { dAncla, d2, resto, diasRestoEs, diasRestoEn, w1Es, w1En },
+      datos: { dAncla, dAnclaOrd, d2, d2Ord, resto, diasRestoEs, diasRestoEn, w1Es, w1En },
       fichas: fichas3,
       hueco: null,
     });
@@ -376,7 +391,7 @@ function generarAncla(rng, nivel, escalon = 1) {
     return {
       datos: { tipo: 'salto', d1, w1, d2, avance, semanas, saltoSem, dAncla, resto, respuesta },
       texto: `Si el ${d1} es ${w1Es}, ¿qué día es el ${d2}?`,
-      textoEn: `If the ${d1} is ${w1En}, what day is the ${d2}?`,
+      textoEn: `If the ${ordinalEn(d1)} is a ${w1En}, what day is the ${ordinalEn(d2)}?`,
       respuesta,
       escalon: esc,
     };
@@ -527,13 +542,13 @@ const puertaDiaSemana = {
         'dia.mes.marzo': "From March 14, move {diffTxt} {diasPalEn}.",
         'dia.mes.enefeb.bisiesto': "In this leap year, move {diffTxt} {diasPalEn} from {anclaMes} {mesTxtEn}.",
         'dia.mes.enefeb.comun': "Move {diffTxt} {diasPalEn} from {anclaMes} {mesTxtEn}.",
-        'dia.salto.inicio': "Start on day {d1} ({w1En}) and count forward to day {d2}.",
-        'dia.salto.avance': "From day {d1} to day {d2} is {d2} − {d1} = {avance} {diasAvEn}.",
-        'dia.salto.siguiente': "Move to day {dMid} ({wMidEn}) and count {falta} more.",
-        'dia.salto.siguiente.pregunta': "One day after day {d1}, what day of the week is day {dMid}?",
-        'dia.salto.semana': "Go forward {saltoSem} days and day {dAncla} is also {w1En}.",
-        'dia.salto.semana.pregunta': "After {saltoSem} days, what day of the week is day {dAncla}?",
-        'dia.salto.resto': "From day {dAncla} to day {d2} is {resto} {diasRestoEn}.",
+        'dia.salto.inicio': "Start on the {d1Ord} ({w1En}) and count forward to the {d2Ord}.",
+        'dia.salto.avance': "From the {d1Ord} to the {d2Ord} is {d2} − {d1} = {avance} {diasAvEn}.",
+        'dia.salto.siguiente': "Move to the {dMidOrd} ({wMidEn}) and count {falta} more.",
+        'dia.salto.siguiente.pregunta': "One day after the {d1Ord}, what day of the week is the {dMidOrd}?",
+        'dia.salto.semana': "Go forward {saltoSem} days and the {dAnclaOrd} is also {w1En}.",
+        'dia.salto.semana.pregunta': "After {saltoSem} days, what day of the week is the {dAnclaOrd}?",
+        'dia.salto.resto': "From the {dAnclaOrd} to the {d2Ord} is {resto} {diasRestoEn}.",
         'dia.final': "Day: {respEn}.",
       },
     },
