@@ -28,6 +28,7 @@ export function crearCorte(THREE, { mobile = false } = {}) {
   const bladeMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    depthTest: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     uniforms: bladeUniforms,
@@ -60,6 +61,7 @@ export function crearCorte(THREE, { mobile = false } = {}) {
 
   const bladeMesh = new THREE.Mesh(bladeGeo, bladeMat);
   bladeMesh.visible = false;
+  bladeMesh.renderOrder = 6;
   grupo.add(bladeMesh);
 
   // Chispas del impacto (un solo Points)
@@ -75,9 +77,11 @@ export function crearCorte(THREE, { mobile = false } = {}) {
     opacity: 0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    depthTest: false,
   });
   const sparks = new THREE.Points(sparkGeo, sparkMat);
   sparks.visible = false;
+  sparks.renderOrder = 6;
   grupo.add(sparks);
 
   let prog = 1;

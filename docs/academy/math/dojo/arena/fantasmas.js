@@ -74,16 +74,17 @@ export function crearFantasma(THREE, { atlas: atlasCompartido = null, mobile = f
       y = 1.62 + (i % 2 === 0 ? 0.12 : -0.05) + Math.sin(ang * 3) * 0.12;
       z = Math.sin(ang) * anillo * 0.6;
     } else if (i < count * 0.20) {
-      // Ojos rasgados incandescentes + núcleo del pecho
-      part = 1;
+      // Ojos rasgados incandescentes (part=1, único blanco del espectro) + boca/núcleo coral (part=4)
       const k = (i - count * 0.12) / (count * 0.08);
       if (k < 0.72) {
+        part = 1;
         const lado = i % 2 === 0 ? -1 : 1;
         const t = ((i * 23) % 100) / 100;
         x = lado * (0.28 + t * 0.24);
         y = 0.88 + (t - 0.5) * 0.12 * lado * -0.5 + ((i * 7) % 10 - 5) * 0.012;
         z = 0.62 + Math.sin(t * Math.PI) * 0.12;
       } else {
+        part = 4;
         const r = 0.22 * Math.sqrt(((i * 19) % 100) / 100);
         x = Math.cos(ang) * r;
         y = 0.18 + Math.sin(ang) * r;
@@ -187,13 +188,13 @@ export function crearFantasma(THREE, { atlas: atlasCompartido = null, mobile = f
           p.z += cos(uTime * uSpeed + aSeed * uShreds * 2.0) * 0.16 * low;
           p.y -= low * low * 0.22 * (0.5 + 0.5 * sin(aSeed * uShreds * 6.283 + uTime * 1.1));
           tailFade = 1.0 - smoothstep(-0.75, -2.35, p.y);
-        } else if (aPart > 2.5) {
+        } else if (aPart > 2.5 && aPart < 3.5) {
           // Brazos y garras se abren y estiran hacia el jugador conforme se acerca o embiste
           float reach = 1.0 + uApproach * 0.45 + uLunge * 0.85;
           p.x *= uClaws * (0.95 + uApproach * 0.25);
           p.z *= reach;
           p.y += sin(uTime * uSpeed * 1.8 + aSeed * 8.0) * 0.12;
-        } else if (aPart > 1.5) {
+        } else if (aPart > 1.5 && aPart < 2.5) {
           // Corona rotatoria
           float dir = mod(aGlyph, 2.0) < 1.0 ? 1.0 : -1.0;
           float ang = uTime * dir * (0.55 + uGuardian * 0.85 + uApproach * 0.6);
@@ -225,8 +226,8 @@ export function crearFantasma(THREE, { atlas: atlasCompartido = null, mobile = f
         vPart = aPart;
         vTailFade = tailFade;
         gl_Position = projectionMatrix * mv;
-        float baseSize = aPart > 0.5 && aPart < 1.5 ? 128.0 : aPart > 2.5 ? 106.0 : 96.0;
-        gl_PointSize = clamp(uRatio * (baseSize + aSeed * 36.0 + uHit * 28.0 + uLunge * 24.0) / max(-mv.z, 0.45), 7.5, 52.0);
+        float baseSize = aPart > 0.5 && aPart < 1.5 ? 124.0 : aPart > 2.5 && aPart < 3.5 ? 102.0 : 94.0;
+        gl_PointSize = clamp(uRatio * (baseSize + aSeed * 34.0 + uHit * 26.0 + uLunge * 22.0) / max(-mv.z, 0.45), 7.0, 50.0);
       }
     `,
     fragmentShader: `
@@ -243,22 +244,26 @@ export function crearFantasma(THREE, { atlas: atlasCompartido = null, mobile = f
 
         vec3 col = mix(uColorBase, uColorCore, 0.45 + vDepth * 0.45 + uGuardian * 0.25 + uApproach * 0.28);
         if (vPart > 0.5 && vPart < 1.5) {
-          col = mix(vec3(1.0, 0.42, 0.48), vec3(1.0, 0.96, 0.90), 0.62 + uGuardian * 0.3 + uLunge * 0.35);
+          // Ojos: único blanco del espectro
+          col = mix(vec3(1.0, 0.55, 0.58), vec3(1.0, 0.96, 0.92), 0.65 + uGuardian * 0.25 + uLunge * 0.25);
         } else if (vPart > 1.5 && vPart < 2.5) {
-          col = mix(uColorCore, uColorHot, 0.6 + uHeat * 0.4);
+          // Corona
+          col = mix(uColorCore, uColorHot, 0.55 + uHeat * 0.4);
         } else if (vPart > 2.5) {
-          col = mix(vec3(1.0, 0.38, 0.48), vec3(1.0, 0.82, 0.66), 0.35 + uApproach * 0.5 + uLunge * 0.55);
+          // Garras (part=3) y boca/núcleo (part=4) en coral, nunca blanco
+          col = mix(vec3(0.95, 0.28, 0.36), vec3(1.0, 0.48, 0.46), 0.35 + uApproach * 0.45 + uLunge * 0.35);
         } else {
-          // Cabeza y hombros más brillantes para destacarse sobre el fondo de torii
-          col = mix(col, vec3(1.0, 0.62, 0.58), clamp(vTailFade * 0.35 + uApproach * 0.22, 0.0, 0.55));
+          // Cabeza y hombros en rojo-coral vivo (sin llegar a blanco)
+          col = mix(col, vec3(0.98, 0.42, 0.44), clamp(vTailFade * 0.35 + uApproach * 0.2, 0.0, 0.5));
         }
-        col = mix(col, uColorHot, clamp(uHeat * 0.3 + uHit * 0.75 + uLunge * 0.45, 0.0, 1.0));
+        col = mix(col, uColorHot, clamp(uHeat * 0.25 + uHit * 0.55 + uLunge * 0.3, 0.0, 0.85));
 
         float fade = (1.0 - smoothstep(0.52, 1.0, uSplit)) * uAlpha * vTailFade;
-        float alpha = mask * (0.44 + 0.56 * vDepth + uApproach * 0.18) * fade;
+        float alpha = mask * (0.42 + 0.54 * vDepth + uApproach * 0.16) * fade;
         if (vPart > 0.5 && vPart < 1.5) alpha *= 1.45;
-        if (vPart > 2.5) alpha *= 1.25;
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.98));
+        if (vPart > 2.5 && vPart < 3.5) alpha *= 1.15;
+        if (vPart > 3.5) alpha *= 0.85;
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
       }
     `,
   });

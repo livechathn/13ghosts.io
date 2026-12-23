@@ -94,6 +94,14 @@ function crearTexturaFicha(THREE, { txt, rol, neg, esHueco }) {
 
   const cy = h / 2 + (neg ? 14 : 4);
 
+  // Halo radial oscuro suave detrás de la cifra (sin bordes rectos ni aspecto de caja)
+  const bgRad = ctx.createRadialGradient(w / 2, cy, 10, w / 2, cy, Math.max(w * 0.46, h * 0.46));
+  bgRad.addColorStop(0, 'rgba(7, 5, 10, 0.88)');
+  bgRad.addColorStop(0.58, 'rgba(7, 5, 10, 0.56)');
+  bgRad.addColorStop(1, 'rgba(7, 5, 10, 0)');
+  ctx.fillStyle = bgRad;
+  ctx.fillRect(0, 0, w, h);
+
   // Sombra oscura sutil para separar la cifra de luz sobre el fantasma sin usar cajas
   ctx.save();
   ctx.shadowColor = 'rgba(4, 2, 8, 0.95)';
@@ -203,8 +211,11 @@ export function crearCifras(THREE) {
       transparent: true,
       opacity: 0,
       depthWrite: false,
+      depthTest: false,
+      blending: THREE.NormalBlending,
     });
     const mesh = new THREE.Mesh(geoBase, mat);
+    mesh.renderOrder = 5;
     mesh.scale.set(aspect * 0.94 * destinoPos.escala, 0.94 * destinoPos.escala, 1);
     mesh.position.set(inicioPos.x, inicioPos.y, inicioPos.z);
     grupo.add(mesh);
