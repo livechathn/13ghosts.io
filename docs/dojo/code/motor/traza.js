@@ -35,10 +35,11 @@ const GUIONES = {
         const kb = op(i, p, j, n, k, m);
         const dentro = Number.isInteger(kb) && kb >= 0 && kb < b.length;
         const s = i * m + j;
+        const antes = c[s];
         c[s] += a[i * k + p] * (dentro ? b[kb] : NaN);
         yield {
           linea: hueco, vars: { i, p, j }, lee: [{ m: 'a', k: i * k + p }, { m: 'b', k: kb, ...(dentro ? {} : { fuera: true }) }],
-          escribe: [{ m: 'c', k: s, valor: c[s] }], texto: `c[${s}] += ${fmt(a[i * k + p])} × ${dentro ? fmt(b[kb]) : '?'} = ${fmt(c[s])}`, bien: kb === p * m + j,
+          escribe: [{ m: 'c', k: s, valor: c[s] }], texto: `c[${s}] = ${fmt(antes)} + ${fmt(a[i * k + p])} × ${dentro ? fmt(b[kb]) : '?'} = ${fmt(c[s])}`, bien: kb === p * m + j,
         };
       }
     };
@@ -102,8 +103,9 @@ const GUIONES = {
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let c = 0; c < d; c++) {
         const r = op(a, v, i, j, c, n, d);
         const k = i * d + c;
+        const antes = z[k];
         z[k] += r;
-        yield { linea: hueco, vars: { i, j, c }, lee: [{ m: 'a', k: i * n + j }, { m: 'v', k: j * d + c }], escribe: [{ m: 'z', k, valor: z[k] }], texto: `z[${k}] += ${fmt(r)} = ${fmt(z[k])}`, bien: cerca(r, OPS.mezcla(a, v, i, j, c, n, d)) };
+        yield { linea: hueco, vars: { i, j, c }, lee: [{ m: 'a', k: i * n + j }, { m: 'v', k: j * d + c }], escribe: [{ m: 'z', k, valor: z[k] }], texto: `z[${k}] = ${fmt(antes)} + ${fmt(r)} = ${fmt(z[k])}`, bien: cerca(r, OPS.mezcla(a, v, i, j, c, n, d)) };
       }
     };
     return [[matriz('a', 'a', n, n, a, 'entrada', { etqF: LETRAS, etqC: LETRAS }), matriz('v', 'v', n, d, v, 'entrada', { etqF: LETRAS }), matriz('z', 'z', n, d, ceros(n * d), 'salida', { etqF: LETRAS })], paso];

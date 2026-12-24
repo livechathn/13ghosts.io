@@ -7,6 +7,8 @@ import { OPS, V, D, adelante, crearEntrenamiento, ejemplo, escribir, nllReservad
 import { SIMBOLOS } from './motor/corpus.js';
 import { TEXTOS } from './textos.js';
 import { crearCurva } from './arena/curva.js';
+import { crearRecorrido, crearTraza } from './motor/traza.js';
+import { crearReproductor } from './reproductor.js';
 
 const $ = (id) => document.getElementById(id);
 const CLAVE = 'dojo-llm';
@@ -302,6 +304,83 @@ function pintarCodigo() {
   h.className = 'hueco';
   h.textContent = $('expr').value || '?';
   c.append(antes, h, despues);
+  enLineas(c);
+}
+
+/** Envuelve cada línea para poder iluminar la que se ejecuta. */
+function enLineas(c) {
+  const lineas = [[]];
+  for (const nodo of [...c.childNodes]) {
+    if (nodo.nodeType !== Node.TEXT_NODE) { lineas.at(-1).push(nodo); continue; }
+    nodo.data.split('\n').forEach((s, i) => { if (i) lineas.push([]); lineas.at(-1).push(s); });
+  }
+  c.replaceChildren(...lineas.map((partes) => {
+    const l = document.createElement('span');
+    l.className = 'linea';
+    l.append(...partes, '\n');
+    return l;
+  }));
+  iluminar();
+}
+let lineaViva = -1;
+function iluminar() {
+  [...$('codigo').querySelectorAll('.linea')].forEach((l, i) => l.classList.toggle('viva', i === lineaViva));
+}
+
+/* ---------- Animación ---------- */
+let traza = null;
+let suya = false;
+let anterior = '';
+const pelicula = crearReproductor({ caja: $('anim-caja'), barra: $('anim-barra'), boton: $('anim-ir'), atras: $('anim-menos'), adelante: $('anim-mas'), alCambiar: pintarPaso });
+
+function pintarPaso({ paso, total, andando, fin }) {
+  const x = t();
+  $('anim-ir').textContent = andando ? x.anim.pausar : fin ? x.anim.otra : x.anim.ver;
+  const p = traza?.pasos[paso];
+  const nueva = p ? p.linea : -1;
+  if (nueva !== lineaViva) { lineaViva = nueva; iluminar(); }
+  const clave = [idioma, etapa, paso, total, andando, traza ? 1 : 0].join();
+  if (clave === anterior) return;
+  anterior = clave;
+  const P = $('anim-paso');
+  P.setAttribute('aria-live', andando ? 'off' : 'polite');
+  P.replaceChildren();
+  $('anim-barra').setAttribute('aria-valuetext', paso < 0 ? x.anim.inicio : x.anim.de(paso + 1, total));
+  if (paso < 0) { P.textContent = x.anim.inicio; return; }
+  if (!traza) { P.textContent = `${paso + 1}/${total} · ${x.recorrido[['x', 'q', 'k', 'v', 's', 'm', 'a', 'z', 'h', 'p', 'nll', 'dz'][paso] || 'vuelta']}`; return; }
+  const b = document.createElement('b');
+  b.textContent = p.texto;
+  P.append(`${paso + 1}/${total} · `, b);
+  if (!p.bien) {
+    const m = document.createElement('div');
+    m.className = 'mal';
+    m.textContent = p.error ? `${x.errores[p.error.clave](p.error.datos)} ${x.anim.hecho}` : p.lee.some((c) => c.fuera) ? x.anim.fuera : x.anim.mal;
+    P.append(m);
+  }
+}
+
+/** Pone en escena la operación de la etapa; con `arrancar`, la reproduce. */
+function ponerAnimacion(arrancar = false) {
+  const x = t();
+  anterior = '';
+  lineaViva = -1;
+  $('anim').hidden = etapa === 'depurar';
+  if (etapa === 'depurar') { traza = null; pelicula.parar(); return; }
+  if (etapa === 'entrenar') {
+    $('sitio-rec').append($('anim'));
+    traza = null;
+    suya = false;
+    const monta = (v) => v.recorrido(crearRecorrido(corrida.a.e.modelo, corrida.a.e.ops, 'tela'));
+    pelicula.poner(monta, { dur: 1500, arrancar, repetir: () => pelicula.remontar() });
+  } else {
+    $('sitio-op').append($('anim'));
+    const op = salida?.op || (salida ? null : ops[leng][etapa]) || (salida?.previa ? ops[leng][etapa] : null);
+    suya = Boolean(op);
+    traza = crearTraza(etapa, op || OPS[etapa], leng);
+    const mia = traza;
+    pelicula.poner((v) => v.operacion(mia), { dur: Math.max(520, Math.min(1300, 12000 / mia.pasos.length)), arrancar });
+  }
+  $('anim-t').textContent = etapa === 'entrenar' ? x.anim.rec : suya ? x.anim.tuya : x.anim.ref;
 }
 
 function pintarResultado() {
@@ -378,8 +457,10 @@ function irA(id, foco = true) {
   pistaVista = false;
   if (id === 'depurar') iniciarDepurar();
   else if (ops[leng][id] && borrador[id] === undefined) salida = { ok: true, previa: true };
+  lineaViva = -1;
   try { history.replaceState(null, '', `#${id}`); } catch { /* file:// */ }
   pintarLeccion();
+  ponerAnimacion();
   const b = $('etapas').querySelector('[aria-current]');
   if (b) $('etapas').scrollLeft = b.offsetLeft - $('etapas').offsetLeft - ($('etapas').clientWidth - b.offsetWidth) / 2;
   if (foco) $('titulo').focus({ preventScroll: false });
@@ -395,8 +476,14 @@ function ponerIdioma() {
   $('idioma').setAttribute('aria-label', x.idioma);
   $('lenguajes').setAttribute('aria-label', x.lenguaje);
   $('relieve').textContent = relieveOn ? x.plano : x.relieve;
+  $('anim-menos').setAttribute('aria-label', x.anim.menos);
+  $('anim-mas').setAttribute('aria-label', x.anim.mas);
+  $('anim-barra').setAttribute('aria-label', x.anim.barra);
+  $('anim-t').textContent = etapa === 'entrenar' ? x.anim.rec : suya ? x.anim.tuya : x.anim.ref;
   pintarLeccion();
   pintarModelo();
+  anterior = '';
+  pelicula.refrescar();
 }
 function ponerLenguaje() {
   for (const b of $('lenguajes').children) b.setAttribute('aria-pressed', String(b.dataset.lang === leng));
@@ -421,7 +508,8 @@ $('forma').addEventListener('submit', (e) => {
   }
   pintarResultado();
   pintarEtapas();
-  if (salida.ok && etapa !== 'depurar') $('siguiente').focus();
+  if (etapa !== 'depurar' && salida.op) ponerAnimacion(true);
+  if (salida.ok && etapa !== 'depurar') $('siguiente').focus({ preventScroll: true });
 });
 $('expr').addEventListener('input', () => {
   if (etapa === 'depurar') depExpr[depSel] = $('expr').value; else borrador[etapa] = $('expr').value;
@@ -497,7 +585,7 @@ $('borrar').addEventListener('click', () => {
   reiniciar();
   irA('indice');
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) correr(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { correr(false); pelicula.parar(); } });
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (ETAPAS.includes(h) && h !== etapa) irA(h); });
 
 /* ---------- Arranque ---------- */
@@ -507,3 +595,4 @@ corrida = { a: nuevaVersion(ops[leng]), b: null };
 if (etapa === 'depurar') iniciarDepurar();
 else if (ops[leng][etapa]) salida = { ok: true, previa: true };
 ponerIdioma();
+ponerAnimacion();

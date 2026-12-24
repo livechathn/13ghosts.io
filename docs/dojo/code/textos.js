@@ -52,6 +52,12 @@ export const TEXTOS = {
     tEntrenar: ['Entrena con tu código', 'Pulsa Entrenar y vigila las dos pérdidas. Hacia el paso 400 los nombres reservados dejan de mejorar: detenerse ahí también es una decisión de ingeniería.', ''],
     tDepurar: ['Encuentra la fuga', 'La pérdida de entrenamiento baja demasiado bien y los nombres reservados empeoran. Una de estas expresiones deja ver el futuro. Elígela, corrígela y prueba.', 'Mira la fila 0 de la atención: ¿qué posiciones debería ver?'],
     depOk: 'Resuelto. La fuga daba al modelo la respuesta: por eso su pérdida de entrenamiento era tan buena.', depBien: 'Esta expresión es correcta. La fuga está en otra.', evidencia: 'Ver evidencia', elegir: 'Elegir la expresión',
+    anim: { tuya: 'Tu expresión, paso a paso', ref: 'La operación, paso a paso', rec: 'El recorrido de un nombre', ver: 'Reproducir', pausar: 'Pausar', otra: 'Repetir', menos: 'Paso anterior', mas: 'Paso siguiente', barra: 'Avance de la animación', inicio: 'Estado inicial.', de: (i, n) => `Paso ${i} de ${n}`, fuera: 'Lee fuera de la matriz.', mal: 'No es el resultado correcto.', hecho: 'Aquí se detiene.' },
+    recorrido: {
+      x: 'Cada símbolo se vuelve un vector de 24 números: qué es y dónde está.', q: 'q: qué busca cada posición.', k: 'key: qué ofrece cada posición.', v: 'v: el valor que entrega si la miran.',
+      s: 'Cada q se compara con cada key: una tabla de afinidades.', m: 'La máscara cierra el futuro.', a: 'Softmax convierte cada fila en pesos que suman 1.', z: 'Cada posición mezcla los valores que mira.', h: 'La mezcla se suma al vector original.',
+      p: 'De cada vector salen 29 probabilidades: el siguiente símbolo.', nll: 'La pérdida mide la sorpresa ante el símbolo correcto.', dz: 'El gradiente dice cuánto corregir cada probabilidad.', vuelta: 'La corrección regresa por el mismo camino y SGD ajusta los pesos.',
+    },
     archivo: 'Tu código', archivoNota: 'Las ocho funciones con comprobaciones, listas para compilar. No incluye el entrenador.', copiar: 'Copiar', copiado: 'Copiado', noCopia: 'No se pudo copiar', descargar: 'Descargar', borrar: 'Borrar mi avance', borrarSi: 'Confirmar borrado',
   },
   en: {
@@ -106,6 +112,12 @@ export const TEXTOS = {
     tEntrenar: ['Train with your code', 'Press Train and watch both losses. Around step 400 the held-out names stop improving: stopping there is an engineering decision too.', ''],
     tDepurar: ['Find the leak', 'Training loss drops too well while held-out names get worse. One of these expressions exposes the future. Pick it, fix it and test.', 'Look at row 0 of the attention: which positions should it see?'],
     depOk: 'Solved. The leak handed the model the answer, which is why its training loss looked so good.', depBien: 'This expression is correct. The leak is in another one.', evidencia: 'Show evidence', elegir: 'Pick the expression',
+    anim: { tuya: 'Your expression, step by step', ref: 'The operation, step by step', rec: 'The journey of a name', ver: 'Play', pausar: 'Pause', otra: 'Replay', menos: 'Previous step', mas: 'Next step', barra: 'Animation progress', inicio: 'Initial state.', de: (i, n) => `Step ${i} of ${n}`, fuera: 'It reads outside the matrix.', mal: 'This is not the correct result.', hecho: 'It stops here.' },
+    recorrido: {
+      x: 'Each symbol becomes a vector of 24 numbers: what it is and where it sits.', q: 'q: what each position is looking for.', k: 'key: what each position offers.', v: 'v: the value it hands over when looked at.',
+      s: 'Every q is compared with every key: a table of affinities.', m: 'The mask closes off the future.', a: 'Softmax turns each row into weights that add up to 1.', z: 'Each position mixes the values it looks at.', h: 'The mix is added to the original vector.',
+      p: 'Each vector yields 29 probabilities: the next symbol.', nll: 'The loss measures the surprise at the correct symbol.', dz: 'The gradient says how much to correct each probability.', vuelta: 'The correction travels back along the same path and SGD adjusts the weights.',
+    },
     archivo: 'Your code', archivoNota: 'All eight functions with checks, ready to compile. The trainer is not included.', copiar: 'Copy', copiado: 'Copied', noCopia: 'Could not copy', descargar: 'Download', borrar: 'Clear my progress', borrarSi: 'Confirm clearing',
   },
 };

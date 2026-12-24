@@ -116,7 +116,36 @@ figure { margin: 24px 0 0; }
 .tabla { overflow-x: auto; }
 .tabla th, .tabla td { padding: 3px 8px; text-align: right; }
 
+.linea { display: block; margin: 0 -16px; padding: 0 16px; min-width: max-content; }
+.linea.viva { background: #14301f; box-shadow: inset 2px 0 var(--verde-t); }
+.anim { margin: 0 0 28px; }
+#sitio-rec .anim { margin-top: 20px; }
+.anim-caja { height: 340px; margin-top: 8px; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1px solid var(--linea); border-radius: 8px; }
+.anim-caja canvas { display: block; }
+.anim-caja > canvas { width: 100%; height: 100%; touch-action: pan-y; }
+.anim-paso { margin: 10px 0 0; min-height: 3.1em; font-size: .95rem; }
+.anim-paso b { font: 600 14px var(--mono); }
+.anim-paso .mal { color: var(--rojo); }
+.anim-mandos { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.anim-mandos input { flex: 1; min-width: 0; min-height: 44px; accent-color: var(--verde); }
+#anim-ir { min-width: 112px; }
+#anim-menos, #anim-mas { min-width: 44px; padding: 0; font-size: 20px; }
+.p2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 28px; padding: 10px; width: 100%; }
+.p2-n { font: 600 13px var(--mono); color: var(--suave); margin-bottom: 4px; }
+.p2-g { display: grid; gap: 2px; }
+.p2-c, .p2-e { min-width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font: 12px var(--mono); }
+.p2-c { background: #173324; border-radius: 3px; }
+.p2-e { color: var(--suave); min-width: 20px; }
+.p2-c.lee { outline: 2px solid var(--azul); }
+.p2-c.esc { background: var(--verde); color: #04140b; font-weight: 700; }
+.p2-c.mal { outline-color: var(--rojo); }
+.p2-c.esc.mal { background: var(--rojo); color: #2a0805; }
+.p2 canvas { image-rendering: pixelated; max-width: 100%; }
+.p2-m.actual canvas { outline: 1px solid var(--verde-t); outline-offset: 3px; }
+
 @media (max-width: 900px) {
+  .linea { margin: 0 -12px; padding: 0 12px; }
+  .anim-caja { height: 320px; }
   .columnas { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   main { padding-top: 16px; }
   .etapas { margin: 16px -16px; padding: 0 16px; }
