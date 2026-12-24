@@ -184,8 +184,15 @@ test('traducciones V2 de Turing: foco 1-indexed válido, simular() detecta fallo
   assert.equal(interpolar(TEXTOS.es.errorSobraUno, { de: 'a', simbolo: '«n»', n: 1 }), 'Sobra 1 ficha «n» en la bolsa de «a».');
   assert.equal(interpolar(TEXTOS.en.errorFaltaVarios, { de: 'a', simbolo: '"n"', n: 2 }), 'Missing 2 "n" tokens in the "a" bag.');
 
-  // Zonas de toque >= 44x44 en code.css
+  // Zonas de toque >= 44x44 y apilado visible de .code-hud/.code-main sobre #code-stage
   const css = fs.readFileSync(path.resolve('docs/dojo/code/code.css'), 'utf8');
+  for (const sel of ['.code-hud', '.code-main']) {
+    const idx = css.indexOf(`${sel} {`);
+    assert.ok(idx >= 0, `Falta regla ${sel} en code.css`);
+    const bloque = css.slice(idx, css.indexOf('}', idx));
+    assert.match(bloque, /position:\s*relative/, `${sel} debe tener position: relative para quedar sobre #code-stage`);
+    assert.match(bloque, /z-index:\s*[4-9]/, `${sel} debe tener z-index por encima de #code-stage`);
+  }
   for (const sel of ['.chip-opt', '.bolsa-pill', '.codigo-opt-btn', '.ficha-soltar', '.lang-tab']) {
     const idx = css.indexOf(`${sel} {`);
     assert.ok(idx >= 0, `Falta regla ${sel} en code.css`);

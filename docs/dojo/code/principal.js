@@ -703,10 +703,28 @@ function renderZonaTrabajo() {
     const cont = document.createElement('div');
     cont.className = 'codigo-lineas';
     const { desde, hasta } = rangoVisibleCodigo(tr, esDestino, huecoActivo, enlaceObjetivo);
-
+    const visibles = [];
     tr.lineas.forEach((linea, idx) => {
-      const numLinea = idx + 1; // foco de Turing V2 es 1-indexed
-      if (numLinea < desde || numLinea > hasta) return;
+      const numLinea = idx + 1;
+      if (numLinea >= desde && numLinea <= hasta) visibles.push(linea);
+    });
+
+    // En vista de pareja/foco quitamos la sangría común para que la línea clave quepa entera a 360 px
+    let sangriaComun = 0;
+    if (!mostrarProgramaCompleto && visibles.length > 0) {
+      let minEsp = Infinity;
+      for (const l of visibles) {
+        const txt0 = l.partes[0]?.txt || '';
+        const norm = normalizarSangria(txt0);
+        if (!norm.trim() && l.partes.length === 1) continue;
+        const m = norm.match(/^ */);
+        const n = m ? m[0].length : 0;
+        if (n < minEsp) minEsp = n;
+      }
+      if (Number.isFinite(minEsp)) sangriaComun = minEsp;
+    }
+
+    visibles.forEach((linea) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       const enlace = linea.partes.find((p) => p.enlace)?.enlace || null;
@@ -718,7 +736,10 @@ function renderZonaTrabajo() {
           span.textContent = respuestaUsuario || '___';
           btn.appendChild(span);
         } else {
-          const txt = pi === 0 ? normalizarSangria(p.txt || '') : (p.txt || '');
+          let txt = pi === 0 ? normalizarSangria(p.txt || '') : (p.txt || '');
+          if (pi === 0 && sangriaComun > 0) {
+            txt = txt.slice(Math.min(sangriaComun, txt.length));
+          }
           btn.appendChild(document.createTextNode(txt));
         }
       });
@@ -731,6 +752,13 @@ function renderZonaTrabajo() {
       cont.appendChild(btn);
     });
     panel.appendChild(cont);
+
+    // Difuminado al borde derecho solo si alguna línea vecina requiere desplazamiento horizontal
+    window.requestAnimationFrame(() => {
+      if (panel.scrollWidth > panel.clientWidth + 2) {
+        panel.classList.add('tiene-scroll');
+      }
+    });
     return panel;
   }
 
@@ -738,7 +766,7 @@ function renderZonaTrabajo() {
   grid.appendChild(construirPanel(trDest, true));
   dom.zonaTrabajo.appendChild(grid);
 
-  if (trDest.comentarioClave && t.notas[trDest.comentarioClave]) {
+  if (!revisandoError && trDest.comentarioClave && t.notas[trDest.comentarioClave]) {
     const pNota = document.createElement('p');
     pNota.className = 'nota-lang';
     pNota.textContent = t.notas[trDest.comentarioClave];
