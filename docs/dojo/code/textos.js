@@ -114,6 +114,7 @@ export const TEXTOS = {
       'trad.nota.rust.propiedad': 'Rust: &letras[i] presta sin copiar; .clone() copia al guardar.',
       'trad.nota.cpp.vector': 'C++: vector declara su tipo y .at() revisa límites.',
     },
+    notaVarsCorta: '',
 
     errCodigo: {
       'trad.err.indice.mismo': 'El índice i lee la misma letra actual, no la siguiente.',
@@ -246,6 +247,7 @@ export const TEXTOS = {
       'trad.nota.rust.propiedad': 'Rust: &letras[i] borrows without copying; .clone() stores a copy. (de = current, sig = next, tabla = counts)',
       'trad.nota.cpp.vector': 'C++: vector declares exact types and .at() checks bounds. (de = current, sig = next, tabla = counts)',
     },
+    notaVarsCorta: 'de = current, sig = next, tabla = counts',
 
     errCodigo: {
       'trad.err.indice.mismo': 'Index i reads the current letter again, not the next one.',
@@ -300,4 +302,11 @@ export function textoPasoReto5(genResultado, lang = 'es') {
     return interpolar(t.pasos['reto.5.parada'], { muestra: genResultado.texto });
   }
   return interpolar(t.pasos['reto.5.tope'], { muestra: genResultado.texto });
+}
+
+export function notaLenguajeCodigo(comentarioClave, { lang = 'es', esMovil = false, programaCompleto = false } = {}) {
+  const t = TEXTOS[lang] || TEXTOS.es;
+  if (!comentarioClave || !t.notas[comentarioClave]) return '';
+  if (!esMovil || programaCompleto) return t.notas[comentarioClave];
+  return t.notaVarsCorta || '';
 }

@@ -13,7 +13,7 @@ import { FIN, generar, contar } from './motor/pares.js';
 import { reto, parecido, comprobar } from './motor/retos.js';
 import { TRADUCCIONES, formatearTabla, simular } from './motor/traducciones.js';
 import { leerAvance, registrarAvance, borrarAvance, tieneAvance, puestoParaReanudar } from './motor/avance.js';
-import { TEXTOS, interpolar, formatearPremioReto4, textoPasoReto5 } from './textos.js';
+import { TEXTOS, interpolar, formatearPremioReto4, textoPasoReto5, notaLenguajeCodigo } from './textos.js';
 import { montarSimpleCode } from './arena/simple.js';
 
 const LENGUAJES_DESTINO = ['go', 'rust', 'cpp'];
@@ -783,11 +783,18 @@ function renderZonaTrabajo() {
   grid.appendChild(construirPanel(trDest, true));
   dom.zonaTrabajo.appendChild(grid);
 
-  if (!revisandoError && trDest.comentarioClave && t.notas[trDest.comentarioClave]) {
-    const pNota = document.createElement('p');
-    pNota.className = 'nota-lang';
-    pNota.textContent = t.notas[trDest.comentarioClave];
-    dom.zonaTrabajo.appendChild(pNota);
+  if (!revisandoError && trDest.comentarioClave) {
+    const txtNota = notaLenguajeCodigo(trDest.comentarioClave, {
+      lang: idioma,
+      esMovil: esMovilViewport(),
+      programaCompleto: mostrarProgramaCompleto,
+    });
+    if (txtNota) {
+      const pNota = document.createElement('p');
+      pNota.className = 'nota-lang';
+      pNota.textContent = txtNota;
+      dom.zonaTrabajo.appendChild(pNota);
+    }
   }
 
   const optsWrap = document.createElement('div');

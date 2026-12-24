@@ -789,22 +789,34 @@ button:focus-visible, a:focus-visible {
 }
 
 @media (max-width: 760px) {
+  .code-app {
+    padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+  }
+  .code-hud {
+    padding: 4px 0;
+  }
+  .code-main {
+    padding-bottom: 2px;
+  }
   .arena-estela {
     top: 35%;
   }
   .codigo-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 5px;
+    gap: 4px;
   }
   .codigo-lineas {
     font-size: 10.5px;
-    line-height: 1.34;
+    line-height: 1.32;
   }
   .codigo-panel {
-    padding: 5px 8px;
+    padding: 4px 7px;
   }
   .codigo-panel-head {
-    margin-bottom: 3px;
+    margin-bottom: 2px;
+  }
+  .codigo-linea {
+    padding: 1px 4px;
   }
   .card-panel {
     padding: 10px 12px;
@@ -812,6 +824,47 @@ button:focus-visible, a:focus-visible {
   .frase {
     font-size: 15px;
     margin-bottom: 6px;
+  }
+  .panel-reto.modo-codigo {
+    padding: 8px 10px;
+  }
+  .panel-reto.modo-codigo .frase {
+    font-size: 14px;
+    line-height: 1.25;
+    margin-bottom: 4px;
+  }
+  .panel-reto.modo-codigo .zona-trabajo {
+    gap: 4px;
+    margin-bottom: 5px;
+  }
+  .panel-reto.modo-codigo .codigo-topbar {
+    gap: 4px;
+  }
+  .panel-reto.modo-codigo .lang-tabs {
+    gap: 4px;
+  }
+  .panel-reto.modo-codigo .lang-tab {
+    padding: 6px 10px;
+  }
+  .panel-reto.modo-codigo .btn-link {
+    font-size: 11px;
+    padding: 2px;
+  }
+  .panel-reto.modo-codigo .nota-lang {
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+  .panel-reto.modo-codigo .codigo-opciones {
+    gap: 4px;
+  }
+  .panel-reto.modo-codigo .codigo-opt-btn {
+    font-size: 11.5px;
+    padding: 6px 8px;
+  }
+  .panel-reto.modo-codigo .salida-tabla {
+    padding: 4px 8px;
+    font-size: 11px;
+    line-height: 1.28;
   }
 }
 
