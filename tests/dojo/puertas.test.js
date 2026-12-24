@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { crearRng } from '../../docs/academy/math/dojo/motor/azar.js';
-import { PUERTAS, fusionarPuertas, puertaPorId, puertasAbiertas, puertasSelladas, resolverPuertaParam } from '../../docs/academy/math/dojo/motor/registro.js';
-import { textoPregunta } from '../../docs/academy/math/dojo/textos.js';
-import puertaSuma from '../../docs/academy/math/dojo/puertas/suma.js';
-import puertaResta from '../../docs/academy/math/dojo/puertas/resta.js';
+import { crearRng } from '../../docs/dojo/math/motor/azar.js';
+import { PUERTAS, SLUGS_PUERTA, slugDePuerta, fusionarPuertas, puertaPorId, puertasAbiertas, puertasSelladas, resolverPuertaParam } from '../../docs/dojo/math/motor/registro.js';
+import { textoPregunta } from '../../docs/dojo/math/textos.js';
+import puertaSuma from '../../docs/dojo/math/puertas/suma.js';
+import puertaResta from '../../docs/dojo/math/puertas/resta.js';
 
 const ROLES_VALIDOS = new Set(['dato', 'op', 'apoyo', 'resultado']);
 
@@ -36,20 +36,56 @@ test('registro expone las 8 puertas abiertas en orden 1..8 (fase 2 completa)', (
   assert.equal(puertaPorId('inexistente'), null);
 });
 
-test('resolverPuertaParam valida contra el registro y las 8 páginas de compartir puerta cumplen contrato', () => {
+test('resolverPuertaParam mapea slugs en inglés e ids legados y las 8 páginas de compartir + redirecciones legadas cumplen contrato', () => {
+  const ESPERADO = {
+    suma: 'addition',
+    resta: 'subtraction',
+    multiplicacion: 'multiplication',
+    'division-nueves': 'divide-by-9',
+    'division-directa': 'direct-division',
+    'division-transponer': 'adjust-groups',
+    cuadrados: 'squares',
+    'dia-semana': 'day-of-week',
+  };
+  assert.deepEqual(SLUGS_PUERTA, ESPERADO);
+
   for (const p of puertasAbiertas()) {
+    const slug = slugDePuerta(p.id);
+    assert.ok(slug, `Falta slug en inglés para ${p.id}`);
+    assert.equal(resolverPuertaParam(slug), p.id);
     assert.equal(resolverPuertaParam(p.id), p.id);
-    const htmlPath = path.resolve('docs/academy/math/dojo', p.id, 'index.html');
+
+    // Nueva página canónica en docs/dojo/math/<slug>/index.html
+    const htmlPath = path.resolve('docs/dojo/math', slug, 'index.html');
     assert.ok(fs.existsSync(htmlPath), `Falta página de compartir: ${htmlPath}`);
     const html = fs.readFileSync(htmlPath, 'utf8');
     assert.match(html, /<meta\s+name="robots"\s+content="noindex,nofollow"/i);
+    assert.match(html, new RegExp(`rel="canonical"\\s+href="https://13ghosts\\.io/dojo/math/${slug}/"`));
+    assert.match(html, new RegExp(`property="og:url"\\s+content="https://13ghosts\\.io/dojo/math/${slug}/"`));
     assert.match(html, new RegExp(`property="og:image"\\s+content="https://13ghosts\\.io/assets/og/${p.id}\\.jpg"`));
     assert.match(html, /property="og:image:width"\s+content="1200"/);
     assert.match(html, /property="og:image:height"\s+content="630"/);
     assert.match(html, /name="twitter:card"\s+content="summary_large_image"/);
-    assert.match(html, new RegExp(`href="\\.\\./\\?puerta=${p.id}"`));
+    assert.match(html, new RegExp(`href="\\.\\./\\?gate=${slug}"`));
     assert.match(html, /<noscript>/i);
+
+    // Redirección legada en docs/academy/math/dojo/<id>/index.html
+    const oldPath = path.resolve('docs/academy/math/dojo', p.id, 'index.html');
+    assert.ok(fs.existsSync(oldPath), `Falta redirección legada: ${oldPath}`);
+    const oldHtml = fs.readFileSync(oldPath, 'utf8');
+    assert.match(oldHtml, /<meta\s+name="robots"\s+content="noindex,nofollow"/i);
+    assert.match(oldHtml, new RegExp(`rel="canonical"\\s+href="https://13ghosts\\.io/dojo/math/${slug}/"`));
+    assert.match(oldHtml, new RegExp(`href="\\.\\./\\.\\./\\.\\./\\.\\./dojo/math/${slug}/"`));
+    assert.match(oldHtml, /<noscript>/i);
   }
+
+  // Redirección legada raíz docs/academy/math/dojo/index.html
+  const oldRoot = fs.readFileSync(path.resolve('docs/academy/math/dojo/index.html'), 'utf8');
+  assert.match(oldRoot, /<meta\s+name="robots"\s+content="noindex,nofollow"/i);
+  assert.match(oldRoot, /rel="canonical"\s+href="https:\/\/13ghosts\.io\/dojo\/math\/"/);
+  assert.match(oldRoot, /href="\.\.\/\.\.\/\.\.\/dojo\/math\/"/);
+  assert.match(oldRoot, /params\.set\("gate"/);
+
   for (const invalida of [null, undefined, '', '   ', 'inexistente', '../etc/passwd', '<script>']) {
     assert.equal(resolverPuertaParam(invalida), null);
   }

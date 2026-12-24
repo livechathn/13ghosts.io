@@ -9,7 +9,7 @@ import {
   PLAZO_MIN_MS,
   PLAZO_MAX_MS,
   GUARDIAN_RACHA_OBJETIVO,
-} from '../../docs/academy/math/dojo/motor/sesion.js';
+} from '../../docs/dojo/math/motor/sesion.js';
 
 function crearRelojFalso(inicio = 1000) {
   let t = inicio;

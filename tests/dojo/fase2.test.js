@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { crearRng } from '../../docs/academy/math/dojo/motor/azar.js';
-import puertaMultiplicacion from '../../docs/academy/math/dojo/puertas/multiplicacion.js';
-import puertaDivisionNueves from '../../docs/academy/math/dojo/puertas/division-nueves.js';
-import puertaDivisionDirecta from '../../docs/academy/math/dojo/puertas/division-directa.js';
-import puertaDivisionTransponer from '../../docs/academy/math/dojo/puertas/division-transponer.js';
-import puertaCuadrados from '../../docs/academy/math/dojo/puertas/cuadrados.js';
-import puertaDiaSemana from '../../docs/academy/math/dojo/puertas/dia-semana.js';
+import { crearRng } from '../../docs/dojo/math/motor/azar.js';
+import puertaMultiplicacion from '../../docs/dojo/math/puertas/multiplicacion.js';
+import puertaDivisionNueves from '../../docs/dojo/math/puertas/division-nueves.js';
+import puertaDivisionDirecta from '../../docs/dojo/math/puertas/division-directa.js';
+import puertaDivisionTransponer from '../../docs/dojo/math/puertas/division-transponer.js';
+import puertaCuadrados from '../../docs/dojo/math/puertas/cuadrados.js';
+import puertaDiaSemana from '../../docs/dojo/math/puertas/dia-semana.js';
 
 const PUERTAS_FASE2 = [
   puertaMultiplicacion,
@@ -361,7 +361,7 @@ test('dia-semana expone fecha en inglés (textoEn y txtEn) con mes abreviado EN 
 });
 
 test('controles opcion: pausa+idioma+reanudar, pausa+puertas (1-7 eligen puerta), Enter en botón y pausa en animación', async () => {
-  const { debeHabilitarOpciones, montarControles } = await import('../../docs/academy/math/dojo/arena/controles.js');
+  const { debeHabilitarOpciones, montarControles } = await import('../../docs/dojo/math/arena/controles.js');
 
   // 1) Pregunta activa -> pausa -> cambio de idioma -> reanudar
   assert.equal(debeHabilitarOpciones({ fase: 'combate', tipoEntrada: 'opcion', estadoReloj: 'respondiendo', esperandoContinuar: false, animando: false }), true);

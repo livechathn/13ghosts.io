@@ -14,7 +14,7 @@ import { montarSimple } from './arena/simple.js';
 
 const params = new URLSearchParams(window.location.search);
 const modoPrueba = params.get('prueba') === '1';
-const puertaInicialParam = resolverPuertaParam(params.get('puerta'));
+const puertaInicialParam = resolverPuertaParam(params.get('gate') || params.get('puerta'));
 const tieneSeedUrl = params.has('seed');
 const semillaParam = Number(params.get('seed'));
 const semillaFijaUrl = tieneSeedUrl && Number.isFinite(semillaParam) && semillaParam > 0 ? semillaParam : undefined;

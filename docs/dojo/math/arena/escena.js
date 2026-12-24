@@ -1,6 +1,6 @@
 /**
  * Escena Three.js principal del Dojo (primera persona, negro con rojo 13ghosts).
- * Carga three.js local desde ../../../../board/vendor/three.module.min.js (r180, sin CDN).
+ * Carga three.js local desde ../../../board/vendor/three.module.min.js (r180, sin CDN).
  * Comparte un único atlas de glifos entre el santuario, los portales y los espectros.
  * Recuperación de webglcontextlost y DPR acotado (1.75 escritorio / 1.5 móvil).
  */
@@ -17,7 +17,7 @@ function esMovil() {
 }
 
 export async function montarEscena(contenedor, { puertas = [], idioma = 'es', onElegirPuerta = null, onResaltarPuerta = null, onContextoPerdido = null } = {}) {
-  const threeUrl = new URL('../../../../board/vendor/three.module.min.js', import.meta.url).href;
+  const threeUrl = new URL('../../../board/vendor/three.module.min.js', import.meta.url).href;
   const THREE = await import(threeUrl);
 
   const mobile = esMovil();

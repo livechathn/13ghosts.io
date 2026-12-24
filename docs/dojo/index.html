@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#07050a">
+  <meta name="description" content="Dojo de práctica interactiva en 13ghosts. Empieza por Cálculo mental, a tu ritmo o con reloj.">
+  <title>Dojo · 13ghosts</title>
+  <link rel="canonical" href="https://13ghosts.io/dojo/">
+  <link rel="icon" href="../assets/favicon.svg">
+  <meta property="og:title" content="Dojo · 13ghosts">
+  <meta property="og:description" content="Empieza con 7 + 3 + 5 y elige entre ocho puertas. Practica a tu ritmo o juega con reloj.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://13ghosts.io/dojo/">
+  <meta property="og:site_name" content="13ghosts">
+  <meta property="og:locale" content="es_HN">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:image" content="https://13ghosts.io/assets/og/dojo.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Dojo de cálculo mental. Una gran puerta de cifras rojas enmarca ocho puertas pequeñas en dos filas de cuatro.">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>
+    :root {
+      --void: #07050a;
+      --surface: rgba(16, 10, 18, 0.84);
+      --border: rgba(244, 59, 54, 0.28);
+      --border-strong: rgba(244, 59, 54, 0.62);
+      --red: #f43b36;
+      --red-deep: #bd1233;
+      --jade: #7dffcf;
+      --text: #fff8f6;
+      --muted: #c2b2bc;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--void);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .hub-bg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .hub-shell {
+      position: relative;
+      z-index: 1;
+      min-height: 100dvh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      grid-template-columns: minmax(0, 1fr);
+      padding: 0 clamp(16px, 4vw, 40px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    .hub-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 20px 0;
+      border-bottom: 1px solid rgba(255, 248, 246, 0.08);
+    }
+
+    .hub-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      text-decoration: none;
+      font: 700 13px/1 var(--mono);
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .hub-brand span {
+      color: var(--red);
+    }
+
+    .hub-nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hub-link {
+      color: var(--muted);
+      text-decoration: none;
+      font: 600 12px/1 var(--mono);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 8px 10px;
+      border-radius: 6px;
+      transition: color 0.15s ease;
+    }
+
+    .hub-link:hover,
+    .hub-link:focus-visible {
+      color: var(--text);
+      outline: none;
+    }
+
+    .hub-link:focus-visible,
+    .btn-lang:focus-visible,
+    .dojo-card:focus-visible {
+      outline: 2px solid var(--jade);
+      outline-offset: 3px;
+    }
+
+    .btn-lang {
+      background: rgba(255, 248, 246, 0.05);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font: 700 12px/1 var(--mono);
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      min-width: 44px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .btn-lang:hover {
+      border-color: var(--red);
+      background: rgba(244, 59, 54, 0.14);
+    }
+
+    .hub-main {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: clamp(32px, 6vh, 68px) 0;
+      min-width: 0;
+    }
+
+    .hub-eyebrow {
+      margin: 0 0 12px;
+      font: 600 12px/1.4 var(--mono);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--red);
+    }
+
+    .hub-title {
+      margin: 0 0 14px;
+      font-size: clamp(34px, 6vw, 58px);
+      line-height: 1.04;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+    }
+
+    .hub-sub {
+      margin: 0 0 clamp(28px, 5vh, 44px);
+      max-width: 52ch;
+      font-size: clamp(16px, 2vw, 19px);
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .dojo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+      gap: 20px;
+      max-width: 680px;
+    }
+
+    .dojo-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: clamp(22px, 4vw, 32px);
+      border-radius: 16px;
+      background: linear-gradient(155deg, rgba(28, 12, 22, 0.92), var(--surface));
+      border: 1px solid var(--border);
+      text-decoration: none;
+      color: var(--text);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 248, 246, 0.06);
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .dojo-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-strong);
+      box-shadow: 0 24px 60px rgba(189, 18, 51, 0.24), inset 0 1px 0 rgba(255, 248, 246, 0.12);
+    }
+
+    .dojo-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .dojo-kicker {
+      font: 700 12px/1 var(--mono);
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--red);
+    }
+
+    .dojo-progress {
+      font: 600 12px/1 var(--mono);
+      color: var(--jade);
+      background: rgba(125, 255, 207, 0.1);
+      border: 1px solid rgba(125, 255, 207, 0.28);
+      border-radius: 999px;
+      padding: 5px 10px;
+    }
+
+    .dojo-card h2 {
+      margin: 0;
+      font-size: clamp(24px, 3.6vw, 32px);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+
+    .dojo-card p {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .dojo-cta {
+      margin-top: 8px;
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 10px;
+      background: var(--red-deep);
+      color: var(--text);
+      font: 700 15px/1 var(--sans);
+      letter-spacing: 0.02em;
+      transition: background 0.15s ease;
+    }
+
+    .dojo-card:hover .dojo-cta {
+      background: var(--red);
+    }
+
+    .hub-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 18px 0 24px;
+      border-top: 1px solid rgba(255, 248, 246, 0.08);
+      font: 500 12px/1.5 var(--mono);
+      color: var(--muted);
+    }
+
+    .hub-footer a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    .hub-footer a:hover,
+    .hub-footer a:focus-visible {
+      color: var(--text);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .dojo-card { transition: none; }
+      .dojo-card:hover { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="dojo-hub-bg" class="hub-bg" aria-hidden="true"></canvas>
+
+  <div class="hub-shell">
+    <header class="hub-header">
+      <a class="hub-brand" href="../">13<span>GHOSTS</span> · DOJO</a>
+      <nav class="hub-nav" aria-label="Dojo navigation">
+        <a id="nav-academy" class="hub-link" href="../academy/">Academy</a>
+        <button id="btn-idioma" class="btn-lang" type="button" aria-label="Cambiar idioma">ES</button>
+      </nav>
+    </header>
+
+    <main class="hub-main">
+      <p id="hub-eyebrow" class="hub-eyebrow">13GHOSTS / DOJO</p>
+      <h1 id="hub-title" class="hub-title">Entrena la mente.</h1>
+      <p id="hub-sub" class="hub-sub">Práctica directa, sin registros ni distracciones. Elige un dojo para empezar.</p>
+
+      <section class="dojo-grid" aria-label="Dojos">
+        <a class="dojo-card" href="./math/">
+          <div class="dojo-card-top">
+            <span id="math-kicker" class="dojo-kicker">01 · MATH</span>
+            <span id="math-progress" class="dojo-progress" hidden></span>
+          </div>
+          <h2 id="math-title">Cálculo mental</h2>
+          <p id="math-desc">Ocho puertas para calcular de cabeza: suma, resta, multiplicación, división, cuadrados y calendario. A tu ritmo o con reloj.</p>
+          <span id="math-cta" class="dojo-cta">Entrar al Dojo →</span>
+        </a>
+      </section>
+    </main>
+
+    <footer class="hub-footer">
+      <span>13GHOSTS · DOJO</span>
+      <a id="footer-academy" href="../academy/">← Volver a Academy</a>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var COPY = {
+        es: {
+          title: 'Dojo · 13ghosts',
+          eyebrow: '13GHOSTS / DOJO',
+          heading: 'Entrena la mente.',
+          sub: 'Práctica directa, sin registros ni distracciones. Elige un dojo para empezar.',
+          mathKicker: '01 · MATEMÁTICAS',
+          mathTitle: 'Cálculo mental',
+          mathDesc: 'Ocho puertas para calcular de cabeza: suma, resta, multiplicación, división, cuadrados y calendario. A tu ritmo o con reloj.',
+          mathCta: 'Entrar al Dojo →',
+          progress: function (n) { return n + ' / 8 puertas'; },
+          footerBack: '← Volver a Academy',
+          langBtn: 'EN',
+          langAria: 'Switch to English'
+        },
+        en: {
+          title: 'Dojo · 13ghosts',
+          eyebrow: '13GHOSTS / DOJO',
+          heading: 'Train your mind.',
+          sub: 'Direct practice with no sign-up and no clutter. Pick a dojo to begin.',
+          mathKicker: '01 · MATH',
+          mathTitle: 'Mental math',
+          mathDesc: 'Eight gates to calculate in your head: addition, subtraction, multiplication, division, squares, and calendar. At your own pace or on the clock.',
+          mathCta: 'Enter the Dojo →',
+          progress: function (n) { return n + ' / 8 gates'; },
+          footerBack: '← Back to Academy',
+          langBtn: 'ES',
+          langAria: 'Cambiar a español'
+        }
+      };
+
+      function detectarIdioma() {
+        try {
+          var saved = window.localStorage.getItem('dojo-lang');
+          if (saved === 'es' || saved === 'en') return saved;
+        } catch (e) {}
+        var list = (Array.isArray(navigator.languages) && navigator.languages.length)
+          ? navigator.languages
+          : [navigator.language || 'es'];
+        return String(list[0] || 'es').toLowerCase().startsWith('es') ? 'es' : 'en';
+      }
+
+      function leerPuertasCompletadas() {
+        try {
+          var raw = window.localStorage.getItem('dojo-avance');
+          if (!raw) return 0;
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.puertas && typeof parsed.puertas === 'object') {
+            return Object.keys(parsed.puertas).length;
+          }
+        } catch (e) {}
+        return 0;
+      }
+
+      var lang = detectarIdioma();
+      var doneCount = leerPuertasCompletadas();
+
+      function renderIdioma() {
+        var t = COPY[lang] || COPY.es;
+        document.documentElement.lang = lang;
+        document.title = t.title;
+        document.getElementById('hub-eyebrow').textContent = t.eyebrow;
+        document.getElementById('hub-title').textContent = t.heading;
+        document.getElementById('hub-sub').textContent = t.sub;
+        document.getElementById('math-kicker').textContent = t.mathKicker;
+        document.getElementById('math-title').textContent = t.mathTitle;
+        document.getElementById('math-desc').textContent = t.mathDesc;
+        document.getElementById('math-cta').textContent = t.mathCta;
+        document.getElementById('footer-academy').textContent = t.footerBack;
+        var btn = document.getElementById('btn-idioma');
+        btn.textContent = t.langBtn;
+        btn.setAttribute('aria-label', t.langAria);
+        var prog = document.getElementById('math-progress');
+        if (doneCount > 0) {
+          prog.textContent = t.progress(doneCount);
+          prog.hidden = false;
+        } else {
+          prog.hidden = true;
+        }
+      }
+
+      document.getElementById('btn-idioma').addEventListener('click', function () {
+        lang = lang === 'es' ? 'en' : 'es';
+        try { window.localStorage.setItem('dojo-lang', lang); } catch (e) {}
+        renderIdioma();
+      });
+
+      renderIdioma();
+
+      // Subtle atmospheric glyph arch & ember field (respects prefers-reduced-motion)
+      var canvas = document.getElementById('dojo-hub-bg');
+      if (!canvas || !canvas.getContext) return;
+      var ctx = canvas.getContext('2d');
+      var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var glyphs = '0123456789+-×÷=';
+      var particles = [];
+      var w = 0, h = 0, raf = 0;
+
+      function resize() {
+        var dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.25 : 1.5);
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        var count = w < 768 ? 26 : 48;
+        if (particles.length !== count) {
+          particles = [];
+          for (var i = 0; i < count; i++) {
+            particles.push({
+              x: Math.random() * w,
+              y: Math.random() * h,
+              vy: 0.14 + Math.random() * 0.28,
+              ch: glyphs[i % glyphs.length],
+              size: 11 + Math.random() * 7,
+              alpha: 0.06 + Math.random() * 0.16,
+              jade: i % 7 === 0
+            });
+          }
+        }
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, w, h);
+        var grad = ctx.createRadialGradient(w * 0.72, h * 0.26, 20, w * 0.72, h * 0.26, Math.max(w, h) * 0.7);
+        grad.addColorStop(0, 'rgba(189, 18, 51, 0.18)');
+        grad.addColorStop(0.55, 'rgba(244, 59, 54, 0.04)');
+        grad.addColorStop(1, 'rgba(7, 5, 10, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (var i = 0; i < particles.length; i++) {
+          var p = particles[i];
+          if (!reduced) {
+            p.y -= p.vy;
+            if (p.y < -20) { p.y = h + 20; p.x = Math.random() * w; }
+          }
+          ctx.font = '600 ' + p.size + 'px ui-monospace, Menlo, monospace';
+          ctx.fillStyle = p.jade
+            ? 'rgba(125, 255, 207,' + (p.alpha * 0.75) + ')'
+            : 'rgba(244, 59, 54,' + p.alpha + ')';
+          ctx.fillText(p.ch, p.x, p.y);
+        }
+        if (!reduced) raf = window.requestAnimationFrame(draw);
+      }
+
+      resize();
+      draw();
+      window.addEventListener('resize', function () {
+        resize();
+        if (reduced) draw();
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden && raf) {
+          window.cancelAnimationFrame(raf);
+          raf = 0;
+        } else if (!document.hidden && !reduced && !raf) {
+          raf = window.requestAnimationFrame(draw);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

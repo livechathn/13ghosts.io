@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const DOJO_DIR = path.resolve('docs/academy/math/dojo');
+const DOJO_DIR = path.resolve('docs/dojo/math');
 
 function listarArchivos(dir) {
   const res = [];
@@ -38,9 +38,10 @@ test('index.html tiene todos sus recursos locales y todos los IDs que usa princi
   const html = fs.readFileSync(path.join(DOJO_DIR, 'index.html'), 'utf8');
   const principal = fs.readFileSync(path.join(DOJO_DIR, 'principal.js'), 'utf8');
 
-  // Enlaces locales en href/src
+  // Enlaces locales en href/src (canonical propio de 13ghosts.io permitido)
   for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
     const ref = m[1];
+    if (ref === 'https://13ghosts.io/dojo/math/') continue;
     assert.ok(!/^https?:\/\//i.test(ref), `Petición externa prohibida en HTML: ${ref}`);
     const destino = path.resolve(DOJO_DIR, ref);
     assert.ok(fs.existsSync(destino), `Recurso local faltante en HTML: ${ref}`);
@@ -84,5 +85,33 @@ test('cero peticiones externas (CDN/HTTP), cero referencias prohibidas y cero co
     assert.equal(/https?:\/\//i.test(txtSinMetaPropia), false, `URL externa prohibida en ${path.relative(DOJO_DIR, archivo)}`);
     assert.equal(/\b(jedi|star\s*wars|sith|lightsaber|padawan)\b/i.test(txt), false, `Referencia prohibida en ${path.relative(DOJO_DIR, archivo)}`);
     assert.equal(/(turing|docs\/medusa\/index\.html|curso de K)/i.test(txt), false, `Comentario interno en ${path.relative(DOJO_DIR, archivo)}`);
+  }
+});
+
+test('portada /dojo/ y /academy/ pública cumplen estructura, noindex, cero URLs externas y menús sin ACADEMY · OTP', () => {
+  const hubHtml = fs.readFileSync(path.resolve('docs/dojo/index.html'), 'utf8');
+  assert.match(hubHtml, /<meta\s+name="robots"\s+content="noindex,nofollow"/i);
+  assert.match(hubHtml, /rel="canonical"\s+href="https:\/\/13ghosts\.io\/dojo\/"/);
+  assert.match(hubHtml, /href="\.\/math\/"/);
+  assert.match(hubHtml, /id="btn-idioma"/);
+  assert.equal(/próximamente|coming soon/i.test(hubHtml), false, '/dojo/ no debe anunciar dojos futuros');
+  const hubSinPropia = hubHtml.replace(/https:\/\/13ghosts\.io\/[^\s"'<>]+/g, '');
+  assert.equal(/https?:\/\//i.test(hubSinPropia), false, 'URL externa prohibida en docs/dojo/index.html');
+
+  const acadHtml = fs.readFileSync(path.resolve('docs/academy/index.html'), 'utf8');
+  assert.match(acadHtml, /<meta\s+name="robots"\s+content="noindex,nofollow"/i);
+  const idxDojo = acadHtml.indexOf('href="../dojo/math/"');
+  const idxSynth = acadHtml.indexOf('href="math/forgive-me-father-synth/"');
+  const idxQuant = acadHtml.indexOf('href="math/intro-quant-pytorch/"');
+  const idxGate = acadHtml.indexOf('id="academy-gate"');
+  assert.ok(idxDojo > 0 && idxSynth > idxDojo && idxQuant > idxDojo && idxGate > idxSynth && idxGate > idxQuant,
+    '/academy/ debe mostrar primero el botón al Dojo de Math, luego synth y quant, y al final #academy-gate');
+  for (const reqId of ['academy-gate', 'academy-shell', 'academy-status', 'academy-login', 'academy-retry', 'academy-logout', 'academy-subject', 'academy-list', 'academy-article', 'academy-more', 'academy-notice']) {
+    assert.ok(acadHtml.includes(`id="${reqId}"`), `Falta id="${reqId}" en docs/academy/index.html`);
+  }
+
+  for (const rel of ['docs/index.html', 'docs/install/index.html']) {
+    const html = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.equal(html.includes('ACADEMY · OTP'), false, `${rel} no debe decir ACADEMY · OTP`);
   }
 });

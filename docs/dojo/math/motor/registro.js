@@ -39,6 +39,23 @@ export const PUERTAS = fusionarPuertas([
 
 const MAPA_PUERTAS = new Map(PUERTAS.map((p) => [p.id, p]));
 
+export const SLUGS_PUERTA = Object.freeze({
+  suma: 'addition',
+  resta: 'subtraction',
+  multiplicacion: 'multiplication',
+  'division-nueves': 'divide-by-9',
+  'division-directa': 'direct-division',
+  'division-transponer': 'adjust-groups',
+  cuadrados: 'squares',
+  'dia-semana': 'day-of-week',
+});
+
+const SLUG_A_ID = new Map(Object.entries(SLUGS_PUERTA).map(([id, slug]) => [slug, id]));
+
+export function slugDePuerta(id) {
+  return SLUGS_PUERTA[id] || null;
+}
+
 export function puertaPorId(id) {
   return MAPA_PUERTAS.get(id) || null;
 }
@@ -51,8 +68,10 @@ export function puertasSelladas() {
   return PUERTAS.filter((p) => p.estado === 'sellada');
 }
 
-export function resolverPuertaParam(id) {
-  if (typeof id !== 'string' || !id) return null;
-  const p = MAPA_PUERTAS.get(id.trim());
+export function resolverPuertaParam(valor) {
+  if (typeof valor !== 'string' || !valor) return null;
+  const clave = valor.trim();
+  const id = SLUG_A_ID.get(clave) || clave;
+  const p = MAPA_PUERTAS.get(id);
   return p && p.estado === 'abierta' ? p.id : null;
 }

@@ -6,15 +6,15 @@ import {
   TOTAL_ACIERTOS_CALMA,
   GUIADAS_CALMA,
   MAX_VELAS,
-} from '../../docs/academy/math/dojo/motor/sesion.js';
+} from '../../docs/dojo/math/motor/sesion.js';
 import {
   CLAVE_AVANCE,
   leerAvance,
   registrarAvance,
   borrarAvance,
   tieneAvance,
-} from '../../docs/academy/math/dojo/motor/avance.js';
-import { puertaPorId } from '../../docs/academy/math/dojo/motor/registro.js';
+} from '../../docs/dojo/math/motor/avance.js';
+import { puertaPorId } from '../../docs/dojo/math/motor/registro.js';
 
 function crearRelojFalso(inicio = 1000) {
   let t = inicio;
@@ -368,7 +368,7 @@ test('avance: guarda en dojo-avance v1, sube ronda máxima, borra y tolera stora
 });
 
 test('textos de portada y calma no contienen amenazas, prisa ni mención de reloj', async () => {
-  const { TEXTOS, PISTAS_TECNICA, PUERTAS_EXPLICACION, pistaTecnica } = await import('../../docs/academy/math/dojo/textos.js');
+  const { TEXTOS, PISTAS_TECNICA, PUERTAS_EXPLICACION, pistaTecnica } = await import('../../docs/dojo/math/textos.js');
   const clavesCalma = [
     'portadaFrase',
     'aciertoCalma',
@@ -629,7 +629,7 @@ test('error en guiada con calma entra a revisión paso a paso manual y al final 
 });
 
 test('monotonía de ancho en calma: 8 puertas × 5 rondas × 80 semillas sin bajar el número más ancho ni repetir cuentas', async () => {
-  const { puertasAbiertas } = await import('../../docs/academy/math/dojo/motor/registro.js');
+  const { puertasAbiertas } = await import('../../docs/dojo/math/motor/registro.js');
 
   function anchoMax(cuenta) {
     const nums = (String(cuenta.texto).match(/\d+/g) || []).map((s) => s.length);

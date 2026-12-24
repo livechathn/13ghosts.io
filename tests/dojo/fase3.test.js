@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { crearRng } from '../../docs/academy/math/dojo/motor/azar.js';
+import { crearRng } from '../../docs/dojo/math/motor/azar.js';
 
-import puertaSuma from '../../docs/academy/math/dojo/puertas/suma.js';
-import puertaResta from '../../docs/academy/math/dojo/puertas/resta.js';
-import puertaMult from '../../docs/academy/math/dojo/puertas/multiplicacion.js';
-import puertaDivDir from '../../docs/academy/math/dojo/puertas/division-directa.js';
-import puertaDiv9 from '../../docs/academy/math/dojo/puertas/division-nueves.js';
-import puertaDivTr from '../../docs/academy/math/dojo/puertas/division-transponer.js';
-import puertaCuad from '../../docs/academy/math/dojo/puertas/cuadrados.js';
-import puertaDia from '../../docs/academy/math/dojo/puertas/dia-semana.js';
+import puertaSuma from '../../docs/dojo/math/puertas/suma.js';
+import puertaResta from '../../docs/dojo/math/puertas/resta.js';
+import puertaMult from '../../docs/dojo/math/puertas/multiplicacion.js';
+import puertaDivDir from '../../docs/dojo/math/puertas/division-directa.js';
+import puertaDiv9 from '../../docs/dojo/math/puertas/division-nueves.js';
+import puertaDivTr from '../../docs/dojo/math/puertas/division-transponer.js';
+import puertaCuad from '../../docs/dojo/math/puertas/cuadrados.js';
+import puertaDia from '../../docs/dojo/math/puertas/dia-semana.js';
 
 const TODAS = [
   puertaSuma,
