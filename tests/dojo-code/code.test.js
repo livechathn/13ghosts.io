@@ -110,3 +110,15 @@ test('cambiar solo la pérdida cambia la lectura, no los pesos', () => {
   const pesos = (ops) => { const e = M.crearEntrenamiento(crearRng(13), { ops: { ...M.OPS, ...ops } }); for (let i = 0; i < 10; i++) e.paso(); return [...e.modelo.U]; };
   assert.deepEqual(pesos({ perdida: op }), pesos({}));
 });
+
+test('una operación aprobada con el entrenamiento en pausa se usa al reanudar', () => {
+  for (const n of NUCLEOS) {
+    const e = M.crearEntrenamiento(crearRng(13), { ops: { ...M.OPS } });
+    e.paso();
+    let llamadas = 0;
+    const { op } = probar(n, 'go', n.solucion.go);
+    e.ops[n.id] = (...a) => { llamadas += 1; return op(...a); };
+    e.paso();
+    assert.ok(llamadas > 0, n.id);
+  }
+});

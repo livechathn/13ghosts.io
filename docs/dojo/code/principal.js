@@ -144,7 +144,7 @@ function pintarModelo() {
   av.classList.toggle('mal', Boolean(roto));
   av.textContent = roto
     ? (roto.fin.error ? x.panico(roto.fin.n, x.errores[roto.fin.error.clave](roto.fin.error.datos)) : x.roto(roto.fin.n))
-    : b ? `${x.cmpNota} ${corrida.clase === 'metrica' ? x.cmpMetrica : x.cmpAprende}` : x.tuyas(Object.keys(ops[leng]).length);
+    : b ? `${x.cmpNota} ${corrida.clase === 'metrica' ? x.cmpMetrica : x.cmpAprende}` : x.tuyas(NUCLEOS.filter((n) => a.e.ops[n.id] !== OPS[n.id]).length);
 
   const filaDe = (n, v) => [n, v.e.pasoN, num(v.media), num(v.res.at(-1)?.[1])];
   $('cifras').replaceChildren(celdas(['', x.paso, x.nllEnt, x.nllRes], b ? [filaDe(x.referencia, a), filaDe(x.tuVersion, b)] : [filaDe('', a)]));
@@ -416,7 +416,8 @@ $('forma').addEventListener('submit', (e) => {
     expr[leng][n.id] = src;
     delete borrador[n.id];
     guardar();
-    if (!corrida.b && !corrida.a.e.pasoN) reiniciar();
+    // La corrida normal adopta la expresión desde el siguiente paso; una comparación no se toca.
+    if (!corrida.b) { corrida.a.e.ops[n.id] = salida.op; pintarModelo(); }
   }
   pintarResultado();
   pintarEtapas();
