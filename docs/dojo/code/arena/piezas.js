@@ -174,6 +174,124 @@ export function calcularLayoutOperacion(matrices) {
 }
 
 /**
+ * Calcula posiciones 3D (x, z) en 4 filas ordenadas para las etapas de `crearRecorrido()`.
+ * Soporta matrices desde 5×1 (`nll`) hasta 5×28 (`p`, `dz`) sin recortes en 360×300 / 640×380.
+ */
+export function calcularLayoutRecorrido(etapas) {
+  const filasIds = [
+    ['x', 'q', 'k', 'v'],
+    ['s', 'm', 'a', 'z'],
+    ['h', 'p'],
+    ['nll', 'dz'],
+  ];
+  const porId = new Map(etapas.map((e) => [e.id, e]));
+  const usados = new Set();
+  const filas = [];
+
+  for (const ids of filasIds) {
+    const fila = [];
+    for (const id of ids) {
+      if (porId.has(id)) {
+        fila.push(porId.get(id));
+        usados.add(id);
+      }
+    }
+    if (fila.length) filas.push(fila);
+  }
+  const extras = etapas.filter((e) => !usados.has(e.id));
+  if (extras.length) filas.push(extras);
+
+  const cellZ = 0.24;
+  const gapX = 0.62;
+  const gapZ = 0.92;
+  const items = [];
+
+  const dimsDe = (etapa) => {
+    const cellX = etapa.cols >= 20 ? 0.14 : etapa.cols >= 8 ? 0.23 : etapa.cols === 1 ? 0.42 : 0.27;
+    return {
+      etapa,
+      cellX,
+      cellZ,
+      ancho: Math.max(0.42, etapa.cols * cellX),
+      alto: Math.max(0.42, etapa.filas * cellZ),
+    };
+  };
+
+  let curZ = 0;
+  for (let rIdx = 0; rIdx < filas.length; rIdx++) {
+    const rowDims = filas[rIdx].map(dimsDe);
+    const rowW = rowDims.reduce((s, d) => s + d.ancho, 0) + gapX * (rowDims.length - 1);
+    const rowH = Math.max(...rowDims.map((d) => d.alto));
+    let curX = -rowW / 2;
+    for (const d of rowDims) {
+      items.push({
+        ...d,
+        cx: curX + d.ancho / 2,
+        cz: curZ + rowH / 2,
+      });
+      curX += d.ancho + gapX;
+    }
+    curZ += rowH + gapZ;
+  }
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const it of items) {
+    minX = Math.min(minX, it.cx - it.ancho / 2 - 0.25);
+    maxX = Math.max(maxX, it.cx + it.ancho / 2 + 0.25);
+    minZ = Math.min(minZ, it.cz - it.alto / 2 - 0.55);
+    maxZ = Math.max(maxZ, it.cz + it.alto / 2 + 0.3);
+  }
+  const shiftX = (minX + maxX) / 2;
+  const shiftZ = (minZ + maxZ) / 2;
+  for (const it of items) {
+    it.cx -= shiftX;
+    it.cz -= shiftZ;
+  }
+
+  return {
+    items,
+    bounds: {
+      minX: minX - shiftX,
+      maxX: maxX - shiftX,
+      minZ: minZ - shiftZ,
+      maxZ: maxZ - shiftZ,
+    },
+  };
+}
+
+/**
+ * Etiqueta corta legible para cada etapa del recorrido.
+ */
+function nombreEtapaRecorrido(etapa) {
+  if (etapa.id === 'm') return 'mask';
+  if (etapa.id === 'a') return 'softmax';
+  return etapa.nombre || etapa.id;
+}
+
+/**
+ * Cadena de aristas inversas para el último paso (gradiente regresando de dz hacia x).
+ */
+export function aristasGradiente(etapas) {
+  const aristas = [];
+  const orden = etapas.map((e) => e.id);
+  const idxDe = new Map(orden.map((id, i) => [id, i]));
+  // Recorrer de atrás hacia adelante: cada etapa manda gradiente a sus `desde`
+  for (let i = etapas.length - 1; i >= 0; i--) {
+    const e = etapas[i];
+    if (e.id === 'nll') continue; // la pérdida es escalar; el gradiente arranca en dz
+    for (const src of e.desde || []) {
+      if (idxDe.has(src)) {
+        aristas.push({ de: e.id, a: src, nivel: (etapas.length - 1 - i) / Math.max(1, etapas.length - 1) });
+      }
+    }
+  }
+  return aristas;
+}
+
+/**
  * Devuelve la posición 3D (x, z) de la celda `k` en un bloque del layout.
  * Si `fuera` es true o `k` cae fuera de rango, devuelve una posición claramente fuera del borde.
  */
@@ -304,6 +422,8 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
   let trazaActual = null;
   let recActual = null;
   let layoutOp = null;
+  let layoutRec = null;
+  let gradAristas = [];
   let escalaActual = 1;
   let boundsActual = { minX: -3, maxX: 3, minZ: -2, maxZ: 2 };
   let ultimoPaso = -1;
@@ -312,6 +432,7 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
 
   // Recursos dinámicos de la escena montada actual
   let opBlocks = []; // [{ item, mesh, overlayMesh, overlayGeo, overlayMat, overlayTex, overlayCanvas, baseGeo, baseMesh, labels, lastKey }]
+  let recBlocks = []; // [{ item, idx, escala, mesh, baseGeo, baseMesh, label }]
   let packetMesh = null;
   let packetMax = 0;
   let arcLines = []; // [{ line, geo, mat }]
@@ -336,6 +457,20 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
       }
     }
     opBlocks = [];
+
+    for (const b of recBlocks) {
+      root.remove(b.mesh);
+      b.mesh.dispose();
+      root.remove(b.baseMesh);
+      b.baseGeo.dispose();
+      if (b.label) {
+        root.remove(b.label.mesh);
+        b.label.geo.dispose();
+        b.label.mat.dispose();
+        b.label.tex.dispose();
+      }
+    }
+    recBlocks = [];
 
     if (packetMesh) {
       root.remove(packetMesh);
@@ -625,7 +760,229 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
     modo = 'recorrido';
     trazaActual = null;
     recActual = rec;
+    layoutOp = null;
+    layoutRec = calcularLayoutRecorrido(rec.etapas);
+    gradAristas = aristasGradiente(rec.etapas);
+    boundsActual = layoutRec.bounds;
+
+    const idxPorId = new Map(rec.etapas.map((e, i) => [e.id, i]));
+    for (const item of layoutRec.items) {
+      const e = item.etapa;
+      const totalCeldas = e.filas * e.cols;
+      let maxAbs = 0.01;
+      for (const v of e.valores) {
+        if (Number.isFinite(v) && Math.abs(v) > maxAbs) maxAbs = Math.abs(v);
+      }
+
+      const mesh = new THREE.InstancedMesh(boxGeo, cellMat, totalCeldas);
+      mesh.frustumCulled = false;
+      root.add(mesh);
+
+      const baseGeo = new THREE.BoxGeometry(item.ancho + 0.14, 0.05, item.alto + 0.14);
+      const baseMesh = new THREE.Mesh(baseGeo, basePlateMat);
+      baseMesh.position.set(item.cx, -0.035, item.cz);
+      root.add(baseMesh);
+
+      const titleColor = e.id === 'dz' || e.id === 'nll' ? COL_ERR : COL_ALTO;
+      const label = crearEtiquetaPlane(
+        THREE,
+        nombreEtapaRecorrido(e),
+        Math.max(1.2, Math.min(2.2, item.ancho * 0.9)),
+        0.38,
+        titleColor,
+        'center',
+      );
+      label.mesh.position.set(item.cx, 0.04, item.cz - item.alto / 2 - 0.25);
+      root.add(label.mesh);
+
+      recBlocks.push({
+        item,
+        idx: idxPorId.get(e.id) ?? 0,
+        escala: maxAbs,
+        mesh,
+        baseGeo,
+        baseMesh,
+        label,
+      });
+    }
+
+    packetMax = Math.max(16, gradAristas.length + 4);
+    packetMesh = new THREE.InstancedMesh(packetGeo, packetMat, packetMax);
+    packetMesh.frustumCulled = false;
+    packetMesh.count = 0;
+    root.add(packetMesh);
+    crearArcosPool(packetMax);
+
     ir(-1, 0);
+  }
+
+  function actualizarRecorrido(pasoRaw, avanceRaw) {
+    if (!recActual || !layoutRec) return;
+    const nEtapas = recActual.etapas.length;
+    const paso = Math.max(-1, Math.min(nEtapas, Math.trunc(pasoRaw)));
+    const avance = clamp01(Number.isFinite(avanceRaw) ? avanceRaw : 0);
+    const esGradiente = paso === nEtapas;
+
+    const bloquePorId = new Map();
+    for (const b of recBlocks) bloquePorId.set(b.item.etapa.id, b);
+
+    const colApagado = tmpCol.setRGB(0.08, 0.07, 0.11);
+    const rOff = colApagado.r;
+    const gOff = colApagado.g;
+    const bOff = colApagado.b;
+
+    for (const b of recBlocks) {
+      const { etapa: e, cx, cz, cellX, cellZ } = b.item;
+      const x0 = cx - ((e.cols - 1) * cellX) / 2;
+      const z0 = cz - ((e.filas - 1) * cellZ) / 2;
+
+      // Factor de activación de la etapa: 0 = aún no ocurre, 0..1 = creciendo ahora, 1 = ya calculada
+      let activo = 0;
+      let pulsoGrad = 0;
+      if (esGradiente) {
+        activo = 1;
+        // Onda roja regresando desde dz (idx alto) hacia x (idx 0)
+        const posNorm = (nEtapas - 1 - b.idx) / Math.max(1, nEtapas - 1);
+        const distOnda = Math.abs(avance - posNorm);
+        pulsoGrad = clamp01(1 - distOnda * 4.5);
+      } else if (paso >= 0) {
+        if (b.idx < paso) activo = 1;
+        else if (b.idx === paso) activo = easeInOut(avance);
+      }
+
+      const sx = cellX * 0.92;
+      const sz = cellZ * 0.92;
+
+      for (let fila = 0; fila < e.filas; fila++) {
+        for (let col = 0; col < e.cols; col++) {
+          const k = fila * e.cols + col;
+          const v = e.valores[k];
+          const [r, g, bl] = colorValor(v, b.escala);
+          const mag = Number.isFinite(v) ? clamp01(Math.sqrt(Math.abs(v) / b.escala)) : 0;
+          const hTarget = v === -Infinity ? 0.03 : 0.08 + 0.34 * mag;
+          const h = 0.03 + (hTarget - 0.03) * activo + pulsoGrad * 0.12;
+
+          mtx.makeScale(sx, h, sz).setPosition(x0 + col * cellX, 0, z0 + fila * cellZ);
+          b.mesh.setMatrixAt(k, mtx);
+
+          tmpCol.setRGB(
+            rOff + (r - rOff) * activo,
+            gOff + (g - gOff) * activo,
+            bOff + (bl - bOff) * activo,
+          );
+          if (b.idx === paso && !esGradiente) {
+            tmpCol.lerp(colOk, 0.25 * Math.sin(avance * Math.PI));
+          } else if (pulsoGrad > 0.02) {
+            tmpCol.lerp(colErr, pulsoGrad * 0.62);
+          }
+          b.mesh.setColorAt(k, tmpCol);
+        }
+      }
+      b.mesh.instanceMatrix.needsUpdate = true;
+      if (b.mesh.instanceColor) b.mesh.instanceColor.needsUpdate = true;
+    }
+
+    // Arcos y paquetes: en forward salen de `etapa.desde` -> `etapa`; en el último paso regresan de dz -> x
+    let pktCount = 0;
+    for (const a of arcLines) a.line.visible = false;
+
+    if (esGradiente) {
+      for (let i = 0; i < Math.min(gradAristas.length, packetMax); i++) {
+        const ar = gradAristas[i];
+        const bDe = bloquePorId.get(ar.de);
+        const bA = bloquePorId.get(ar.a);
+        if (!bDe || !bA) continue;
+
+        // Cada arista inversa se activa cuando la onda de gradiente pasa por su nivel
+        const localAv = clamp01((avance - ar.nivel * 0.62) / 0.38);
+        if (localAv <= 0.01) continue;
+
+        const ox = bDe.item.cx;
+        const oz = bDe.item.cz;
+        const dx = bA.item.cx;
+        const dz = bA.item.cz;
+        const dist = Math.hypot(dx - ox, dz - oz);
+        const hArc = Math.max(0.55, Math.min(1.65, dist * 0.28));
+
+        const arc = arcLines[i];
+        if (arc) {
+          const posArr = arc.geo.attributes.position.array;
+          for (let s = 0; s <= 16; s++) {
+            const u = s / 16;
+            posArr[s * 3] = ox + (dx - ox) * u;
+            posArr[s * 3 + 1] = 0.28 + Math.sin(u * Math.PI) * hArc;
+            posArr[s * 3 + 2] = oz + (dz - oz) * u;
+          }
+          arc.geo.attributes.position.needsUpdate = true;
+          arc.mat.color.set(COL_ERR);
+          arc.mat.opacity = 0.35 + 0.55 * Math.sin(localAv * Math.PI);
+          arc.line.visible = true;
+        }
+
+        if (localAv < 0.98) {
+          const u = easeInOut(localAv);
+          const sc = 0.65 + 0.35 * Math.sin(u * Math.PI);
+          mtx.makeScale(sc, sc, sc).setPosition(
+            ox + (dx - ox) * u,
+            0.3 + Math.sin(u * Math.PI) * hArc,
+            oz + (dz - oz) * u,
+          );
+          packetMesh.setMatrixAt(pktCount, mtx);
+          packetMesh.setColorAt(pktCount, colErr);
+          pktCount++;
+        }
+      }
+    } else if (paso >= 0 && paso < nEtapas) {
+      const etapa = recActual.etapas[paso];
+      const bDest = bloquePorId.get(etapa.id);
+      if (bDest) {
+        const fuentes = etapa.desde || [];
+        const vuelo = easeInOut((avance - 0.06) / 0.8);
+        for (let i = 0; i < Math.min(fuentes.length, packetMax); i++) {
+          const bOrig = bloquePorId.get(fuentes[i]);
+          if (!bOrig) continue;
+          const ox = bOrig.item.cx;
+          const oz = bOrig.item.cz;
+          const dx = bDest.item.cx;
+          const dz = bDest.item.cz;
+          const dist = Math.hypot(dx - ox, dz - oz);
+          const hArc = Math.max(0.55, Math.min(1.65, dist * 0.28));
+
+          const arc = arcLines[i];
+          if (arc) {
+            const posArr = arc.geo.attributes.position.array;
+            for (let s = 0; s <= 16; s++) {
+              const u = s / 16;
+              posArr[s * 3] = ox + (dx - ox) * u;
+              posArr[s * 3 + 1] = 0.28 + Math.sin(u * Math.PI) * hArc;
+              posArr[s * 3 + 2] = oz + (dz - oz) * u;
+            }
+            arc.geo.attributes.position.needsUpdate = true;
+            arc.mat.color.set(etapa.id === 'dz' || etapa.id === 'nll' ? COL_ERR : COL_ALTO);
+            arc.mat.opacity = 0.25 + 0.6 * Math.sin(avance * Math.PI);
+            arc.line.visible = true;
+          }
+
+          if (avance > 0.04 && avance < 0.96) {
+            const sc = 0.72 + 0.35 * Math.sin(vuelo * Math.PI);
+            mtx.makeScale(sc, sc, sc).setPosition(
+              ox + (dx - ox) * vuelo,
+              0.3 + Math.sin(vuelo * Math.PI) * hArc,
+              oz + (dz - oz) * vuelo,
+            );
+            packetMesh.setMatrixAt(pktCount, mtx);
+            packetMesh.setColorAt(pktCount, etapa.id === 'dz' || etapa.id === 'nll' ? colErr : colOk);
+            pktCount++;
+          }
+        }
+      }
+    }
+
+    if (packetMesh) {
+      packetMesh.count = pktCount;
+      packetMesh.instanceMatrix.needsUpdate = true;
+      if (packetMesh.instanceColor) packetMesh.instanceColor.needsUpdate = true;
+    }
   }
 
   function ir(paso, avance = 0) {
@@ -634,6 +991,8 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
     ultimoAvance = avance;
     if (modo === 'operacion') {
       actualizarOperacion(paso, avance);
+    } else if (modo === 'recorrido') {
+      actualizarRecorrido(paso, avance);
     }
     encuadrarYDibujar();
   }

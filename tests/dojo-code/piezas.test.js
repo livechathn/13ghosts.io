@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 
 import { NUCLEOS, porId, probar } from '../../docs/dojo/code/motor/nucleos.js';
 import { OPS } from '../../docs/dojo/code/motor/modelo.js';
-import { crearTraza } from '../../docs/dojo/code/motor/traza.js';
+import { crearTraza, crearRecorrido, modeloDePrueba } from '../../docs/dojo/code/motor/traza.js';
 import {
   crearPiezas,
   estadoValoresOperacion,
   calcularLayoutOperacion,
+  calcularLayoutRecorrido,
+  aristasGradiente,
   posicionCelda,
   colorValor,
   formatearCelda,
@@ -210,6 +212,50 @@ test('piezas.js: las 8 operaciones, expresión equivocada j*k+p, fuera:true, err
     assert.equal(st.resizeDisconnected, true);
     assert.ok(st.renders > 20);
     assert.ok(st.disposes > 10);
+    assert.equal(env.caja.children.length, 0);
+  } finally {
+    env.restaurar();
+  }
+});
+
+test('piezas.js: recorrido completo de «tela» (12 etapas + gradiente dz->x), ida/vuelta y 3 tamaños', async () => {
+  const env = crearMockEntorno();
+  try {
+    const rec = crearRecorrido(modeloDePrueba());
+    const layout = calcularLayoutRecorrido(rec.etapas);
+    assert.equal(layout.items.length, rec.etapas.length);
+    assert.ok(layout.bounds.maxX > layout.bounds.minX);
+    assert.ok(layout.bounds.maxZ > layout.bounds.minZ);
+
+    const aristas = aristasGradiente(rec.etapas);
+    assert.ok(aristas.length >= 10);
+    assert.equal(aristas[0].de, 'dz', 'el gradiente arranca en dz');
+    assert.ok(aristas.some((a) => a.a === 'x'), 'el gradiente llega de vuelta hasta x');
+
+    const piezas = await crearPiezas(env.caja, { alPerder: () => {}, threeModule: env.mockTHREE });
+    piezas.recorrido(rec);
+    assert.equal(piezas.total(), rec.etapas.length + 1);
+
+    // Recorrer todas las etapas adelante, la etapa final de gradiente y luego hacia atrás
+    for (let p = 0; p < piezas.total(); p++) {
+      piezas.ir(p, 0.25);
+      piezas.ir(p, 0.85);
+    }
+    piezas.ir(rec.etapas.length, 0.5);
+    piezas.ir(4, 0.4);
+    piezas.ir(-1, 0);
+
+    for (const [w, h] of [[360, 300], [390, 320], [640, 380]]) {
+      env.caja.clientWidth = w;
+      env.caja.clientHeight = h;
+      piezas.ir(rec.etapas.length, 0.6);
+    }
+
+    piezas.cerrar();
+    const st = env.stats();
+    assert.equal(st.contextLostForced, true);
+    assert.equal(st.resizeDisconnected, true);
+    assert.ok(st.renders >= 30);
     assert.equal(env.caja.children.length, 0);
   } finally {
     env.restaurar();
