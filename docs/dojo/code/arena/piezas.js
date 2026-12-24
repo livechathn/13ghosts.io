@@ -13,8 +13,10 @@ const COL_ALTO = '#7fe0a8';
 const COL_NEG = '#3987e5';
 const COL_ERR = '#ff8a80';
 const COL_TEXTO = '#f2eff4';
-const COL_INF = '#14111a';
+const COL_TEXTO_OSCURO = '#04140b';
+const COL_INF = '#0d0b12';
 const COL_MURO = '#221d2b';
+const PITCH_CAMARA = -Math.atan2(0.91, 0.41); // perpendicular exacta al rayo de cámara (0, 0.91, 0.41)
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const easeInOut = (x) => {
@@ -39,7 +41,7 @@ export function formatearCelda(v) {
  */
 export function colorValor(v, escala = 1) {
   if (Number.isNaN(v)) return [1.0, 0.541, 0.502]; // #ff8a80
-  if (v === -Infinity) return [0.078, 0.067, 0.102]; // #14111a
+  if (v === -Infinity) return [0.051, 0.043, 0.071]; // #0d0b12 (claramente apagada)
   if (v === Infinity) return [0.498, 0.878, 0.659];
   const base = [0.09, 0.2, 0.141]; // #173324
   const mag = clamp01(Math.sqrt(Math.abs(v) / Math.max(escala, 1e-6)));
@@ -49,6 +51,20 @@ export function colorValor(v, escala = 1) {
     base[1] + (dest[1] - base[1]) * mag,
     base[2] + (dest[2] - base[2]) * mag,
   ];
+}
+
+/**
+ * Devuelve '#04140b' cuando la celda es clara y '#f2eff4' cuando es oscura.
+ */
+export function colorTextoCelda(v, escala = 1, { activo = false, error = false } = {}) {
+  if (v === -Infinity) return '#9b93a8';
+  if (error) return COL_TEXTO_OSCURO;
+  const [r, g, b] = colorValor(v, escala);
+  const rFin = activo ? r + (0.498 - r) * 0.35 : r;
+  const gFin = activo ? g + (0.878 - g) * 0.35 : g;
+  const bFin = activo ? b + (0.659 - b) * 0.35 : b;
+  const lum = 0.299 * rFin + 0.587 * gFin + 0.114 * bFin;
+  return lum > 0.42 ? COL_TEXTO_OSCURO : COL_TEXTO;
 }
 
 /**
@@ -97,16 +113,16 @@ export function escalaTraza(traza) {
  * Devuelve { items: [{ matriz, cx, cz, ancho, alto, paso }], bounds: { minX, maxX, minZ, maxZ } }.
  */
 export function calcularLayoutOperacion(matrices) {
-  const paso = 1.08;
-  const gapX = 1.45;
-  const gapZ = 1.35;
+  const paso = 1.06;
+  const gapX = 1.05;
+  const gapZ = 1.05;
 
   const dims = matrices.map((m) => ({
     matriz: m,
     ancho: m.cols * paso,
     alto: m.filas * paso,
-    padIzq: m.etqF ? 0.65 : 0.15,
-    padArr: (m.etqC ? 0.65 : 0.15) + 0.65,
+    padIzq: m.etqF ? 0.68 : 0.14,
+    padArr: (m.etqC ? 0.68 : 0.14) + 0.56,
   }));
 
   const items = [];
@@ -313,7 +329,7 @@ export function posicionCelda(item, k, fuera = false) {
 }
 
 function crearCanvasTextoMatriz(matriz, valores, opts = {}) {
-  const cellPx = 96;
+  const cellPx = 160;
   const c = document.createElement('canvas');
   c.width = Math.max(1, matriz.cols * cellPx);
   c.height = Math.max(1, matriz.filas * cellPx);
@@ -321,7 +337,7 @@ function crearCanvasTextoMatriz(matriz, valores, opts = {}) {
   return c;
 }
 
-function pintarCanvasTextoMatriz(c, matriz, valores, { activos = new Set(), errores = new Set() } = {}) {
+function pintarCanvasTextoMatriz(c, matriz, valores, { escala = 1, activos = new Set(), errores = new Set() } = {}) {
   const ctx = c.getContext && c.getContext('2d');
   if (!ctx) return;
   const cellPx = c.width / Math.max(1, matriz.cols);
@@ -333,57 +349,69 @@ function pintarCanvasTextoMatriz(c, matriz, valores, { activos = new Set(), erro
       const v = valores[k];
       const x = col * cellPx;
       const y = fila * cellPx;
+      const esErr = errores.has(k);
+      const esAct = activos.has(k);
 
-      // Celda -Infinity: rayado diagonal tenue
+      // Celda -Infinity: fondo oscuro apagado + rayado diagonal claro e inequívoco
       if (v === -Infinity) {
-        ctx.strokeStyle = 'rgba(242, 239, 244, 0.22)';
-        ctx.lineWidth = 3;
+        ctx.fillStyle = 'rgba(13, 11, 18, 0.72)';
+        ctx.fillRect(x + 4, y + 4, cellPx - 8, cellPx - 8);
+        ctx.strokeStyle = 'rgba(242, 239, 244, 0.34)';
+        ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.moveTo(x + 12, y + cellPx - 12);
         ctx.lineTo(x + cellPx - 12, y + 12);
-        ctx.moveTo(x + 12, y + cellPx * 0.5);
-        ctx.lineTo(x + cellPx * 0.5, y + 12);
-        ctx.moveTo(x + cellPx * 0.5, y + cellPx - 12);
-        ctx.lineTo(x + cellPx - 12, y + cellPx * 0.5);
+        ctx.moveTo(x + 12, y + cellPx * 0.56);
+        ctx.lineTo(x + cellPx * 0.56, y + 12);
+        ctx.moveTo(x + cellPx * 0.44, y + cellPx - 12);
+        ctx.lineTo(x + cellPx - 12, y + cellPx * 0.44);
         ctx.stroke();
       }
 
       // Marco fino si está activa o con error
-      if (errores.has(k) || activos.has(k)) {
-        ctx.strokeStyle = errores.has(k) ? COL_ERR : COL_ALTO;
-        ctx.lineWidth = 5;
-        ctx.strokeRect(x + 5, y + 5, cellPx - 10, cellPx - 10);
+      if (esErr || esAct) {
+        ctx.strokeStyle = esErr ? COL_ERR : COL_ALTO;
+        ctx.lineWidth = 7;
+        ctx.strokeRect(x + 6, y + 6, cellPx - 12, cellPx - 12);
       }
 
-      // Valor numérico legible
+      // Valor numérico grande y nítido con contraste automático (#04140b en celdas claras)
       const txt = formatearCelda(v);
-      const fontSize = txt.length >= 5 ? 24 : txt.length === 4 ? 28 : 34;
-      ctx.fillStyle = errores.has(k) ? COL_ERR : v === -Infinity ? 'rgba(242, 239, 244, 0.55)' : COL_TEXTO;
+      const fontSize = txt.length >= 5 ? 40 : txt.length === 4 ? 48 : 58;
+      ctx.fillStyle = colorTextoCelda(v, escala, { activo: esAct, error: esErr });
       ctx.font = `700 ${fontSize}px ui-monospace, Menlo, Consolas, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(txt, x + cellPx / 2, y + cellPx / 2 + 1);
+      ctx.fillText(txt, x + cellPx / 2, y + cellPx / 2 + 2);
     }
   }
 }
 
-function crearEtiquetaPlane(THREE, texto, anchoMundo, altoMundo, colorHex = COL_TEXTO, align = 'center') {
+function crearEtiquetaPlane(THREE, texto, anchoMundo, altoMundo, colorHex = COL_TEXTO, align = 'center', renderer = null) {
   const c = document.createElement('canvas');
   c.width = 256;
-  c.height = 64;
+  c.height = 96;
   const ctx = c.getContext && c.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.fillStyle = colorHex;
-    ctx.font = '700 36px ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '700 56px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
-    const tx = align === 'left' ? 8 : align === 'right' ? c.width - 8 : c.width / 2;
+    const tx = align === 'left' ? 10 : align === 'right' ? c.width - 10 : c.width / 2;
     ctx.fillText(String(texto), tx, c.height / 2);
   }
   const tex = new THREE.CanvasTexture(c);
+  if (THREE.LinearMipmapLinearFilter) {
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+  }
+  if (renderer?.capabilities && typeof renderer.capabilities.getMaxAnisotropy === 'function') {
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  }
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
-  const geo = new THREE.PlaneGeometry(anchoMundo, altoMundo).rotateX(-Math.PI / 2);
+  // Orientada mirando directo a la cámara (perpendicular al rayo), nunca acostada en el suelo
+  const geo = new THREE.PlaneGeometry(anchoMundo, altoMundo).rotateX(PITCH_CAMARA);
   const mesh = new THREE.Mesh(geo, mat);
   return { mesh, geo, mat, tex };
 }
@@ -496,18 +524,19 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
 
-    const spanX = Math.max(2, boundsActual.maxX - boundsActual.minX);
-    const spanZ = Math.max(2, boundsActual.maxZ - boundsActual.minZ);
+    const spanX = Math.max(1.8, boundsActual.maxX - boundsActual.minX);
+    const spanZ = Math.max(1.6, boundsActual.maxZ - boundsActual.minZ);
     const vFovRad = (camera.fov * Math.PI) / 180;
     const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * camera.aspect);
 
-    // Proyección limpia casi cenital (pitch ~66° desde horizontal) para leer los valores sin distorsión
-    const distV = (spanZ * 0.58) / Math.tan(vFovRad / 2);
-    const distH = (spanX * 0.58) / Math.tan(hFovRad / 2);
-    const dist = Math.max(distV, distH, 5.2) * 1.08;
+    // Llenar ~87 % del ancho o alto útil sin cortar en 360x300, 390x320 y 640x380
+    const ocupacion = 0.87;
+    const distH = (spanX * 0.5 / ocupacion) / Math.tan(hFovRad / 2);
+    const distV = ((spanZ * 0.5 * 0.91 + 0.24) / ocupacion) / Math.tan(vFovRad / 2);
+    const dist = Math.max(distH, distV, 2.6);
 
     camera.position.set(0, dist * 0.91, dist * 0.41);
-    camera.lookAt(0, 0.15, 0.08);
+    camera.lookAt(0, 0.14, 0.04);
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   }
@@ -547,8 +576,15 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
       baseMesh.position.set(item.cx, -0.04, item.cz);
       root.add(baseMesh);
 
-      const overlayCanvas = crearCanvasTextoMatriz(m, m.valores);
+      const overlayCanvas = crearCanvasTextoMatriz(m, m.valores, { escala: escalaActual });
       const overlayTex = new THREE.CanvasTexture(overlayCanvas);
+      if (THREE.LinearMipmapLinearFilter) {
+        overlayTex.generateMipmaps = true;
+        overlayTex.minFilter = THREE.LinearMipmapLinearFilter;
+      }
+      if (renderer?.capabilities && typeof renderer.capabilities.getMaxAnisotropy === 'function') {
+        overlayTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      }
       const overlayMat = new THREE.MeshBasicMaterial({ map: overlayTex, transparent: true, depthWrite: false });
       const overlayGeo = new THREE.PlaneGeometry(item.ancho, item.alto).rotateX(-Math.PI / 2);
       const overlayMesh = new THREE.Mesh(overlayGeo, overlayMat);
@@ -556,30 +592,30 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
       root.add(overlayMesh);
 
       const labels = [];
-      // Título de la matriz arriba
+      // Título de la matriz arriba mirando a cámara
       const titleColor = m.rol === 'salida' ? COL_ALTO : COL_TEXTO;
-      const lbTitle = crearEtiquetaPlane(THREE, m.nombre, Math.max(1.8, item.ancho * 0.9), 0.52, titleColor, 'center');
-      lbTitle.mesh.position.set(item.cx, 0.05, item.cz - item.alto / 2 - (m.etqC ? 0.85 : 0.45));
+      const lbTitle = crearEtiquetaPlane(THREE, m.nombre, Math.max(2.0, item.ancho * 0.85), 0.66, titleColor, 'center', renderer);
+      lbTitle.mesh.position.set(item.cx, 0.34, item.cz - item.alto / 2 - (m.etqC ? 0.82 : 0.42));
       root.add(lbTitle.mesh);
       labels.push(lbTitle);
 
-      // Etiquetas de filas (etqF) a la izquierda
+      // Etiquetas de filas (etqF) a la izquierda mirando a cámara
       if (Array.isArray(m.etqF)) {
         const z0 = item.cz - ((m.filas - 1) * item.paso) / 2;
         m.etqF.forEach((etq, fIdx) => {
-          const lb = crearEtiquetaPlane(THREE, etq, 0.55, 0.42, '#b3adba', 'right');
-          lb.mesh.position.set(item.cx - item.ancho / 2 - 0.36, 0.04, z0 + fIdx * item.paso);
+          const lb = crearEtiquetaPlane(THREE, etq, 0.82, 0.56, COL_TEXTO, 'right', renderer);
+          lb.mesh.position.set(item.cx - item.ancho / 2 - 0.46, 0.3, z0 + fIdx * item.paso);
           root.add(lb.mesh);
           labels.push(lb);
         });
       }
 
-      // Etiquetas de columnas (etqC) arriba
+      // Etiquetas de columnas (etqC) arriba mirando a cámara
       if (Array.isArray(m.etqC)) {
         const x0 = item.cx - ((m.cols - 1) * item.paso) / 2;
         m.etqC.forEach((etq, cIdx) => {
-          const lb = crearEtiquetaPlane(THREE, etq, 0.9, 0.38, '#b3adba', 'center');
-          lb.mesh.position.set(x0 + cIdx * item.paso, 0.04, item.cz - item.alto / 2 - 0.34);
+          const lb = crearEtiquetaPlane(THREE, etq, 1.05, 0.54, COL_TEXTO, 'center', renderer);
+          lb.mesh.position.set(x0 + cIdx * item.paso, 0.3, item.cz - item.alto / 2 - 0.36);
           root.add(lb.mesh);
           labels.push(lb);
         });
@@ -667,7 +703,7 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
           const k = fila * m.cols + col;
           const v = vals[k];
           const [r, g, bl] = colorValor(v, escalaActual);
-          const magH = Number.isFinite(v) ? 0.14 + 0.24 * clamp01(Math.sqrt(Math.abs(v) / escalaActual)) : 0.08;
+          const magH = v === -Infinity ? 0.025 : Number.isFinite(v) ? 0.14 + 0.24 * clamp01(Math.sqrt(Math.abs(v) / escalaActual)) : 0.08;
           const lift = errSet.has(k) || actSet.has(k) ? 0.1 * Math.sin(avance * Math.PI) : 0;
           const hCelda = magH + lift;
           if (hCelda > maxH) maxH = hCelda;
@@ -689,7 +725,7 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
       const key = `${paso}:${yaAterrizo ? 1 : 0}:${actSet.size}:${errSet.size}`;
       if (key !== b.lastKey) {
         b.lastKey = key;
-        pintarCanvasTextoMatriz(b.overlayCanvas, m, vals, { activos: actSet, errores: errSet });
+        pintarCanvasTextoMatriz(b.overlayCanvas, m, vals, { escala: escalaActual, activos: actSet, errores: errSet });
         b.overlayTex.needsUpdate = true;
       }
     }
@@ -787,12 +823,13 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
       const label = crearEtiquetaPlane(
         THREE,
         nombreEtapaRecorrido(e),
-        Math.max(1.2, Math.min(2.2, item.ancho * 0.9)),
-        0.38,
+        Math.max(1.35, Math.min(2.3, item.ancho * 0.95)),
+        0.52,
         titleColor,
         'center',
+        renderer,
       );
-      label.mesh.position.set(item.cx, 0.04, item.cz - item.alto / 2 - 0.25);
+      label.mesh.position.set(item.cx, 0.26, item.cz - item.alto / 2 - 0.26);
       root.add(label.mesh);
 
       recBlocks.push({

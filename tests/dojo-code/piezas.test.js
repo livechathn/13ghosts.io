@@ -12,6 +12,7 @@ import {
   aristasGradiente,
   posicionCelda,
   colorValor,
+  colorTextoCelda,
   formatearCelda,
 } from '../../docs/dojo/code/arena/piezas.js';
 
@@ -30,6 +31,7 @@ function crearMockEntorno() {
     removeEventListener(ev, fn) { if (ev === 'webglcontextlost' && contextLostHandler === fn) contextLostHandler = null; },
     getContext: () => ({
       clearRect() {},
+      fillRect() {},
       strokeRect() {},
       fillText() {},
       beginPath() {},
@@ -191,11 +193,13 @@ test('piezas.js: las 8 operaciones, expresión equivocada j*k+p, fuera:true, err
       piezas.ir(0, 0.5);
     }
 
-    // 4) Colores y formato deterministas (-Infinity, negativos, NaN)
+    // 4) Colores y formato deterministas (-Infinity, negativos, NaN, texto oscuro en celdas claras)
     assert.equal(formatearCelda(-Infinity), '-inf');
     assert.equal(formatearCelda(NaN), 'NaN');
-    assert.deepEqual(colorValor(-Infinity), [0.078, 0.067, 0.102]);
+    assert.deepEqual(colorValor(-Infinity), [0.051, 0.043, 0.071]);
     assert.ok(colorValor(-2, 4)[2] > colorValor(2, 4)[2], 'negativos van hacia azul #3987e5');
+    assert.equal(colorTextoCelda(10, 10), '#04140b', 'celda clara debe usar texto oscuro #04140b');
+    assert.equal(colorTextoCelda(0, 10), '#f2eff4', 'celda oscura debe usar texto claro #f2eff4');
 
     // Posición fuera de matriz queda fuera de sus límites
     const lay = calcularLayoutOperacion(trazaFuera.matrices);
