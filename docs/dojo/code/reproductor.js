@@ -62,7 +62,9 @@ export function crearReproductor({ caja, barra, boton, atras, adelante, alCambia
     lista,
     /** monta(vista) dibuja el contenido; `repetir` se llama al volver a empezar. */
     poner(monta, { dur = 900, arrancar = false, repetir = null } = {}) {
-      andar(false);
+      // Se detiene sin pintar: la posición vieja no vale para lo que se va a montar.
+      cancelAnimationFrame(raf);
+      andando = false;
       montar = monta;
       alRepetir = repetir;
       durPaso = dur;

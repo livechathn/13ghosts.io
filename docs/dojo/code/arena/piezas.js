@@ -115,14 +115,15 @@ export function escalaTraza(traza) {
 export function calcularLayoutOperacion(matrices) {
   const paso = 1.06;
   const gapX = 1.05;
-  const gapZ = 1.05;
+  // Con letras de columna, el título necesita una fila más de aire.
+  const gapZ = matrices.some((m) => m.etqC) ? 1.75 : 1.05;
 
   const dims = matrices.map((m) => ({
     matriz: m,
     ancho: m.cols * paso,
     alto: m.filas * paso,
     padIzq: m.etqF ? 0.68 : 0.14,
-    padArr: (m.etqC ? 0.68 : 0.14) + 0.56,
+    padArr: (m.etqC ? 0.86 : 0.14) + 0.56,
   }));
 
   const items = [];
@@ -442,13 +443,15 @@ function pintarCanvasTextoMatriz(c, matriz, valores, { escala = 1, activos = new
 
 function crearEtiquetaPlane(THREE, texto, anchoMundo, altoMundo, colorHex = COL_TEXTO, align = 'center', renderer = null) {
   const c = document.createElement('canvas');
-  c.width = 256;
+  // Misma proporción que el plano (letras sin estirar) y letra reducida solo si no cabe.
   c.height = 96;
+  c.width = Math.max(96, Math.round((96 * anchoMundo) / altoMundo));
   const ctx = c.getContext && c.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.fillStyle = colorHex;
-    ctx.font = '700 66px ui-monospace, Menlo, Consolas, monospace';
+    const letra = Math.min(66, Math.floor((c.width - 20) / (String(texto).length * 0.62)));
+    ctx.font = `700 ${letra}px ui-monospace, Menlo, Consolas, monospace`;
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     const tx = align === 'left' ? 10 : align === 'right' ? c.width - 10 : c.width / 2;
@@ -657,7 +660,7 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
       // Título de la matriz arriba mirando a cámara
       const titleColor = m.rol === 'salida' ? COL_ALTO : COL_TEXTO;
       const lbTitle = crearEtiquetaPlane(THREE, m.nombre, Math.max(2.0, item.ancho * 0.85), 0.66, titleColor, 'center', renderer);
-      lbTitle.mesh.position.set(item.cx, 0.34, item.cz - item.alto / 2 - (m.etqC ? 0.82 : 0.42));
+      lbTitle.mesh.position.set(item.cx, 0.34, item.cz - item.alto / 2 - (m.etqC ? 1.0 : 0.42));
       root.add(lbTitle.mesh);
       labels.push(lbTitle);
 
