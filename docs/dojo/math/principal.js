@@ -11,6 +11,7 @@ import { TEXTOS, PUERTAS_EXPLICACION, interpolar, pistaTecnica, textoPaso, texto
 import { crearSonido } from './arena/sonido.js';
 import { montarControles, debeHabilitarOpciones } from './arena/controles.js';
 import { montarSimple } from './arena/simple.js';
+import { crearHistorialDojo } from '../comun/historial.js';
 
 const params = new URLSearchParams(window.location.search);
 const modoPrueba = params.get('prueba') === '1';
@@ -382,25 +383,25 @@ const controles = montarControles({
   },
 });
 
-function marcarHistorialPartida() {
-  try {
-    if (window.history?.state?.dojoVista !== 'partida') {
-      window.history.pushState({ dojoVista: 'partida' }, '');
+const historial = crearHistorialDojo({
+  clave: 'dojoVista',
+  onSalir: () => {
+    const st = sesion.obtenerEstado();
+    if (st.fase !== 'portada' && st.fase !== 'seleccion') {
+      cancelarAnimacion();
+      sesion.irASeleccion();
+      sincronizarTodo();
     }
-  } catch { /* history restringido */ }
+  },
+  onRetomar: () => false, // En Math al pulsar Adelante tras salir, corrige estado a selección
+});
+
+function marcarHistorialPartida() {
+  historial.entrarPartida();
 }
 
-function salirAPuertas({ desdePopstate = false } = {}) {
-  cancelarAnimacion();
-  sesion.irASeleccion();
-  if (!desdePopstate) {
-    try {
-      if (window.history?.state?.dojoVista === 'partida') {
-        window.history.replaceState({ dojoVista: 'seleccion' }, '');
-      }
-    } catch { /* history restringido */ }
-  }
-  sincronizarTodo();
+function salirAPuertas() {
+  historial.salirDesdeUI();
 }
 
 function elegirPuertaDesdeVista(puertaId, abierta) {
@@ -446,11 +447,11 @@ async function iniciarVista() {
     const desbloquearPrimerGesto = () => sonido.desbloquear();
     window.addEventListener('pointerdown', desbloquearPrimerGesto, { once: true, passive: true });
     window.addEventListener('keydown', desbloquearPrimerGesto, { once: true });
-    try { window.history.replaceState({ dojoVista: 'seleccion' }, ''); } catch { /* ok */ }
+    historial.iniciarBase('seleccion');
     marcarHistorialPartida();
     sesion.elegirPuerta(puertaInicialParam, { modo: 'calma' });
   } else {
-    try { window.history.replaceState({ dojoVista: 'portada' }, ''); } catch { /* ok */ }
+    historial.iniciarBase('portada');
   }
   sincronizarTodo();
 }
@@ -1354,13 +1355,6 @@ dom.btnOtraVez.addEventListener('click', () => {
 
 dom.btnPuertasFin.addEventListener('click', () => {
   salirAPuertas();
-});
-
-window.addEventListener('popstate', () => {
-  const st = sesion.obtenerEstado();
-  if (st.fase !== 'portada' && st.fase !== 'seleccion') {
-    salirAPuertas({ desdePopstate: true });
-  }
 });
 
 dom.btnSonido.addEventListener('click', () => {

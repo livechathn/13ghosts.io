@@ -8,10 +8,11 @@
 import { crearRng } from '../comun/azar.js';
 import { crearSonido } from '../comun/sonido.js';
 import { detectarIdiomaInicial, guardarIdioma } from '../comun/foco.js';
+import { crearHistorialDojo } from '../comun/historial.js';
 import { FIN, generar, contar } from './motor/pares.js';
 import { reto, parecido, comprobar } from './motor/retos.js';
 import { TRADUCCIONES, formatearTabla, simular } from './motor/traducciones.js';
-import { leerAvance, registrarAvance, borrarAvance, tieneAvance } from './motor/avance.js';
+import { leerAvance, registrarAvance, borrarAvance, tieneAvance, puestoParaReanudar } from './motor/avance.js';
 import { TEXTOS, interpolar } from './textos.js';
 import { montarSimpleCode } from './arena/simple.js';
 
@@ -43,6 +44,7 @@ const dom = {
   portadaKicker: document.getElementById('portada-kicker'),
   portadaTitulo: document.getElementById('portada-titulo'),
   btnJugar: document.getElementById('btn-jugar'),
+  btnEmpezarNuevo: document.getElementById('btn-empezar-nuevo'),
   avanceBar: document.getElementById('avance-bar'),
   avanceNota: document.getElementById('avance-nota'),
   btnBorrarAvance: document.getElementById('btn-borrar-avance'),
@@ -313,7 +315,15 @@ function actualizarHUD() {
 
   dom.portadaKicker.textContent = t.kicker;
   dom.portadaTitulo.textContent = t.portadaTitulo;
-  dom.btnJugar.textContent = tieneAvance(avance) && !avance.bananaCompletada ? t.continuar : t.jugar;
+  const nReanudar = puestoParaReanudar(avance);
+  if (nReanudar >= 2) {
+    dom.btnJugar.textContent = interpolar(t.seguirEnReto, { n: nReanudar });
+    dom.btnEmpezarNuevo.textContent = t.empezarNuevo;
+    dom.btnEmpezarNuevo.hidden = false;
+  } else {
+    dom.btnJugar.textContent = t.jugar;
+    dom.btnEmpezarNuevo.hidden = true;
+  }
 
   dom.btnBorrarAvance.textContent = t.borrarAvance;
   dom.btnConfirmarBorrar.textContent = t.confirmarBorrar;
@@ -829,32 +839,43 @@ function cargarReto(nuevoReto) {
   actualizarEscena();
 }
 
-function iniciarPartida({ desdePuesto = 1, nivelHueco = null } = {}) {
+const historial = crearHistorialDojo({
+  clave: 'codeVista',
+  onSalir: () => {
+    if (fase !== 'portada') {
+      cancelarAnimaciones();
+      fase = 'portada';
+      revisandoError = false;
+      actualizarHUD();
+      actualizarEscena();
+    }
+  },
+  onRetomar: () => {
+    const nReanudar = puestoParaReanudar(avance);
+    if (fase === 'portada' && nReanudar >= 2) {
+      iniciarPartida({ desdePuesto: nReanudar, nivelHueco: null, desdeHistorial: true });
+      return true;
+    }
+    return false;
+  },
+});
+
+function iniciarPartida({ desdePuesto = 1, nivelHueco = null, desdeHistorial = false } = {}) {
   fase = 'jugando';
   puesto = desdePuesto;
   nivelHuecoExtra = nivelHueco;
-  try {
-    if (window.history?.state?.codeVista !== 'partida') {
-      window.history.pushState({ codeVista: 'partida' }, '');
-    }
-  } catch { /* history restringido */ }
+  if (!desdeHistorial) {
+    historial.entrarPartida();
+  }
   const opts = nivelHueco ? { nivelHueco } : {};
   cargarReto(reto(puesto, rng, idioma, lenguajeDestino, opts));
 }
 
-function salirAPortada({ desdePopstate = false } = {}) {
-  cancelarAnimaciones();
-  fase = 'portada';
-  revisandoError = false;
-  if (!desdePopstate) {
-    try {
-      if (window.history?.state?.codeVista === 'partida') {
-        window.history.replaceState({ codeVista: 'portada' }, '');
-      }
-    } catch { /* history restringido */ }
+function salirAPortada() {
+  if (fase === 'jugando' && puesto >= 2 && !avance.bananaCompletada) {
+    avance = registrarAvance({ puestoActual: puesto });
   }
-  actualizarHUD();
-  actualizarEscena();
+  historial.salirDesdeUI();
 }
 
 function abrirRevisionError(donde) {
@@ -985,18 +1006,19 @@ function manejarComprobar() {
 // Eventos
 dom.btnJugar.addEventListener('click', () => {
   sonido.tocarTecla();
+  const nReanudar = puestoParaReanudar(avance);
+  iniciarPartida({ desdePuesto: nReanudar, nivelHueco: null });
+});
+
+dom.btnEmpezarNuevo.addEventListener('click', () => {
+  sonido.tocarTecla();
+  avance = registrarAvance({ puestoActual: 1 });
   iniciarPartida({ desdePuesto: 1, nivelHueco: null });
 });
 
 dom.btnSalirPortada.addEventListener('click', () => {
   sonido.tocarTecla();
   salirAPortada();
-});
-
-window.addEventListener('popstate', () => {
-  if (fase !== 'portada') {
-    salirAPortada({ desdePopstate: true });
-  }
 });
 
 dom.btnComprobar.addEventListener('click', manejarComprobar);
@@ -1075,7 +1097,7 @@ async function montarVista() {
   actualizarEscena();
 }
 
-try { window.history.replaceState({ codeVista: 'portada' }, ''); } catch { /* ok */ }
+historial.iniciarBase('portada');
 actualizarHUD();
 montarVista();
 

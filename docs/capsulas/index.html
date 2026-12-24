@@ -12,7 +12,7 @@
   .cap .k{letter-spacing:.5em;font-size:11px;opacity:.55;text-transform:uppercase}
   .cap .t{font-size:clamp(20px,3.6vw,44px);font-weight:700;letter-spacing:.04em;margin:10px 0 8px;text-transform:uppercase}
   .cap .l{font-size:clamp(12px,1.4vw,15px);opacity:.75;letter-spacing:.08em;max-width:46ch;margin:0 auto}
-  .dots{position:fixed;top:22px;left:0;right:0;display:flex;justify-content:center;gap:14px}
+  .dots{position:fixed;top:58px;left:0;right:0;display:flex;justify-content:center;gap:14px}
   .dots button,.snd{background:none;border:1px solid #ffffff2a;color:#e9ddd2;font:inherit;cursor:pointer}
   .dots button{width:34px;height:4px;padding:0;border:0;background:#ffffff22}
   .dots button.on{background:currentColor}
@@ -108,7 +108,7 @@ const TARGET = [
   },
 ];
 
-let cur = 0, start = performance.now() / 1000;
+let cur = 0, start = performance.now() / 1000, playing = false;
 const dots = document.getElementById('dots');
 CAPS.forEach((c, i) => { const b = document.createElement('button'); b.style.color = c.colors[0];
   b.setAttribute('aria-label', c.key); b.onclick = () => go(i); dots.appendChild(b); });
@@ -144,7 +144,7 @@ function frame(nowMs) {
 go(0); requestAnimationFrame(frame);
 
 /* Sonido: un loop corto por cápsula, solo después de tocar. */
-let ac = null, playing = false, timer = null, step = 0, nextT = 0, out;
+let ac = null, timer = null, step = 0, nextT = 0, out;
 const NOTE = m => 440 * Math.pow(2, (m - 69) / 12);
 const PAT = [ // por cápsula: semitonos del bajo/arpegio sobre la raíz
   [0, 0, 7, 0, 3, 0, 10, 0, 0, 0, 7, 0, 5, 0, 3, 0],

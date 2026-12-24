@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { crearHistorialDojo } from '../docs/dojo/comun/historial.js';
+import { puestoParaReanudar } from '../docs/dojo/code/motor/avance.js';
 
 const DOCS = path.resolve('docs');
 
@@ -97,19 +99,19 @@ test('redirecciones del dojo usan location.replace (nunca assign) y Math/Code so
     }
   }
 
-  // Math y Code integran history.pushState + popstate y enlace ← Dojos
+  // Math y Code usan crearHistorialDojo (un solo camino con history.back())
   for (const jsPath of ['docs/dojo/math/principal.js', 'docs/dojo/code/principal.js']) {
     const src = fs.readFileSync(path.resolve(jsPath), 'utf8');
-    assert.match(src, /history\.pushState/, `${jsPath} debe registrar estado en history`);
-    assert.match(src, /addEventListener\(['"]popstate['"]/, `${jsPath} debe manejar botón Atrás con popstate`);
+    assert.match(src, /crearHistorialDojo/, `${jsPath} debe usar crearHistorialDojo`);
   }
 
-  // Zona de toque >= 44px en los botones de vuelta
+  // Zona de toque >= 44px en los botones de vuelta (incluido /medusa/)
   for (const [file, sel] of [
     ['docs/dojo/math/dojo.css', '.hud-back'],
     ['docs/dojo/code/code.css', '.hud-back'],
     ['docs/dojo/index.html', '.hub-link'],
     ['docs/capsulas/index.html', '.back'],
+    ['docs/medusa/index.html', '.brand a'],
   ]) {
     const txt = fs.readFileSync(path.resolve(file), 'utf8');
     const idx = txt.indexOf(sel);
@@ -118,7 +120,108 @@ test('redirecciones del dojo usan location.replace (nunca assign) y Math/Code so
     assert.match(bloque, /min-height:\s*44px/, `${sel} en ${file} debe tener min-height: 44px`);
   }
 
+  // /capsulas/ declara playing antes de go(0)
+  const capHtml = fs.readFileSync(path.resolve('docs/capsulas/index.html'), 'utf8');
+  assert.ok(capHtml.indexOf('playing = false') > 0 && capHtml.indexOf('playing = false') < capHtml.indexOf('function go('),
+    '/capsulas/ debe inicializar playing antes de go()');
+
   // /dojo/code/ sigue sin enlazar desde /dojo/ (única excepción)
   const hub = fs.readFileSync(path.resolve('docs/dojo/index.html'), 'utf8');
   assert.equal(/\.\/code\/|\/dojo\/code\//i.test(hub), false, '/dojo/ no debe enlazar a /dojo/code/ todavía');
+});
+
+test('historial simulado (Math y Code): entrar y salir 5 veces deja Atrás a 1 paso de /dojo/, y Adelante nunca desincroniza', () => {
+  function crearSimulador(rutaPadre, rutaJuego) {
+    const pila = [{ url: rutaPadre, state: null }, { url: rutaJuego, state: null }];
+    let idx = 1;
+    const listeners = [];
+    const win = {
+      addEventListener(ev, fn) { if (ev === 'popstate') listeners.push(fn); },
+      removeEventListener(ev, fn) {
+        const i = listeners.indexOf(fn);
+        if (i >= 0) listeners.splice(i, 1);
+      },
+    };
+    const hist = {
+      get state() { return pila[idx].state; },
+      replaceState(st) { pila[idx] = { url: pila[idx].url, state: st }; },
+      pushState(st) {
+        pila.splice(idx + 1);
+        pila.push({ url: pila[idx].url, state: st });
+        idx += 1;
+      },
+      back() {
+        if (idx > 0) {
+          idx -= 1;
+          for (const fn of listeners) fn({ state: pila[idx].state });
+        }
+      },
+      forward() {
+        if (idx + 1 < pila.length) {
+          idx += 1;
+          for (const fn of listeners) fn({ state: pila[idx].state });
+        }
+      },
+    };
+    return { hist, win, urlActual: () => pila[idx].url, indice: () => idx };
+  }
+
+  // Caso 1: Math (salir vuelve a selección; Adelante corrige estado a base sin desincronizar)
+  {
+    const sim = crearSimulador('/dojo/', '/dojo/math/');
+    let pantalla = 'portada';
+    const h = crearHistorialDojo({
+      hist: sim.hist,
+      win: sim.win,
+      clave: 'dojoVista',
+      onSalir: () => { pantalla = 'seleccion'; },
+      onRetomar: () => false,
+    });
+    h.iniciarBase('portada');
+    for (let i = 0; i < 5; i++) {
+      pantalla = 'partida';
+      h.entrarPartida();
+      // Seguir / Jugar otra vez no suma entradas
+      h.entrarPartida();
+      h.salirDesdeUI();
+      assert.equal(pantalla, 'seleccion');
+    }
+    // Probar Adelante tras salir: se queda en selección y vuelve al estado base ('portada'), siempre a 1 Atrás de /dojo/
+    sim.hist.forward();
+    assert.equal(pantalla, 'seleccion');
+    assert.equal(h.estadoActual(), 'portada');
+    sim.hist.back();
+    assert.equal(sim.urlActual(), '/dojo/');
+    h.dispose();
+  }
+
+  // Caso 2: Code (entrar y salir 5 veces; 1 solo Atrás lleva a /dojo/; Adelante retoma si hay avance)
+  {
+    const sim = crearSimulador('/dojo/', '/dojo/code/');
+    let pantalla = 'portada';
+    const h = crearHistorialDojo({
+      hist: sim.hist,
+      win: sim.win,
+      clave: 'codeVista',
+      onSalir: () => { pantalla = 'portada'; },
+      onRetomar: () => { pantalla = 'partida'; return true; },
+    });
+    h.iniciarBase('portada');
+    for (let i = 0; i < 5; i++) {
+      pantalla = 'partida';
+      h.entrarPartida();
+      h.entrarPartida();
+      h.salirDesdeUI();
+      assert.equal(pantalla, 'portada');
+    }
+    // 1 solo Atrás desde portada lleva a /dojo/
+    sim.hist.back();
+    assert.equal(sim.urlActual(), '/dojo/');
+    h.dispose();
+  }
+
+  // Reanudar avance en Code
+  assert.equal(puestoParaReanudar({ bananaCompletada: false, mejorPuesto: 1, puestoActual: 2 }), 2);
+  assert.equal(puestoParaReanudar({ bananaCompletada: true, mejorPuesto: 8, puestoActual: 1 }), 1);
+  assert.equal(puestoParaReanudar({ bananaCompletada: false, mejorPuesto: 0, puestoActual: 1 }), 1);
 });
