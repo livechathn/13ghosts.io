@@ -45,8 +45,14 @@ export const NUCLEOS = [
         for p in range(k):
             for j in range(m):
                 c[i*m + j] += a[i*k + p] * b[«»]`,
+      java: `static void matmul(double[] c, double[] a, double[] b, int n, int k, int m) {
+    for (int i = 0; i < n; i++)
+        for (int p = 0; p < k; p++)
+            for (int j = 0; j < m; j++)
+                c[i * m + j] += a[i * k + p] * b[«»];
+}`,
     },
-    solucion: { go: 'p*m+j', rust: 'p * m + j', cpp: 'p * m + j', python: 'p*m + j' },
+    solucion: { go: 'p*m+j', rust: 'p * m + j', cpp: 'p * m + j', python: 'p*m + j', java: 'p * m + j' },
     ref: (v) => v.p * v.m + v.j,
     casos: () => [[0, 0, 0, 2, 3, 5], [1, 2, 3, 2, 3, 5], [0, 1, 0, 1, 2, 4], [2, 0, 4, 3, 1, 7], [1, 3, 2, 2, 6, 3]].map(([i, p, j, n, k, m]) => ({ i, p, j, n, k, m })),
     trampas: [
@@ -102,8 +108,16 @@ export const NUCLEOS = [
             for c in range(d):
                 dot += q[i*d + c] * key[j*d + c]
             s[i*n + j] = «»`,
+      java: `static void scores(double[] s, double[] q, double[] key, int n, int d) {
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) {
+            double dot = 0;
+            for (int c = 0; c < d; c++) dot += q[i * d + c] * key[j * d + c];
+            s[i * n + j] = «»;
+        }
+}`,
     },
-    solucion: { go: 'dot / math.Sqrt(float64(d))', rust: 'dot / (d as f64).sqrt()', cpp: 'dot / std::sqrt(d)', python: 'dot / math.sqrt(d)' },
+    solucion: { go: 'dot / math.Sqrt(float64(d))', rust: 'dot / (d as f64).sqrt()', cpp: 'dot / std::sqrt(d)', python: 'dot / math.sqrt(d)', java: 'dot / Math.sqrt(d)' },
     ref: (v) => v.dot / Math.sqrt(v.d),
     casos: () => [[6, 4], [-3.5, 24], [0, 16], [120.25, 64], [1, 1], [2, 9]].map(([dot, d], x) => ({ dot, d, i: x % 3, j: (x * 2) % 5, n: 5 + x })),
     trampas: [
@@ -150,8 +164,13 @@ export const NUCLEOS = [
         for j in range(n):
             if «»:
                 s[i*n + j] = -math.inf`,
+      java: `static void causal(double[] s, int n) {
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+            if («») s[i * n + j] = Double.NEGATIVE_INFINITY;
+}`,
     },
-    solucion: { go: 'j > i', rust: 'j > i', cpp: 'j > i', python: 'j > i' },
+    solucion: { go: 'j > i', rust: 'j > i', cpp: 'j > i', python: 'j > i', java: 'j > i' },
     ref: (v) => v.j > v.i,
     casos: () => [4, 1, 2, 5, 16].flatMap((n) => vec(n * n, (x) => ({ i: Math.floor(x / n), j: x % n, n }))),
     trampas: [
@@ -206,8 +225,18 @@ export const NUCLEOS = [
         total += p[j]
     for j in range(len(p)):
         p[j] /= total`,
+      java: `static void softmax(double[] p, double[] x) {
+    double max = x[0];
+    for (int j = 1; j < x.length; j++) if (x[j] > max) max = x[j];
+    double sum = 0;
+    for (int j = 0; j < x.length; j++) {
+        p[j] = «»;
+        sum += p[j];
+    }
+    for (int j = 0; j < p.length; j++) p[j] /= sum;
+}`,
     },
-    solucion: { go: 'math.Exp(x[j] - max)', rust: '(x[j] - max).exp()', cpp: 'std::exp(x[j] - max)', python: 'math.exp(x[j] - top)' },
+    solucion: { go: 'math.Exp(x[j] - max)', rust: '(x[j] - max).exp()', cpp: 'std::exp(x[j] - max)', python: 'math.exp(x[j] - top)', java: 'Math.exp(x[j] - max)' },
     ref: (v) => Math.exp(v.x[v.j] - v.max),
     // Se compara la fila ya normalizada: cualquier constante común es válida si no desborda.
     casos: () => [[1, 2, 3], [0, 0, 0, 0], [-1.5, 0.25, 4], [1000, 1001, 999], [-900, -905, -901]].map((x) => ({ x, max: Math.max(...x) })),
@@ -265,8 +294,15 @@ def mix(z, a, v, n, d):
         for j in range(n):
             for c in range(d):
                 z[i*d + c] += «»`,
+      java: `// a: pesos n×n de softmax · v: valores n×d
+static void mix(double[] z, double[] a, double[] v, int n, int d) {
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+            for (int c = 0; c < d; c++)
+                z[i * d + c] += «»;
+}`,
     },
-    solucion: { go: 'a[i*n+j] * v[j*d+c]', rust: 'a[i * n + j] * v[j * d + c]', cpp: 'a[i * n + j] * v[j * d + c]', python: 'a[i*n + j] * v[j*d + c]' },
+    solucion: { go: 'a[i*n+j] * v[j*d+c]', rust: 'a[i * n + j] * v[j * d + c]', cpp: 'a[i * n + j] * v[j * d + c]', python: 'a[i*n + j] * v[j*d + c]', java: 'a[i * n + j] * v[j * d + c]' },
     ref: (e) => e.a[e.i * e.n + e.j] * e.v[e.j * e.d + e.c],
     casos: () => [[2, 3], [3, 2], [4, 4]].flatMap(([n, d]) => {
       const a = vec(n * n, (x) => (x * 7 % 11) / 10);
@@ -301,8 +337,12 @@ double nll(const vector<double>& p, int y) {
       python: `# p: probabilidades de una posición · y: símbolo correcto
 def nll(p, y):
     return «»`,
+      java: `// p: probabilidades de una posición · y: símbolo correcto
+static double nll(double[] p, int y) {
+    return «»;
+}`,
     },
-    solucion: { go: '-math.Log(p[y])', rust: '-p[y].ln()', cpp: '-std::log(p[y])', python: '-math.log(p[y])' },
+    solucion: { go: '-math.Log(p[y])', rust: '-p[y].ln()', cpp: '-std::log(p[y])', python: '-math.log(p[y])', java: '-Math.log(p[y])' },
     ref: (v) => -Math.log(v.p[v.y]),
     casos: () => [[[0.1, 0.2, 0.7], 2], [[0.1, 0.2, 0.7], 0], [[0.25, 0.25, 0.25, 0.25], 1], [[1e-9, 1 - 1e-9], 0], [[1, 0], 0], [[0, 1], 0]].map(([p, y]) => ({ p, y })),
     trampas: [
@@ -348,8 +388,15 @@ def delta(dz, p, y):
     for j in range(len(p)):
         t = 1.0 if j == y else 0.0
         dz[j] = «»`,
+      java: `// loss = -log(softmax(z)[y]) · dz[j] = ∂loss/∂z[j]
+static void delta(double[] dz, double[] p, int y) {
+    for (int j = 0; j < p.length; j++) {
+        double t = (j == y) ? 1.0 : 0.0;
+        dz[j] = «»;
+    }
+}`,
     },
-    solucion: { go: 'p[j] - t', rust: 'p[j] - t', cpp: 'p[j] - t', python: 'p[j] - t' },
+    solucion: { go: 'p[j] - t', rust: 'p[j] - t', cpp: 'p[j] - t', python: 'p[j] - t', java: 'p[j] - t' },
     ref: (v) => v.p[v.j] - v.t,
     casos: () => [0, 1, 2, 3].flatMap((y) => [0, 1, 2, 3].map((j) => ({ p: [0.1, 0.2, 0.3, 0.4], j, y, t: j === y ? 1 : 0 }))),
     trampas: [
@@ -383,8 +430,12 @@ def delta(dz, p, y):
       python: `def step(w, g, lr):
     for i in range(len(w)):
         w[i] = «»`,
+      java: `static void step(double[] w, double[] g, double lr) {
+    for (int i = 0; i < w.length; i++)
+        w[i] = «»;
+}`,
     },
-    solucion: { go: 'w[i] - lr*g[i]', rust: 'w[i] - lr * g[i]', cpp: 'w[i] - lr * g[i]', python: 'w[i] - lr*g[i]' },
+    solucion: { go: 'w[i] - lr*g[i]', rust: 'w[i] - lr * g[i]', cpp: 'w[i] - lr * g[i]', python: 'w[i] - lr*g[i]', java: 'w[i] - lr * g[i]' },
     ref: (v) => v.w[v.i] - v.lr * v.g[v.i],
     casos: () => [0, 1, 2].flatMap((i) => [0.5, 0.01].map((lr) => ({ w: [1, -2, 0.5], g: [0.3, -0.4, 0], i, lr }))),
     trampas: [
@@ -471,7 +522,7 @@ function coincideReal(id, op) {
 /** Reto final: el mismo programa con un error que deja ver un símbolo del futuro. */
 export const DEPURAR = {
   funciones: ['escala', 'oculta', 'peso', 'mezcla'],
-  error: { id: 'oculta', go: 'j > i+1', rust: 'j > i + 1', cpp: 'j > i + 1', python: 'j > i + 1' },
+  error: { id: 'oculta', go: 'j > i+1', rust: 'j > i + 1', cpp: 'j > i + 1', python: 'j > i + 1', java: 'j > i + 1' },
 };
 
 /** Archivo completo y compilable con las ocho funciones y sus comprobaciones. */
@@ -532,6 +583,45 @@ if __name__ == "__main__":
     show([nll(p, 0), *dz])
     step(c, [1, 1, 1, 1], 0.5)
     show(c)
+`;
+  }
+  if (lang === 'java') {
+    const cuerpo = f.split('\n').map((l) => (l ? `    ${l}` : '')).join('\n');
+    return `import java.util.Locale;
+
+public class Transformer {
+${cuerpo}
+
+    static void show(double... v) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < v.length; i++) {
+            if (i > 0) sb.append(' ');
+            double x = v[i];
+            if (Double.isNaN(x)) sb.append("NaN");
+            else if (x == Double.POSITIVE_INFINITY) sb.append("inf");
+            else if (x == Double.NEGATIVE_INFINITY) sb.append("-inf");
+            else sb.append(String.format(Locale.US, "%.6f", x));
+        }
+        System.out.println(sb);
+    }
+
+    public static void main(String[] args) {
+        double[] c = new double[4], s = new double[4];
+        matmul(c, new double[]{1, 2, 3, 4, 5, 6}, new double[]{1, 0, 0, 1, 1, 1}, 2, 3, 2);
+        show(c);
+        scores(s, c, c, 2, 2);
+        causal(s, 2);
+        show(s);
+        double[] p = new double[2], dz = new double[2], z = new double[2];
+        softmax(p, new double[]{s[2], s[3]});
+        mix(z, new double[]{1, 0, p[0], p[1]}, new double[]{2, 5}, 2, 1);
+        show(z);
+        delta(dz, p, 0);
+        show(nll(p, 0), dz[0], dz[1]);
+        step(c, new double[]{1, 1, 1, 1}, 0.5);
+        show(c);
+    }
+}
 `;
   }
   if (lang === 'rust') {

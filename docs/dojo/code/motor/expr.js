@@ -1,7 +1,8 @@
 /**
- * Compila una expresión escrita en Go, Rust, C++ o Python a una función de JS.
+ * Compila una expresión escrita en Go, Rust, C++, Python o Java a una función de JS.
  * Comprueba los tipos como lo haría cada compilador: Go y Rust no mezclan
- * enteros con flotantes; C++ y Python convierten. No usa eval.
+ * enteros con flotantes; Java ensancha int a double pero no mezcla boolean;
+ * C++ y Python convierten. No usa eval.
  * Tipos: 'int' | 'float' | 'bool' | 'vec' (arreglo de flotantes) y, en Go,
  * constantes sin tipo 'cint' | 'cfloat'.
  */
@@ -16,7 +17,7 @@ export class ErrorExpr extends Error {
 }
 const falla = (clave, datos, pos) => { throw new ErrorExpr(clave, datos, pos); };
 
-const LEX = /\s*(?:((?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?)(_?f64|f|F)?|(static_cast\s*<\s*\w+\s*>|[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)|(\|\||&&|==|!=|<=|>=|[-+*/%()[\],.<>!]))/y;
+const LEX = /\s*(?:((?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?)(_?f64|f|F|d|D)?|(static_cast\s*<\s*\w+\s*>|[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)|(\|\||&&|==|!=|<=|>=|[-+*/%()[\],.<>!]))/y;
 
 const LEX_PY = /\s*(?:((?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?)()|([A-Za-z_]\w*)|(\*\*|\/\/|==|!=|<=|>=|[-+*/%()[\],.<>]))/y;
 
@@ -47,7 +48,10 @@ const FUNCIONES = {
   rust: { 'f64::sqrt': F1.sqrt, 'f64::exp': F1.exp, 'f64::ln': F1.ln, 'f64::abs': F1.abs, 'f64::powf': F2.pow, 'f64::max': F2.max, 'f64::min': F2.min },
   get python() { return PY; },
   cpp: { sqrt: F1.sqrt, exp: F1.exp, log: F1.ln, abs: F1.abs, fabs: F1.abs, pow: F2.pow, max: F2.max, min: F2.min },
+  java: { 'Math.sqrt': F1.sqrt, 'Math.exp': F1.exp, 'Math.log': F1.ln, 'Math.pow': F2.pow },
 };
+/** Sobrecargas numéricas de java.lang.Math: devuelven int si todos los argumentos son int. */
+const JAVA_NUM = { 'Math.abs': F1.abs, 'Math.max': F2.max, 'Math.min': F2.min };
 /** Donde los demás dan inf o NaN, Python se detiene con una excepción. */
 const PY = {
   'math.sqrt': (x) => (x < 0 ? falla('dominio', { f: 'math.sqrt', x }) : Math.sqrt(x)),
@@ -81,12 +85,14 @@ const CASTS = {
   rust: { f64: 'float', usize: 'int' },
   python: { float: 'float', int: 'int' },
   cpp: { double: 'float', int: 'int', 'static_cast<double>': 'float', 'static_cast<int>': 'int' },
+  java: { double: 'float', int: 'int' },
 };
 export const NOMBRES = {
   go: { int: 'int', float: 'float64', bool: 'bool', vec: '[]float64', cint: 'const', cfloat: 'const' },
   rust: { int: 'usize', float: 'f64', bool: 'bool', vec: '&[f64]' },
   cpp: { int: 'int', float: 'double', bool: 'bool', vec: 'vector<double>' },
   python: { int: 'int', float: 'float', bool: 'bool', vec: 'list[float]' },
+  java: { int: 'int', float: 'double', bool: 'boolean', vec: 'double[]' },
 };
 
 /** Busca sin heredar nombres de Object.prototype (constructor, toString…). */
@@ -97,7 +103,7 @@ const esNum = (t) => esInt(t) || t === 'float' || t === 'cfloat';
 
 /**
  * @param {string} src expresión
- * @param {'go'|'rust'|'cpp'|'python'} lang
+ * @param {'go'|'rust'|'cpp'|'python'|'java'} lang
  * @param {Record<string,string>} vars nombre → tipo
  * @param {string} espera tipo del resultado
  * @returns {(env: object) => any}
@@ -117,6 +123,7 @@ export function compilar(src, lang, vars, espera) {
   function aFloat(e, pos) {
     if (e.t === 'float') return e;
     if (e.t === 'cint' || e.t === 'cfloat') return { t: 'float', f: e.f };
+    if (lang === 'java' && e.t === 'int') return { t: 'float', f: e.f };
     if (flojo && (e.t === 'int' || e.t === 'bool')) { const f = e.f; return { t: 'float', f: (v) => Number(f(v)) }; }
     return falla('argumento', { quiere: N('float'), tiene: N(e.t) }, pos);
   }
@@ -138,7 +145,7 @@ export function compilar(src, lang, vars, espera) {
         return otro;
       }
     }
-    if (flojo) return 'float';
+    if (flojo || lang === 'java') return 'float';
     return falla('mezcla', { op, a: N(a.t), b: N(b.t) }, pos);
   }
 
@@ -174,7 +181,7 @@ export function compilar(src, lang, vars, espera) {
         if (esInt(tipo)) return { t: tipo, f: (v) => { const d = g(v); return d === 0 ? falla('cero', {}, pos) : Math.trunc(f(v) / d); } };
         return { t: tipo, f: (v) => f(v) / g(v) };
       default:
-        if (!esInt(tipo) && lang !== 'rust') falla('mezcla', { op, a: N(a.t), b: N(b.t) }, pos);
+        if (!esInt(tipo) && lang !== 'rust' && lang !== 'java') falla('mezcla', { op, a: N(a.t), b: N(b.t) }, pos);
         return { t: tipo, f: (v) => { const d = g(v); return d === 0 && esInt(tipo) ? falla('cero', {}, pos) : f(v) % d; } };
     }
   }
@@ -277,10 +284,15 @@ export function compilar(src, lang, vars, espera) {
       const f = e.f;
       return { t: 'bool', f: (v) => !f(v) };
     }
-    if (lang === 'cpp' && es('(') && t[i + 1].k === 'id' && de(CASTS.cpp, t[i + 1].v) && !de(vars, t[i + 1].v) && t[i + 2].v === ')') {
-      const a = de(CASTS.cpp, t[i + 1].v);
+    if ((lang === 'cpp' || lang === 'java') && es('(') && t[i + 1].k === 'id' && de(CASTS[lang], t[i + 1].v) && !de(vars, t[i + 1].v) && t[i + 2].v === ')') {
+      const a = de(CASTS[lang], t[i + 1].v);
       i += 3;
       return convertir(unario(), a, pos);
+    }
+    if (lang === 'java' && come('+')) {
+      const e = unario();
+      if (!esNum(e.t)) falla('unario', { op: '+', a: N(e.t) }, pos);
+      return e;
     }
     if (enPy) return come('+') ? unario() : potenciaTokPy();
     return sufijos(primario());
@@ -327,7 +339,12 @@ export function compilar(src, lang, vars, espera) {
     if (k.k === 'num') {
       const real = /[.eE]/.test(k.v) || k.suf !== '';
       if (enPy && /^0\d/.test(k.v) && !real) falla('numero', { s: k.v }, k.pos);
-      if (k.suf && (lang === 'go' || (lang === 'rust') !== /f64/.test(k.suf))) falla('numero', { s: k.v + k.suf }, k.pos);
+      if (k.suf) {
+        const ok = (lang === 'rust' && /f64/.test(k.suf))
+          || (lang === 'cpp' && /^[fF]$/.test(k.suf))
+          || (lang === 'java' && /^[fFdD]$/.test(k.suf));
+        if (!ok) falla('numero', { s: k.v + k.suf }, k.pos);
+      }
       const n = Number(k.v);
       return { t: lang === 'go' ? (real ? 'cfloat' : 'cint') : real ? 'float' : 'int', f: () => n };
     }
@@ -349,12 +366,21 @@ export function compilar(src, lang, vars, espera) {
       }
       if (!enPy && de(vars, n) && !es('(')) return { t: vars[n], f: (v) => v[n] };
       if (lang === 'go' && n === 'math' && es('.')) { i++; n += `.${t[i++].v}`; }
+      if (lang === 'java' && n === 'Math' && es('.')) { i++; n += `.${t[i++].v}`; }
       if (lang === 'cpp') n = n.replace(/^std::/, '');
       if (es('(')) {
-        if (de(CASTS[lang], n) && lang !== 'rust') {
+        if (de(CASTS[lang], n) && lang !== 'rust' && lang !== 'java') {
           const a = argumentos();
           if (a.length !== 1) falla('aridad', { f: n, n: 1, m: a.length }, k.pos);
           return convertir(a[0], CASTS[lang][n], k.pos);
+        }
+        if (lang === 'java' && de(JAVA_NUM, n)) {
+          const a = argumentos();
+          const fn = JAVA_NUM[n];
+          if (a.length !== fn.length) falla('aridad', { f: n, n: fn.length, m: a.length }, k.pos);
+          const ent = a.every((x) => esInt(x.t));
+          const fs = a.map((x) => aFloat(x, x.pos).f);
+          return { t: ent ? 'int' : 'float', f: fn.length === 1 ? (v) => fn(fs[0](v)) : (v) => fn(fs[0](v), fs[1](v)) };
         }
         const fn = de(FUNCIONES[lang], n);
         if (fn) return llamar(n, fn, argumentos(), k.pos);
@@ -370,6 +396,7 @@ export function compilar(src, lang, vars, espera) {
   if (e.t === espera) return e.f;
   if (espera === 'float' && e.t[0] === 'c') return e.f;
   if (espera === 'int' && e.t === 'cint') return e.f;
+  if (lang === 'java' && espera === 'float' && e.t === 'int') return e.f;
   if (enPy && espera === 'int' && e.t === 'float') falla('resultado', { quiere: 'int', tiene: 'float' }, 0);
   if (flojo && e.t !== 'vec') {
     const f = e.f;

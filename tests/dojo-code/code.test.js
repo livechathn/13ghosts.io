@@ -5,10 +5,10 @@ import { compilar } from '../../docs/dojo/code/motor/expr.js';
 import { NUCLEOS, probar, porId } from '../../docs/dojo/code/motor/nucleos.js';
 import * as M from '../../docs/dojo/code/motor/modelo.js';
 
-const LANGS = ['go', 'rust', 'cpp', 'python'];
+const LANGS = ['go', 'rust', 'cpp', 'python', 'java'];
 const clave = (id, l, s) => { const r = probar(porId(id), l, s); return r.ok ? 'ok' : r.error?.clave || r.trampa || 'contra'; };
 
-test('las 24 soluciones pasan', () => {
+test('las 40 soluciones pasan', () => {
   for (const n of NUCLEOS) for (const l of LANGS) assert.equal(clave(n.id, l, n.solucion[l]), 'ok', `${n.id} ${l}`);
 });
 

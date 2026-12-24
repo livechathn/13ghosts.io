@@ -22,18 +22,18 @@ const SEMILLA = 13;
 /* ---------- Estado ---------- */
 let idioma = detectarIdiomaInicial();
 let leng = 'go';
-let expr = { go: {}, rust: {}, cpp: {}, python: {} };
+let expr = { go: {}, rust: {}, cpp: {}, python: {}, java: {} };
 let depurado = false;
 try {
   const g = JSON.parse(localStorage.getItem(CLAVE) || '{}');
-  if (['go', 'rust', 'cpp', 'python'].includes(g.leng)) leng = g.leng;
+  if (['go', 'rust', 'cpp', 'python', 'java'].includes(g.leng)) leng = g.leng;
   for (const l in expr) for (const n of NUCLEOS) if (typeof g.expr?.[l]?.[n.id] === 'string') expr[l][n.id] = g.expr[l][n.id].slice(0, 200);
   depurado = g.depurado === true;
 } catch { /* sin almacenamiento */ }
 const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify({ leng, expr, depurado })); } catch { /* sin almacenamiento */ } };
 
 /** Operaciones de la persona que ya pasan, por lenguaje. Se vuelven a comprobar al cargar. */
-const ops = { go: {}, rust: {}, cpp: {}, python: {} };
+const ops = { go: {}, rust: {}, cpp: {}, python: {}, java: {} };
 for (const l in expr) for (const id in expr[l]) {
   const r = probar(porId(id), l, expr[l][id]);
   if (r.ok) ops[l][id] = r.op;
@@ -567,7 +567,7 @@ $('copiar').addEventListener('click', async () => {
 $('descargar').addEventListener('click', () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([$('archivo').textContent], { type: 'text/plain' }));
-  a.download = { go: 'transformer.go', rust: 'transformer.rs', cpp: 'transformer.cpp', python: 'transformer.py' }[leng];
+  a.download = { go: 'transformer.go', rust: 'transformer.rs', cpp: 'transformer.cpp', python: 'transformer.py', java: 'Transformer.java' }[leng];
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
@@ -579,7 +579,7 @@ $('borrar').addEventListener('click', () => {
     return;
   }
   try { localStorage.removeItem(CLAVE); } catch { /* sin almacenamiento */ }
-  expr = { go: {}, rust: {}, cpp: {}, python: {} };
+  expr = { go: {}, rust: {}, cpp: {}, python: {}, java: {} };
   for (const l in ops) ops[l] = {};
   borrador = {};
   depurado = false;
