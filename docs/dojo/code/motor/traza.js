@@ -122,7 +122,7 @@ const GUIONES = {
         const k = i * d + c;
         const antes = z[k];
         z[k] += r;
-        yield { linea: hueco, vars: { i, j, c }, lee, escribe: [{ m: 'z', k, valor: z[k] }], texto: `z[${k}] = ${fmt(antes)} + ${fmt(r)} = ${fmt(z[k])}`, bien: cerca(r, OPS.mezcla(a, v, i, j, c, n, d)) };
+        yield { linea: hueco, vars: { i, j, c }, lee, escribe: [{ m: 'z', k, valor: z[k] }], texto: `z[${k}] = ${fmt(antes)} + ${r < 0 ? `(${fmt(r)})` : fmt(r)} = ${fmt(z[k])}`, bien: cerca(r, OPS.mezcla(a, v, i, j, c, n, d)) };
       }
     };
     return [[matriz('a', 'a', n, n, a, 'entrada', { etqF: LETRAS, etqC: LETRAS }), matriz('v', 'v', n, d, v, 'entrada', { etqF: LETRAS }), matriz('z', 'z', n, d, ceros(n * d), 'salida', { etqF: LETRAS })], paso];
@@ -136,7 +136,7 @@ const GUIONES = {
       for (let y = 0; y < p.length; y++) {
         const v = op(e.p, y);
         const lee = e.leidas();
-        yield { linea: hueco, vars: { y }, lee, escribe: [{ m: 'nll', k: y, valor: v }], texto: `y=${y}: ${origen(lee, p, 'nll')} → ${fmt(v)}`, bien: cerca(v, OPS.perdida(p, y)) };
+        yield { linea: hueco, vars: { y }, lee, escribe: [{ m: 'nll', k: y, valor: v }], texto: `y=${l[y]}: ${origen(lee, p, 'nll')} → ${fmt(v)}`, bien: cerca(v, OPS.perdida(p, y)) };
       }
     };
     return [[matriz('p', 'p', 1, 4, p, 'entrada', { etqC: l }), matriz('nll', 'nll(p, y)', 1, 4, ceros(4), 'salida', { etqC: l.map((s) => `y=${s}`) })], paso];
