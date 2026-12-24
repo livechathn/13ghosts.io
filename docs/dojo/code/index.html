@@ -5,86 +5,103 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#07050a">
-  <meta name="description" content="Enséñale una palabra a una máquina. Cuenta pares de letras y lee el mismo código en Python, Go, Rust y C++.">
-  <title>Dojo Code · banana · 13ghosts</title>
+  <meta name="description" content="Escribe en Go, Rust o C++ las ocho operaciones de un transformer de caracteres y entrénalo en tu navegador.">
+  <title>Dojo Code · Entrena un transformer · 13ghosts</title>
   <link rel="canonical" href="https://13ghosts.io/dojo/code/">
   <link rel="icon" href="../../assets/favicon.svg">
   <link rel="stylesheet" href="code.css">
   <script type="module" src="principal.js"></script>
 </head>
-<body data-dojo="code">
-  <div class="code-app">
-    <div id="code-stage" class="code-stage" aria-hidden="true"></div>
-    <div id="capa-letras" class="capa-letras" aria-label="Palabra en la arena"></div>
-    <div id="arena-estela" class="arena-estela" hidden aria-live="polite"></div>
-
-    <header class="code-hud">
-      <div class="hud-left">
-        <a id="link-dojos" class="hud-back" href="../" aria-label="Volver a Dojos">← Dojos</a>
-        <button id="btn-salir-portada" class="hud-back" type="button" hidden aria-label="Volver a la portada de banana">← banana</button>
-        <span id="hud-tag" class="hud-tag" hidden>Guiado</span>
-        <span id="hud-progreso" class="hud-progreso" hidden>
-          <span id="progreso-vis" aria-hidden="true"></span>
-          <span id="progreso-sr" class="sr-only"></span>
-        </span>
+<body>
+  <header class="hud">
+    <a id="volver" class="hud-back" href="../">← Dojos</a>
+    <div class="hud-der">
+      <div id="lenguajes" class="segmento" role="group" aria-label="Lenguaje">
+        <button type="button" data-lang="go">Go</button>
+        <button type="button" data-lang="rust">Rust</button>
+        <button type="button" data-lang="cpp">C++</button>
       </div>
-      <div class="hud-right">
-        <button id="btn-sonido" class="btn-hud" type="button" aria-label="Silenciar sonido">♪</button>
-        <button id="btn-idioma" class="btn-hud" type="button" aria-label="Switch to English">ES</button>
-      </div>
-    </header>
+      <button id="idioma" class="btn" type="button" aria-label="Switch to English">EN</button>
+    </div>
+  </header>
 
-    <p id="anuncio-sr" class="sr-only" aria-live="polite"></p>
+  <main>
+    <div class="cabeza">
+      <h1 id="h1">Entrena un transformer de caracteres</h1>
+      <p id="intro">Predice la siguiente letra: .tel → a. Escribes en Go, Rust o C++ las ocho operaciones que lo hacen posible, y tu código lo entrena aquí mismo.</p>
+      <noscript><p>Esta práctica necesita JavaScript. / This practice needs JavaScript.</p></noscript>
+    </div>
 
-    <main class="code-main">
-      <!-- Portada abajo, dejando «banana» flotando arriba -->
-      <section id="panel-portada" class="card-panel panel-portada">
-        <p id="portada-kicker" class="kicker">DOJO CODE · BANANA</p>
-        <h1 id="portada-titulo" class="portada-titulo">Enséñale una palabra a una máquina.</h1>
-        <div class="portada-acciones">
-          <button id="btn-jugar" class="btn-primario" type="button">Empezar</button>
-          <button id="btn-empezar-nuevo" class="btn-secundario" type="button" hidden>Empezar de nuevo</button>
+    <nav id="etapas" class="etapas" aria-label="Etapas"></nav>
+
+    <div class="columnas">
+      <section class="izq" aria-labelledby="titulo">
+        <h2 id="titulo" tabindex="-1"></h2>
+        <p id="tarea" class="tarea"></p>
+        <div id="zona-codigo">
+          <details id="python" class="python"><summary id="python-t"></summary><pre id="python-c"></pre></details>
+          <pre id="codigo" class="codigo" tabindex="0"></pre>
+          <form id="forma" autocomplete="off">
+            <label id="expr-t" for="expr"></label>
+            <input id="expr" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go" maxlength="200" aria-describedby="vars resultado">
+            <p id="vars" class="vars"></p>
+            <div class="acciones">
+              <button id="probar" class="btn fuerte" type="submit"></button>
+              <button id="siguiente" class="btn fuerte" type="button" hidden></button>
+              <button id="comparar" class="btn" type="button" hidden></button>
+              <button id="pista" class="btn liso" type="button"></button>
+              <button id="solucion" class="btn liso" type="button" hidden></button>
+            </div>
+          </form>
+          <div id="resultado" class="resultado" role="status" aria-live="polite"></div>
+          <p id="limite" class="nota"></p>
         </div>
-        <div id="avance-bar" class="avance-bar" hidden>
-          <span id="avance-nota" class="avance-nota"></span>
-          <button id="btn-borrar-avance" class="btn-link" type="button">Borrar avance</button>
-          <span id="avance-confirmar" class="avance-confirmar" hidden>
-            <button id="btn-confirmar-borrar" class="btn-link btn-peligro" type="button">Sí, borrar</button>
-            <button id="btn-cancelar-borrar" class="btn-link" type="button">Cancelar</button>
-          </span>
-        </div>
-      </section>
-
-      <!-- Panel inferior del reto (sin tapar la escena) -->
-      <section id="panel-reto" class="card-panel panel-reto" hidden>
-        <p id="frase" class="frase" role="status" aria-live="polite"></p>
-
-        <div id="zona-trabajo" class="zona-trabajo"></div>
-
-        <div id="panel-error" class="panel-error" hidden>
-          <p id="error-texto" class="error-texto"></p>
-          <div class="error-acciones">
-            <button id="btn-siguiente-paso" class="btn-primario" type="button">Siguiente paso</button>
-            <button id="btn-parecida" class="btn-secundario" type="button" hidden>Probar una parecida</button>
+        <div id="zona-archivo" hidden>
+          <h3 id="archivo-t"></h3>
+          <p id="archivo-n" class="nota"></p>
+          <pre id="archivo" class="codigo archivo" tabindex="0"></pre>
+          <div class="acciones">
+            <button id="copiar" class="btn" type="button"></button>
+            <button id="descargar" class="btn" type="button"></button>
+            <button id="borrar" class="btn liso" type="button"></button>
           </div>
         </div>
-
-        <div id="barra-accion" class="barra-accion">
-          <button id="btn-comprobar" class="btn-primario" type="button">Comprobar</button>
-        </div>
       </section>
 
-      <!-- Cierre -->
-      <section id="panel-fin" class="card-panel panel-fin" hidden>
-        <p class="kicker">DOJO CODE · BANANA</p>
-        <h2 id="fin-titulo" class="fin-titulo">Construiste tu primer modelo.</h2>
-        <p id="fin-sub" class="fin-sub"></p>
-        <div class="fin-acciones">
-          <button id="btn-seguir-fin" class="btn-primario" type="button">Seguir con otro lenguaje</button>
-          <button id="btn-otra-vez" class="btn-secundario" type="button">Jugar otra vez</button>
+      <section class="der" aria-label="Modelo">
+        <div class="mandos">
+          <button id="correr" class="btn fuerte" type="button"></button>
+          <button id="reiniciar" class="btn" type="button"></button>
+          <label class="lr"><span id="lr-t"></span>
+            <select id="lr"><option>0.05</option><option>0.2</option><option selected>0.5</option><option>2</option><option>20</option></select>
+          </label>
+          <button id="cerrar-cmp" class="btn liso" type="button" hidden></button>
         </div>
+        <p id="aviso" class="aviso" role="status"></p>
+        <div id="cifras" class="cifras"></div>
+
+        <figure class="curva">
+          <figcaption id="curva-t"></figcaption>
+          <div id="curva-l" class="leyenda"></div>
+          <div id="curva" class="lienzo"></div>
+        </figure>
+
+        <div class="nombres"><h3 id="nombres-t"></h3><p id="nombres"></p></div>
+
+        <figure class="atencion">
+          <figcaption>
+            <span id="at-t"></span>
+            <label><span id="palabra-t" class="sr-only"></span><select id="palabra"></select></label>
+            <button id="relieve" class="btn liso" type="button" aria-pressed="false"></button>
+          </figcaption>
+          <div id="matriz" class="matriz"></div>
+          <div id="escena" class="escena" hidden></div>
+          <p id="lectura" class="lectura" aria-live="polite"></p>
+          <details class="python"><summary id="tabla-t"></summary><div id="tabla" class="tabla"></div></details>
+        </figure>
+        <p id="reservado" class="nota"></p>
       </section>
-    </main>
-  </div>
+    </div>
+  </main>
 </body>
 </html>

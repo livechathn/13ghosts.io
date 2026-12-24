@@ -1,323 +1,111 @@
-/**
- * Textos bilingües ES/EN para Dojo Code («banana»).
- * Frases breves de una línea; claves alineadas con claves.md de Turing.
- * Los nombres de variables (de, sig, tabla, letras) se mantienen iguales en ambos idiomas.
- */
-
+/** Textos ES/EN. Sobrios: se da por hecho que la persona ya programa. */
 export const TEXTOS = {
   es: {
-    tituloDoc: 'Dojo Code · banana · 13ghosts',
-    kicker: 'DOJO CODE · BANANA',
-    portadaTitulo: 'Enséñale una palabra a una máquina.',
-    jugar: 'Empezar',
-    seguirEnReto: 'Seguir en el reto {n}',
-    empezarNuevo: 'Empezar de nuevo',
-    puestoDe: 'Reto {n} de {total}',
-    puestoCorto: '{n} / {total}',
-    guiado: 'Guiado',
-    calma: 'Con calma',
-    comprobar: 'Comprobar',
-    siguientePaso: 'Siguiente paso',
-    probarParecida: 'Probar una parecida',
-    dejarEscribir: 'Dejar escribir',
-    sortearTodo: 'Sortear de la bolsa',
-    verProgramaCompleto: 'Ver programa completo',
-    verSoloBucle: 'Ver solo el bucle',
-    nada: 'nada',
-    finEtiqueta: 'FIN',
-    sonidoOn: 'Silenciar sonido',
-    sonidoOff: 'Activar sonido',
-    cambiarIdioma: 'Switch to English',
-    idiomaBtn: 'ES',
-    borrarAvance: 'Borrar avance',
-    confirmarBorrar: 'Sí, borrar',
-    cancelar: 'Cancelar',
-    avanceGuardado: 'Avance guardado: reto {n} de 8.',
-    avanceCompleto: 'Partida «banana» completada.',
-    volverDojos: '← Dojos',
-    volverDojosAria: 'Volver a la portada de Dojos',
-    volverPortada: '← banana',
-    volverPortadaAria: 'Volver a la portada de banana',
-    bolsaVacia: 'Toca o arrastra fichas aquí',
-    quitarFicha: 'Quitar ficha {simbolo}',
-    agregarFicha: 'Meter ficha {simbolo} en la bolsa de {letra}',
-    bolsaDe: 'Bolsa de «{letra}»',
-
-    // Enunciados de una línea (reto 2 sin regalar la respuesta; reto 6 y códigos por hueco)
-    enunciado: {
-      1: 'Toca cada «{objetivo}» en el aire.',
-      2: '¿Qué letra sigue a cada «{objetivo}»?',
-      3: 'Deja escribir al modelo sin FIN. ¿Por qué no para?',
-      4: 'Con FIN al final, mete en la bolsa lo que sigue a «{letra}».',
-      5: 'Sortea fichas de la bolsa. ¿Qué ficha lo detiene?',
-      6: 'Pon en cada bolsa lo que sigue a esa letra. Solo la última letra añade FIN.',
-      indice: 'Completa el índice en {lang} comparando con Python.',
-      linea: 'Completa la línea en {lang} para contar «{palabra}».',
-      orden: 'Elige el bucle correcto en {lang} para «{palabra}».',
+    titulo: 'Dojo Code · Entrena un transformer · 13ghosts',
+    volver: '← Dojos', idioma: 'Switch to English', idiomaBtn: 'EN',
+    h1: 'Entrena un transformer de caracteres',
+    intro: 'Predice la siguiente letra: .tel → a. Escribes en Go, Rust o C++ las ocho operaciones que lo hacen posible, y tu código lo entrena aquí mismo.',
+    etapas: { indice: 'Matrices', escala: 'Atención', oculta: 'Máscara', peso: 'Softmax', mezcla: 'Mezcla', perdida: 'Pérdida', delta: 'Gradiente', paso: 'SGD', entrenar: 'Entrenar', depurar: 'Depurar' },
+    navEtapas: 'Etapas', lenguaje: 'Lenguaje', hecho: 'resuelta', python: 'La misma operación en Python',
+    expr: 'Expresión que falta', variables: 'En alcance', probar: 'Probar', pista: 'Pista', solucion: 'Ver solución', siguiente: 'Siguiente',
+    comparar: 'Comparar con la referencia', limite: 'Se comprueba solo la expresión: tipos del lenguaje y casos de prueba. No es el compilador completo.',
+    ok: (n) => `Correcto. ${n} casos y una pasada completa por el modelo. Desde ahora el entrenamiento usa tu expresión.`,
+    noReal: 'Pasa los casos sueltos, pero dentro del modelo da otro resultado. Revisa si depende de un tamaño concreto.',
+    tipo: 'No compila', corrida: 'Falla al ejecutar', falla: 'Primer caso que falla', esperado: 'esperado', obtenido: 'obtenido',
+    guardada: 'Tu expresión ya está en uso.',
+    nucleo: {
+      indice: ['Producto de matrices', 'Las matrices viven en un arreglo plano, por filas. b es k×m: ¿dónde está la fila p, columna j?', 'Cada fila de b ocupa m posiciones.'],
+      escala: ['Atención escalada', 'dot suma d productos y su varianza crece con d. Divide entre la raíz de d para que softmax no se sature.', 'd es entero. Go y Rust exigen convertirlo antes de sacar la raíz.'],
+      oculta: ['Máscara causal', 'Al predecir desde i, el modelo no puede ver posiciones posteriores. ¿Cuándo se bloquea j?', 'La posición i sí se ve a sí misma. En Rust, restar usize puede desbordar: compara directamente.'],
+      peso: ['Softmax estable', 'exp(1000) desborda un flotante de 64 bits. Restar el máximo de la fila no cambia el resultado y lo evita.', 'Tras restar, el mayor exponente es 0.'],
+      mezcla: ['Mezcla de valores', 'Cada posición i suma los valores de todas las j, ponderados por la atención. Es la fila i de a por la matriz v.', 'El peso es el elemento (i, j) de a; el valor es el elemento (j, c) de v.'],
+      perdida: ['Pérdida', 'La log-verosimilitud negativa: cuánto se sorprende el modelo con el símbolo correcto y.', 'Logaritmo natural. En Rust es ln(), porque log() pide una base.'],
+      delta: ['Gradiente de la pérdida', 'Deriva la pérdida respecto a cada logit. Con softmax y log casi todo se cancela.', 'Queda la probabilidad menos el objetivo t, que vale 1 en el símbolo correcto y 0 en los demás.'],
+      paso: ['Descenso de gradiente', 'El gradiente apunta hacia donde la pérdida sube. Da un paso de tamaño lr en sentido contrario.', 'Es W -= lr * G, elemento por elemento.'],
     },
-
-    // Premios de 1 segundo al acertar
-    premio: {
-      1: 'Viste cada «{objetivo}» y su hilo.',
-      2: 'La última no tiene letra siguiente.',
-      3: 'Exacto: sin marca de fin repite sin parar.',
-      4: 'Bolsa de «{letra}» lista: {resumen}.',
-      5: '¡Paró con FIN! Predecir es sortear lo contado.',
-      '5_tope': '¡Correcto! FIN detiene el modelo. Esta vez llegamos al límite de 24 pasos.',
-      '5_sinTirada': '¡Correcto! Cuando sale FIN, el modelo se detiene.',
-      6: 'Tabla completa de «{palabra}» lista.',
-      indice: 'Índice correcto en {lang}.',
-      linea: 'Tu programa en {lang} cuenta «{palabra}» bien.',
-      orden: 'Bucle correcto en {lang} para «{palabra}».',
+    trampas: {
+      columna: 'Eso recorre b por columnas. Aquí las filas van seguidas.', anchoK: 'El ancho de una fila de b es m, no k.', filaI: 'La fila de b es p. i es la fila de a.',
+      entreD: 'Divides entre d, no entre su raíz: los puntajes quedan demasiado pequeños y la atención, casi pareja.', porRaiz: 'Multiplicas por la raíz: agrandas los puntajes y softmax se satura.', sinEscala: 'Falta la escala.', raizTodo: 'La raíz es solo de d. Con dot negativo esto da NaN.',
+      diagonal: 'Bloqueas también la posición actual. La fila 0 queda sin nada que mirar y softmax da NaN.', pasado: 'Está al revés: bloqueas el pasado y dejas ver el futuro.', pasadoDiag: 'Bloqueas el pasado y la posición actual. La última fila queda vacía.', filtraUno: 'Deja ver un símbolo del futuro: justo la respuesta.', soloVecino: 'Solo bloqueas la posición siguiente; las demás del futuro quedan visibles.',
+      sinMax: 'Correcto en papel, pero desborda con puntajes de 1000: inf / inf da NaN.', alReves: 'El signo está invertido: el puntaje más bajo recibe el mayor peso.', sinExp: 'Falta la exponencial: los pesos salen negativos.', entreMax: 'Dividir entre el máximo no equivale a restarlo.',
+      transpuesta: 'Leíste a por columnas: es el elemento (j, i).', soloPropio: 'Tomas siempre el valor de i. Así cada posición solo se ve a sí misma.', suma: 'El peso multiplica al valor, no se le suma.',
+      sinSigno: 'Falta el signo: ln de una probabilidad es negativo o cero.', lineal: '1 − p casi no castiga un error seguro. El logaritmo crece sin límite.', sinLog: 'Falta el logaritmo.',
+      signo: 'El signo está invertido: el entrenamiento subiría la pérdida.', soloCorrecta: 'Eso es la derivada respecto a p, no respecto al logit.', mse: 'Sobra el factor 2: equivale a duplicar lr.',
+      sube: 'Sumas el gradiente: la pérdida sube.', sinLr: 'Falta lr.', soloPaso: 'Eso es solo el cambio; falta partir de w[i].', soloPasoNeg: 'Eso es solo el cambio; falta partir de w[i].',
     },
-
-    opciones: {
-      sin_fin: 'Nunca vio un final; solo repite los pares que contó.',
-      muy_larga: 'La palabra original tiene demasiadas letras.',
-      sin_memoria: 'El modelo olvidó la palabra original.',
+    errores: {
+      vacio: () => 'Escribe una expresión.', larga: () => 'La expresión es demasiado larga.', simbolo: (d) => `Símbolo inesperado: ${d.s}`, numero: (d) => `Número no válido: ${d.s}`,
+      falta: (d) => `Falta «${d.s}».`, esperaba: (d) => `Se esperaba «${d.s}» y apareció «${d.visto}».`, incompleta: () => 'La expresión está incompleta.', inesperado: (d) => `No se esperaba «${d.s}».`, sobra: (d) => `Sobra «${d.s}».`,
+      mezcla: (d) => `Tipos incompatibles en «${d.op}»: ${d.a} y ${d.b}. Convierte uno.`, truncada: (d) => `${d.n} no cabe en un entero.`, argumento: (d) => `El argumento debe ser ${d.quiere}, y es ${d.tiene}.`,
+      unario: (d) => `«${d.op}» no se aplica a ${d.a}.`, conversion: (d) => `No se puede convertir ${d.de} a ${d.a}.`, tipo: (d) => `Tipo no disponible aquí: ${d.s}`,
+      parentesisAs: () => 'Pon la conversión entre paréntesis: (d as f64).sqrt()', noIndexable: (d) => `${d.a} no se indexa.`, indiceTipo: (d) => `El índice debe ser entero, y es ${d.a}.`,
+      metodo: (d) => `${d.a} no tiene «${d.f}» aquí.`, logRust: () => 'En Rust, log() pide una base. El logaritmo natural es ln().', aridad: (d) => `${d.f} recibe ${d.n} argumento(s), no ${d.m}.`,
+      funcion: (d) => `Función no disponible aquí: ${d.f}`, desconocida: (d) => `No está declarada: ${d.s}`, resultado: (d) => `El resultado debe ser ${d.quiere}, y es ${d.tiene}.`,
+      rango: (d) => `Índice ${d.i} fuera de rango (longitud ${d.n}).`, desborde: () => 'Resta con desborde: usize no admite negativos.', cero: () => 'División entera entre cero.',
     },
-
-    faltaEjecutar: 'Pulsa primero para ver qué escribe el modelo.',
-    faltaElegir: 'Elige una opción antes de comprobar.',
-    errorGenerico: 'Casi. Mira la escena paso a paso.',
-    errorFaltaUno: 'Falta 1 ficha {simbolo} en la bolsa de «{de}».',
-    errorFaltaVarios: 'Faltan {n} fichas {simbolo} en la bolsa de «{de}».',
-    errorSobraUno: 'Sobra 1 ficha {simbolo} en la bolsa de «{de}».',
-    errorSobraVarios: 'Sobran {n} fichas {simbolo} en la bolsa de «{de}».',
-    errorIndiceFalta: 'Falta tocar una «{objetivo}» arriba.',
-    errorIndiceSobra: 'Tocaste una letra que no es «{objetivo}».',
-    errorPosicion: 'Mira el hilo marcado desde «{objetivo}».',
-
-    // Claves de pasos de motor/retos.js (claves.md)
-    pasos: {
-      'reto.1.leer': 'Mira cada letra de «{palabra}» y busca la «{objetivo}».',
-      'reto.1.contar': 'La «{objetivo}» aparece {veces} veces.',
-      'reto.2.mirar': 'Después de cada «{objetivo}» en «{palabra}», mira qué letra viene.',
-      'reto.2.ultima': 'La última «{objetivo}» está al final: no tiene letra siguiente.',
-      'reto.3.bucle': 'Sin marca de fin, repite lo contado: «{muestra}…».',
-      'reto.3.razon': 'En banana, sin FIN, la a lleva a n y la n vuelve a a.',
-      'reto.3.razonOtra': 'En «{palabra}», sin FIN, los pares repiten el ciclo sin ver un final.',
-      'reto.4.agregarFin': 'Pon FIN al cierre de «{palabra}» para contar cuándo termina.',
-      'reto.4.contarFila': 'Cuenta las {total} salidas de «{letra}», incluyendo FIN.',
-      'reto.5.sorteo': 'Cada paso saca una ficha al azar de la bolsa de esa letra.',
-      'reto.5.parada': 'Salió FIN y se detuvo: «{muestra}».',
-      'reto.5.tope': 'Cortamos tras 24 pasos sin que saliera FIN: «{muestra}…».',
-      'reto.5.sinTirada': 'Cuando sale FIN en el sorteo, el modelo se detiene.',
-      'reto.6.pares': 'Recorre «{palabra}» par por par y llena cada bolsa.',
-      'reto.6.ultimoFin': 'La última letra («{ultima}») siempre lleva una ficha FIN.',
-      'reto.7.comparar': 'Compara la línea resaltada en Python con su pareja en {lenguaje}.',
-      'reto.7.verificar': 'Comprueba cómo cuenta los pares de «{palabra}».',
-      'reto.8.comparar': 'Mira cómo suma Python y completa la línea en {lenguaje}.',
-      'reto.8.verificar': 'Comprueba la tabla que produce con «{palabra}».',
-    },
-
-    notas: {
-      'trad.nota.go.slices': 'Go: orden recuerda las letras y subOrden lo que sigue a cada una, en orden de aparición.',
-      'trad.nota.rust.propiedad': 'Rust: &letras[i] presta sin copiar; .clone() copia al guardar.',
-      'trad.nota.cpp.vector': 'C++: vector declara su tipo y .at() revisa límites.',
-    },
-    notaVarsCorta: '',
-
-    errCodigo: {
-      'trad.err.indice.mismo': 'El índice i lee la misma letra actual, no la siguiente.',
-      'trad.err.indice.anterior': 'El índice i - 1 mira atrás y se sale en la primera letra.',
-      'trad.err.indice.salto': 'El índice i + 2 se salta una letra y desborda al final.',
-      'trad.err.linea.sobrescribe': 'Poner = 1 borra el conteo en vez de sumar 1.',
-      'trad.err.linea.doble': 'Sumar 2 cuenta el doble cada vez que el par se repite.',
-      'trad.err.linea.invertido': 'Intercambiar de y sig cuenta el par al revés.',
-      'trad.err.linea.baseUno': 'Empezar en 1 antes de sumar 1 cuenta 2 la primera vez.',
-      'trad.err.linea.rustDesref': 'En Rust, n es referencia (&mut usize): usa *n += 1.',
-      'trad.err.linea.cppTipo': 'first es la letra (string); el conteo está en second.',
-      'trad.err.orden.desborde': 'Sin - 1, el bucle se sale al pedir i + 1.',
-      'trad.err.orden.saltaInicio': 'Empezar en 1 se salta el primer par.',
-      'trad.err.orden.sinFin': 'Restar 2 pierde el par hacia FIN.',
-      'trad.err.generico': 'Esa opción falla al compilar o cambia la tabla.',
-    },
-
-    simErrorCompilar: 'Error al compilar en línea {linea}.',
-    simErrorIndice: 'Índice fuera de rango en línea {linea}.',
-    tablaSalida: '«{palabra}» →',
-    finTitulo: 'Construiste tu primer modelo.',
-    finSub: 'Contaste pares, añadiste FIN y leíste el mismo código en otro lenguaje.',
-    finSeguir: 'Seguir con otro lenguaje',
-    finOtraVez: 'Jugar otra vez',
+    entrenar: 'Entrenar', pausar: 'Pausar', seguir: 'Seguir', reiniciar: 'Reiniciar', lr: 'Tasa (lr)', paso: 'Paso', nllEnt: 'NLL entrenamiento', nllRes: 'NLL reservados', tuyas: (n) => (n === 8 ? 'Las 8 operaciones son tuyas.' : `${n} de 8 operaciones son tuyas; las demás, de referencia.`),
+    reservado: '20 nombres nunca se usan para entrenar. Si su pérdida sube mientras la otra baja, el modelo está memorizando.',
+    azar: 'azar puro', nombres: 'Nombres que inventa', sinNombres: 'Entrena para que escriba.', roto: (n) => `Se rompió en el paso ${n}: la pérdida ya no es un número finito.`, panico: (n, m) => `Se detuvo en el paso ${n}. ${m}`,
+    atencion: 'Atención', palabra: 'Nombre', relieve: 'Relieve 3D', plano: 'Vista plana', desde: (c) => `Desde «${c}» mira a:`, bloqueado: 'futuro bloqueado', filtrado: 'futuro visible', predice: 'Siguiente símbolo', fin: 'fin', inicio: 'inicio', espacio: 'espacio', tabla: 'Ver datos en tabla', ayudaAt: 'Elige una fila.',
+    curva: 'Pérdida por paso', curvaCmp: 'Pérdida en nombres reservados', entrenamiento: 'entrenamiento', reservados: 'reservados', referencia: 'referencia', tuVersion: 'tu versión',
+    cmpNota: 'Mismos pesos iniciales y mismos lotes. Solo cambia tu expresión.', cmpAprende: 'Este error cambia lo que el modelo aprende.', cmpMetrica: 'Este error cambia el número que lees, no los pesos: ambos modelos son idénticos.', cerrarCmp: 'Cerrar comparación',
+    tEntrenar: ['Entrena con tu código', 'Pulsa Entrenar y vigila las dos pérdidas. Hacia el paso 400 los nombres reservados dejan de mejorar: detenerse ahí también es una decisión de ingeniería.', ''],
+    tDepurar: ['Encuentra la fuga', 'La pérdida de entrenamiento baja demasiado bien y los nombres reservados empeoran. Una de estas expresiones deja ver el futuro. Elígela, corrígela y prueba.', 'Mira la fila 0 de la atención: ¿qué posiciones debería ver?'],
+    depOk: 'Resuelto. La fuga daba al modelo la respuesta: por eso su pérdida de entrenamiento era tan buena.', depBien: 'Esta expresión es correcta. La fuga está en otra.', evidencia: 'Ver evidencia', elegir: 'Elegir la expresión',
+    archivo: 'Tu código', archivoNota: 'Las ocho funciones con comprobaciones, listas para compilar. No incluye el entrenador.', copiar: 'Copiar', copiado: 'Copiado', noCopia: 'No se pudo copiar', descargar: 'Descargar', borrar: 'Borrar mi avance', borrarSi: 'Confirmar borrado',
   },
-
   en: {
-    tituloDoc: 'Dojo Code · banana · 13ghosts',
-    kicker: 'DOJO CODE · BANANA',
-    portadaTitulo: 'Teach a word to a machine.',
-    jugar: 'Start',
-    seguirEnReto: 'Continue at step {n}',
-    empezarNuevo: 'Start over',
-    puestoDe: 'Challenge {n} of {total}',
-    puestoCorto: '{n} / {total}',
-    guiado: 'Guided',
-    calma: 'At your pace',
-    comprobar: 'Check',
-    siguientePaso: 'Next step',
-    probarParecida: 'Try a similar one',
-    dejarEscribir: 'Let it write',
-    sortearTodo: 'Draw from bag',
-    verProgramaCompleto: 'Show full program',
-    verSoloBucle: 'Focus on loop',
-    nada: 'nothing',
-    finEtiqueta: 'END',
-    sonidoOn: 'Mute sound',
-    sonidoOff: 'Enable sound',
-    cambiarIdioma: 'Cambiar a español',
-    idiomaBtn: 'EN',
-    borrarAvance: 'Reset progress',
-    confirmarBorrar: 'Yes, reset',
-    cancelar: 'Cancel',
-    avanceGuardado: 'Progress saved: challenge {n} of 8.',
-    avanceCompleto: '"banana" run completed.',
-    volverDojos: '← Dojos',
-    volverDojosAria: 'Back to Dojos home',
-    volverPortada: '← banana',
-    volverPortadaAria: 'Back to banana home',
-    bolsaVacia: 'Tap or drag tokens here',
-    quitarFicha: 'Remove {simbolo} token',
-    agregarFicha: 'Drop {simbolo} into {letra} bag',
-    bolsaDe: 'Bag for "{letra}"',
-
-    enunciado: {
-      1: 'Tap every "{objetivo}" in the air.',
-      2: 'What letter follows each "{objetivo}"?',
-      3: 'Let the model write without END. Why won’t it stop?',
-      4: 'With END at the end, drop what follows "{letra}" into the bag.',
-      5: 'Draw tokens from the bag. Which token stops it?',
-      6: 'Put what follows each letter in its bag. Only the last letter adds END.',
-      indice: 'Complete the index in {lang} by comparing with Python.',
-      linea: 'Complete the line in {lang} to count "{palabra}".',
-      orden: 'Pick the right loop in {lang} for "{palabra}".',
+    titulo: 'Dojo Code · Train a transformer · 13ghosts',
+    volver: '← Dojos', idioma: 'Cambiar a español', idiomaBtn: 'ES',
+    h1: 'Train a character transformer',
+    intro: 'Predict the next letter: .tel → a. You write the eight operations behind it in Go, Rust or C++, and your code trains it right here.',
+    etapas: { indice: 'Matrices', escala: 'Attention', oculta: 'Mask', peso: 'Softmax', mezcla: 'Mix', perdida: 'Loss', delta: 'Gradient', paso: 'SGD', entrenar: 'Train', depurar: 'Debug' },
+    navEtapas: 'Stages', lenguaje: 'Language', hecho: 'solved', python: 'The same operation in Python',
+    expr: 'Missing expression', variables: 'In scope', probar: 'Test', pista: 'Hint', solucion: 'Show solution', siguiente: 'Next',
+    comparar: 'Compare with reference', limite: 'Only the expression is checked: language types and test cases. This is not the full compiler.',
+    ok: (n) => `Correct. ${n} cases and one full pass through the model. Training now uses your expression.`,
+    noReal: 'It passes the isolated cases but gives a different result inside the model. Check whether it depends on one particular size.',
+    tipo: 'Does not compile', corrida: 'Fails at run time', falla: 'First failing case', esperado: 'expected', obtenido: 'got',
+    guardada: 'Your expression is already in use.',
+    nucleo: {
+      indice: ['Matrix product', 'Matrices live in a flat, row-major array. b is k×m: where is row p, column j?', 'Each row of b takes m slots.'],
+      escala: ['Scaled attention', 'dot adds d products, so its variance grows with d. Divide by the square root of d to keep softmax from saturating.', 'd is an integer. Go and Rust need a conversion before the square root.'],
+      oculta: ['Causal mask', 'When predicting from i, the model cannot see later positions. When is j blocked?', 'Position i does see itself. In Rust, subtracting usize can overflow: compare directly.'],
+      peso: ['Stable softmax', 'exp(1000) overflows a 64-bit float. Subtracting the row maximum leaves the result unchanged and avoids it.', 'After subtracting, the largest exponent is 0.'],
+      mezcla: ['Mixing values', 'Each position i adds up the values of every j, weighted by attention. It is row i of a times matrix v.', 'The weight is element (i, j) of a; the value is element (j, c) of v.'],
+      perdida: ['Loss', 'Negative log-likelihood: how surprised the model is by the correct symbol y.', 'Natural logarithm. In Rust it is ln(), because log() takes a base.'],
+      delta: ['Loss gradient', 'Differentiate the loss with respect to each logit. With softmax and log, almost everything cancels.', 'What remains is the probability minus the target t, which is 1 for the correct symbol and 0 elsewhere.'],
+      paso: ['Gradient descent', 'The gradient points where the loss goes up. Take a step of size lr the other way.', 'It is W -= lr * G, element by element.'],
     },
-
-    premio: {
-      1: 'Spotted every "{objetivo}" and its thread.',
-      2: 'The last one has no next letter.',
-      3: 'Right: without an end mark it loops forever.',
-      4: 'Bag for "{letra}" ready: {resumen}.',
-      5: 'Stopped with END! Predicting is drawing from counts.',
-      '5_tope': 'Correct! END stops the model. This time we reached the 24-step limit.',
-      '5_sinTirada': 'Correct! When END is drawn, the model stops.',
-      6: 'Full table for "{palabra}" ready.',
-      indice: 'Correct index in {lang}.',
-      linea: 'Your {lang} code counts "{palabra}" right.',
-      orden: 'Correct loop in {lang} for "{palabra}".',
+    trampas: {
+      columna: 'That walks b by columns. Here rows are contiguous.', anchoK: 'A row of b is m wide, not k.', filaI: 'The row of b is p. i is the row of a.',
+      entreD: 'You divide by d, not its square root: scores end up too small and attention nearly uniform.', porRaiz: 'You multiply by the root: scores grow and softmax saturates.', sinEscala: 'The scaling is missing.', raizTodo: 'The root applies to d only. With a negative dot this gives NaN.',
+      diagonal: 'You also block the current position. Row 0 has nothing left to look at and softmax gives NaN.', pasado: 'It is reversed: you block the past and expose the future.', pasadoDiag: 'You block the past and the current position. The last row is left empty.', filtraUno: 'It exposes one future symbol: exactly the answer.', soloVecino: 'You block only the next position; the rest of the future stays visible.',
+      sinMax: 'Correct on paper, but it overflows with scores of 1000: inf / inf gives NaN.', alReves: 'The sign is flipped: the lowest score gets the largest weight.', sinExp: 'The exponential is missing: weights come out negative.', entreMax: 'Dividing by the maximum is not the same as subtracting it.',
+      transpuesta: 'You read a by columns: that is element (j, i).', soloPropio: 'You always take the value of i. Each position then sees only itself.', suma: 'The weight multiplies the value; it is not added.',
+      sinSigno: 'The sign is missing: ln of a probability is negative or zero.', lineal: '1 − p barely punishes a confident mistake. The logarithm grows without bound.', sinLog: 'The logarithm is missing.',
+      signo: 'The sign is flipped: training would raise the loss.', soloCorrecta: 'That is the derivative with respect to p, not the logit.', mse: 'The factor 2 is extra: it is the same as doubling lr.',
+      sube: 'You add the gradient: the loss goes up.', sinLr: 'lr is missing.', soloPaso: 'That is only the change; start from w[i].', soloPasoNeg: 'That is only the change; start from w[i].',
     },
-
-    opciones: {
-      sin_fin: 'It never saw an end; it only repeats the pairs it counted.',
-      muy_larga: 'The original word has too many letters.',
-      sin_memoria: 'The model forgot the original word.',
+    errores: {
+      vacio: () => 'Write an expression.', larga: () => 'The expression is too long.', simbolo: (d) => `Unexpected symbol: ${d.s}`, numero: (d) => `Invalid number: ${d.s}`,
+      falta: (d) => `Missing “${d.s}”.`, esperaba: (d) => `Expected “${d.s}” but found “${d.visto}”.`, incompleta: () => 'The expression is incomplete.', inesperado: (d) => `Unexpected “${d.s}”.`, sobra: (d) => `Extra “${d.s}”.`,
+      mezcla: (d) => `Mismatched types in “${d.op}”: ${d.a} and ${d.b}. Convert one of them.`, truncada: (d) => `${d.n} does not fit in an integer.`, argumento: (d) => `The argument must be ${d.quiere}, but it is ${d.tiene}.`,
+      unario: (d) => `“${d.op}” does not apply to ${d.a}.`, conversion: (d) => `Cannot convert ${d.de} to ${d.a}.`, tipo: (d) => `Type not available here: ${d.s}`,
+      parentesisAs: () => 'Wrap the cast in parentheses: (d as f64).sqrt()', noIndexable: (d) => `${d.a} cannot be indexed.`, indiceTipo: (d) => `The index must be an integer, but it is ${d.a}.`,
+      metodo: (d) => `${d.a} has no “${d.f}” here.`, logRust: () => 'In Rust, log() takes a base. The natural logarithm is ln().', aridad: (d) => `${d.f} takes ${d.n} argument(s), not ${d.m}.`,
+      funcion: (d) => `Function not available here: ${d.f}`, desconocida: (d) => `Not declared: ${d.s}`, resultado: (d) => `The result must be ${d.quiere}, but it is ${d.tiene}.`,
+      rango: (d) => `Index ${d.i} out of range (length ${d.n}).`, desborde: () => 'Subtraction overflow: usize cannot be negative.', cero: () => 'Integer division by zero.',
     },
-
-    faltaEjecutar: 'Tap first to watch what the model writes.',
-    faltaElegir: 'Pick an option before checking.',
-    errorGenerico: 'Almost. Let’s check the scene step by step.',
-    errorFaltaUno: 'Missing 1 {simbolo} token in the "{de}" bag.',
-    errorFaltaVarios: 'Missing {n} {simbolo} tokens in the "{de}" bag.',
-    errorSobraUno: '1 extra {simbolo} token in the "{de}" bag.',
-    errorSobraVarios: '{n} extra {simbolo} tokens in the "{de}" bag.',
-    errorIndiceFalta: 'You missed an "{objetivo}" above.',
-    errorIndiceSobra: 'You tapped a letter that is not "{objetivo}".',
-    errorPosicion: 'Look at the highlighted thread from "{objetivo}".',
-
-    pasos: {
-      'reto.1.leer': 'Look through "{palabra}" and spot every "{objetivo}".',
-      'reto.1.contar': '"{objetivo}" appears {veces} times.',
-      'reto.2.mirar': 'After each "{objetivo}" in "{palabra}", look at the next letter.',
-      'reto.2.ultima': 'The last "{objetivo}" is at the end: there is no next letter.',
-      'reto.3.bucle': 'Without an end marker, it repeats what it counted: "{muestra}…".',
-      'reto.3.razon': 'In banana, without END, a leads to n and n leads back to a.',
-      'reto.3.razonOtra': 'In "{palabra}", without END, the pairs loop without seeing a stop marker.',
-      'reto.4.agregarFin': 'Put END after "{palabra}" so the table counts when to stop.',
-      'reto.4.contarFila': 'Count all {total} transitions from "{letra}", including END.',
-      'reto.5.sorteo': 'Each step draws a random token from that letter’s bag.',
-      'reto.5.parada': 'END came up and it stopped: "{muestra}".',
-      'reto.5.tope': 'Cut off after 24 steps without drawing END: "{muestra}…".',
-      'reto.5.sinTirada': 'When END is drawn, the model stops.',
-      'reto.6.pares': 'Walk "{palabra}" pair by pair and fill each bag.',
-      'reto.6.ultimoFin': 'The last letter ("{ultima}") always adds an END token.',
-      'reto.7.comparar': 'Compare the highlighted Python line with its match in {lenguaje}.',
-      'reto.7.verificar': 'Check how it counts the pairs of "{palabra}".',
-      'reto.8.comparar': 'See how Python adds to tabla and complete the line in {lenguaje}.',
-      'reto.8.verificar': 'Check the table it outputs for "{palabra}".',
-    },
-
-    notas: {
-      'trad.nota.go.slices': 'Go: orden tracks letters and subOrden what follows each, in order of appearance. (de = current, sig = next, tabla = counts)',
-      'trad.nota.rust.propiedad': 'Rust: &letras[i] borrows without copying; .clone() stores a copy. (de = current, sig = next, tabla = counts)',
-      'trad.nota.cpp.vector': 'C++: vector declares exact types and .at() checks bounds. (de = current, sig = next, tabla = counts)',
-    },
-    notaVarsCorta: 'de = current, sig = next, tabla = counts',
-
-    errCodigo: {
-      'trad.err.indice.mismo': 'Index i reads the current letter again, not the next one.',
-      'trad.err.indice.anterior': 'Index i - 1 looks backward and goes out of bounds at start.',
-      'trad.err.indice.salto': 'Index i + 2 skips a letter and overflows at the end.',
-      'trad.err.linea.sobrescribe': 'Setting = 1 overwrites the count instead of adding 1.',
-      'trad.err.linea.doble': 'Adding 2 double-counts every repeated pair.',
-      'trad.err.linea.invertido': 'Swapping de and sig counts the pair backward.',
-      'trad.err.linea.baseUno': 'Starting from 1 before adding 1 counts 2 the first time.',
-      'trad.err.linea.rustDesref': 'In Rust, n is a reference (&mut usize): use *n += 1.',
-      'trad.err.linea.cppTipo': 'first is the letter (string); the count is in second.',
-      'trad.err.orden.desborde': 'Without - 1, the loop overflows on i + 1.',
-      'trad.err.orden.saltaInicio': 'Starting at 1 skips the first pair.',
-      'trad.err.orden.sinFin': 'Subtracting 2 drops the pair into END.',
-      'trad.err.generico': 'That option fails to compile or changes the table.',
-    },
-
-    simErrorCompilar: 'Compile error on line {linea}.',
-    simErrorIndice: 'Index out of bounds on line {linea}.',
-    tablaSalida: '"{palabra}" →',
-    finTitulo: 'You built your first model.',
-    finSub: 'You counted pairs, added END, and read the same algorithm in another language.',
-    finSeguir: 'Continue with another language',
-    finOtraVez: 'Play again',
+    entrenar: 'Train', pausar: 'Pause', seguir: 'Resume', reiniciar: 'Reset', lr: 'Rate (lr)', paso: 'Step', nllEnt: 'Training NLL', nllRes: 'Held-out NLL', tuyas: (n) => (n === 8 ? 'All 8 operations are yours.' : `${n} of 8 operations are yours; the rest are the reference.`),
+    reservado: '20 names are never used for training. If their loss rises while the other falls, the model is memorizing.',
+    azar: 'pure chance', nombres: 'Names it makes up', sinNombres: 'Train it so it can write.', roto: (n) => `It broke at step ${n}: the loss is no longer a finite number.`, panico: (n, m) => `It stopped at step ${n}. ${m}`,
+    atencion: 'Attention', palabra: 'Name', relieve: '3D relief', plano: 'Flat view', desde: (c) => `From “${c}” it looks at:`, bloqueado: 'future blocked', filtrado: 'future visible', predice: 'Next symbol', fin: 'end', inicio: 'start', espacio: 'space', tabla: 'Show data as a table', ayudaAt: 'Pick a row.',
+    curva: 'Loss per step', curvaCmp: 'Loss on held-out names', entrenamiento: 'training', reservados: 'held-out', referencia: 'reference', tuVersion: 'your version',
+    cmpNota: 'Same initial weights, same batches. Only your expression changes.', cmpAprende: 'This mistake changes what the model learns.', cmpMetrica: 'This mistake changes the number you read, not the weights: both models are identical.', cerrarCmp: 'Close comparison',
+    tEntrenar: ['Train with your code', 'Press Train and watch both losses. Around step 400 the held-out names stop improving: stopping there is an engineering decision too.', ''],
+    tDepurar: ['Find the leak', 'Training loss drops too well while held-out names get worse. One of these expressions exposes the future. Pick it, fix it and test.', 'Look at row 0 of the attention: which positions should it see?'],
+    depOk: 'Solved. The leak handed the model the answer, which is why its training loss looked so good.', depBien: 'This expression is correct. The leak is in another one.', evidencia: 'Show evidence', elegir: 'Pick the expression',
+    archivo: 'Your code', archivoNota: 'All eight functions with checks, ready to compile. The trainer is not included.', copiar: 'Copy', copiado: 'Copied', noCopia: 'Could not copy', descargar: 'Download', borrar: 'Clear my progress', borrarSi: 'Confirm clearing',
   },
 };
-
-export function interpolar(tpl, datos = {}) {
-  return String(tpl || '').replace(/\{([a-zA-Z0-9_]+)\}/g, (_, k) =>
-    Object.prototype.hasOwnProperty.call(datos, k) ? String(datos[k]) : `{${k}}`,
-  );
-}
-
-export function formatearPremioReto4(letra, fila, lang = 'es', finChar = '\u0003') {
-  const t = TEXTOS[lang] || TEXTOS.es;
-  const entradas = Object.entries(fila || {});
-  const partes = entradas.map(([sim, n]) => {
-    const etiq = sim === finChar ? t.finEtiqueta : (lang === 'en' ? `"${sim}"` : `«${sim}»`);
-    return lang === 'en' ? `${n} of ${etiq}` : `${n} de ${etiq}`;
-  });
-  const conj = lang === 'en' ? ' and ' : ' y ';
-  const resumen = partes.length > 1
-    ? `${partes.slice(0, -1).join(', ')}${conj}${partes[partes.length - 1]}`
-    : (partes[0] || '');
-  return interpolar(t.premio[4], { letra, resumen });
-}
-
-export function textoPasoReto5(genResultado, lang = 'es') {
-  const t = TEXTOS[lang] || TEXTOS.es;
-  if (!genResultado) return t.pasos['reto.5.sinTirada'];
-  if (genResultado.paro === 'fin') {
-    return interpolar(t.pasos['reto.5.parada'], { muestra: genResultado.texto });
-  }
-  return interpolar(t.pasos['reto.5.tope'], { muestra: genResultado.texto });
-}
-
-export function textoPremioReto5(genResultado, lang = 'es') {
-  const t = TEXTOS[lang] || TEXTOS.es;
-  if (!genResultado) return t.premio['5_sinTirada'];
-  if (genResultado.paro === 'fin') return t.premio[5];
-  return t.premio['5_tope'];
-}
-
-export function notaLenguajeCodigo(comentarioClave, { lang = 'es', esMovil = false, programaCompleto = false } = {}) {
-  const t = TEXTOS[lang] || TEXTOS.es;
-  if (!comentarioClave || !t.notas[comentarioClave]) return '';
-  if (!esMovil || programaCompleto) return t.notas[comentarioClave];
-  return t.notaVarsCorta || '';
-}
