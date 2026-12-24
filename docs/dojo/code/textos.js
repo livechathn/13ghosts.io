@@ -1,0 +1,230 @@
+/**
+ * Textos bilingües ES/EN para Dojo Code («banana»).
+ * Toda frase visible vive aquí; nada escrito a mano en la lógica.
+ */
+
+export const TEXTOS = {
+  es: {
+    tituloDoc: 'Dojo Code · banana · 13ghosts',
+    kicker: 'DOJO CODE · BANANA',
+    portadaTitulo: '¿Cómo sabe una IA cuándo parar?',
+    portadaSub: 'En un minuto contarás pares de letras en «banana», construirás un modelo diminuto y leerás el mismo código en Python, Go, Rust y C++.',
+    jugar: 'Empezar',
+    continuar: 'Seguir',
+    puestoDe: 'Reto {n} de {total}',
+    puestoCorto: '{n} / {total}',
+    guiado: 'Guiado',
+    calma: 'Con calma',
+    comprobar: 'Comprobar',
+    siguientePaso: 'Siguiente paso',
+    probarParecida: 'Probar una parecida',
+    dejarEscribir: 'Dejar escribir',
+    sortearFicha: 'Sacar ficha',
+    sortearTodo: 'Escribir hasta parar',
+    correrPrograma: 'Correr en «{palabra}»',
+    nada: 'nada',
+    finEtiqueta: 'FIN',
+    sonidoOn: 'Silenciar sonido',
+    sonidoOff: 'Activar sonido',
+    cambiarIdioma: 'Switch to English',
+    idiomaBtn: 'ES',
+    borrarAvance: 'Borrar avance',
+    confirmarBorrar: 'Sí, borrar',
+    cancelar: 'Cancelar',
+    avanceGuardado: 'Avance guardado hasta el reto {n} de 8.',
+    avanceCompleto: 'Partida «banana» completada.',
+    volverDojos: '← Dojos',
+
+    // Enunciados por puesto
+    enunciado: {
+      1: 'Toca cada «{letra}» en «{palabra}».',
+      2: '¿Qué letra sigue después de cada «{letra}» en «{palabra}»? La última no tiene siguiente.',
+      3: 'Deja escribir al modelo sin marca FIN. Mira el corte a los 24 pasos: ¿por qué no para?',
+      4: 'Ahora añadimos FIN al final de «{palabra}». Completa las fichas que salen de «{letra}».',
+      5: 'Saca fichas al azar de la bolsa y deja que el modelo escriba. ¿Por qué ahora sí para?',
+      6: 'Tu turno con «{palabra}»: llena su tabla completa de pares con FIN.',
+      7: 'Mismo conteo en Python y {lang}. Toca una línea para ver su pareja y completa el índice.',
+      8: 'Completa la línea en {lang} para que cuente los pares de «{palabra}» sin error.',
+      9: 'Elige el bucle correcto en {lang} para recorrer todos los pares de «{palabra}».',
+    },
+
+    // Opciones conceptuales (puestos 3 y 5)
+    opciones: {
+      'sin-fin-falta-marca': 'Porque después de «a» solo cuenta «n» y después de «n» solo «a»: nunca vio un final.',
+      'sin-fin-muy-larga': 'Porque la palabra original tiene demasiadas letras.',
+      'sin-fin-azar': 'Porque el generador siempre escribe 24 letras fijas.',
+      'con-fin-ficha': 'Porque la ficha FIN está en la bolsa y, al salir en el sorteo, detiene la escritura.',
+      'con-fin-limite': 'Porque el programa borra la palabra después de tres pasos.',
+      'con-fin-memoria': 'Porque recuerda cuántas letras tenía la palabra original.',
+    },
+
+    // Feedback y errores
+    acierto: 'Bien visto.',
+    aciertoGenerado: '¡Paró con FIN en {pasos} pasos! Resultado: «{texto}».',
+    corteTope: 'Corte visible a los {tope} pasos: «{texto}…». No paró solo.',
+    faltaEjecutar: 'Primero deja que el modelo escriba para ver qué pasa.',
+    faltaElegir: 'Elige una opción antes de comprobar.',
+    errorGenerico: 'Casi. Revisemos paso a paso.',
+    errorPar: 'Revisa el par {de} → {a}: tiene {dado}, debería tener {esperado}.',
+    errorParExtra: 'Sobra una ficha en {de} → {a}: ese par no aparece en la palabra.',
+    errorIndiceFalta: 'Falta marcar una «{letra}» en la palabra.',
+    errorIndiceSobra: 'Marcaste una letra que no es «{letra}».',
+    errorPosicion: 'Mira la posición marcada después de «{letra}».',
+
+    // Pasos de revisión guiada al fallar
+    pasos: {
+      'paso.tocar.1': 'En «{palabra}» la letra «{letra}» aparece {total} veces.',
+      'paso.tocar.2': 'Está en las posiciones: {posiciones}.',
+      'paso.sigue.1': 'Mira la letra justo a la derecha de cada «{letra}» en «{palabra}».',
+      'paso.sigue.2': 'Si «{letra}» está al final de la palabra, después no hay nada.',
+      'paso.sinfin.1': 'Sin FIN, el modelo solo aprendió pares dentro de «{palabra}».',
+      'paso.sinfin.2': 'Al repetirse el ciclo sin salida, solo se detiene al llegar al corte de {tope} pasos.',
+      'paso.fichas.1': 'Con FIN al final de «{palabra}», la última letra apunta a FIN.',
+      'paso.fichas.2': 'Cuenta cada símbolo que aparece justo después de «{letra}».',
+      'paso.sortear.1': 'Cada vez que toca sortear, saca una ficha proporcional a lo que contó.',
+      'paso.sortear.2': 'Cuando sale la ficha FIN, el modelo termina de escribir.',
+      'paso.tabla.1': '«{palabra}» con FIN tiene exactamente {nPares} pares seguidos.',
+      'paso.tabla.2': 'Recuerda que la última letra («{ultima}») siempre aporta una ficha FIN.',
+      'paso.codigo.1': 'Compara la línea resaltada en Python con su equivalente en {lenguaje}.',
+      'paso.codigo.2': 'El bucle toma la letra actual en i y la siguiente en i + 1 para «{palabra}».',
+    },
+
+    // Explicaciones por opción equivocada en código
+    errCodigo: {
+      'err.idx.mismo': 'Con i tomarías la misma letra dos veces, no la siguiente.',
+      'err.idx.anterior': 'Con i - 1 mirarías hacia atrás y en i = 0 te saldrías del inicio.',
+      'err.idx.fuera': 'La longitud total está fuera del último índice válido.',
+      'err.lin.invertido': 'Invertir (a, de) cuenta los pares al revés y rompe el modelo.',
+      'err.lin.repetido': 'Pasar (de, de) ignora la letra siguiente.',
+      'err.lin.corte': 'Hacer return dentro del bucle corta en la primera letra.',
+      'err.ord.fuera': 'Si llegas hasta el último índice, i + 1 se sale del arreglo.',
+      'err.ord.faltaPrimera': 'Empezar en 1 se salta el primer par de la palabra.',
+    },
+
+    // Notas breves por lenguaje
+    notas: {
+      'nota.go.slices': 'En Go, []Fila es un slice: append devuelve el nuevo slice.',
+      'nota.rust.propiedad': 'En Rust, &mut tabla presta la tabla para modificarla sin ceder su propiedad.',
+      'nota.cpp.vector': 'En C++, std::vector guarda los elementos contiguos y size_t evita índices negativos.',
+    },
+
+    // Cierre
+    finTitulo: 'Construiste tu primer modelo.',
+    finSub: 'Contaste pares, añadiste FIN para que sepa parar y leíste el mismo algoritmo en otro lenguaje.',
+    finSeguir: 'Seguir con otro lenguaje',
+    finOtraVez: 'Jugar otra vez',
+    modeloBolsa: 'Bolsa de «{letra}»',
+    tablaSalida: 'Tabla contada para «{palabra}»',
+  },
+  en: {
+    tituloDoc: 'Dojo Code · banana · 13ghosts',
+    kicker: 'DOJO CODE · BANANA',
+    portadaTitulo: 'How does an AI know when to stop?',
+    portadaSub: 'In one minute you will count letter pairs in "banana", build a tiny model, and read the exact same code in Python, Go, Rust, and C++.',
+    jugar: 'Start',
+    continuar: 'Continue',
+    puestoDe: 'Challenge {n} of {total}',
+    puestoCorto: '{n} / {total}',
+    guiado: 'Guided',
+    calma: 'At your pace',
+    comprobar: 'Check',
+    siguientePaso: 'Next step',
+    probarParecida: 'Try a similar one',
+    dejarEscribir: 'Let it write',
+    sortearFicha: 'Draw a token',
+    sortearTodo: 'Write until stop',
+    correrPrograma: 'Run on "{palabra}"',
+    nada: 'nothing',
+    finEtiqueta: 'END',
+    sonidoOn: 'Mute sound',
+    sonidoOff: 'Enable sound',
+    cambiarIdioma: 'Cambiar a español',
+    idiomaBtn: 'EN',
+    borrarAvance: 'Reset progress',
+    confirmarBorrar: 'Yes, reset',
+    cancelar: 'Cancel',
+    avanceGuardado: 'Progress saved up to challenge {n} of 8.',
+    avanceCompleto: '"banana" run completed.',
+    volverDojos: '← Dojos',
+
+    enunciado: {
+      1: 'Tap every "{letra}" in "{palabra}".',
+      2: 'What letter comes after each "{letra}" in "{palabra}"? The last one has none.',
+      3: 'Let the model write without an END mark. Notice the 24-step cutoff: why does it never stop?',
+      4: 'Now we add END after "{palabra}". Fill in the tokens that follow "{letra}".',
+      5: 'Draw random tokens from the bag and let the model write. Why can it stop now?',
+      6: 'Your turn with "{palabra}": fill its full pair table with END.',
+      7: 'Same count in Python and {lang}. Tap any line to highlight its twin, then fill the index.',
+      8: 'Complete the line in {lang} so it counts the pairs of "{palabra}" accurately.',
+      9: 'Pick the right loop in {lang} to walk every pair of "{palabra}".',
+    },
+
+    opciones: {
+      'sin-fin-falta-marca': 'Because after "a" it only counted "n" and after "n" only "a": it never saw an end.',
+      'sin-fin-muy-larga': 'Because the original word has too many letters.',
+      'sin-fin-azar': 'Because the generator always prints 24 fixed letters.',
+      'con-fin-ficha': 'Because the END token is in the bag, and drawing it stops generation.',
+      'con-fin-limite': 'Because the program erases the word after three steps.',
+      'con-fin-memoria': 'Because it remembers the length of the original word.',
+    },
+
+    acierto: 'Nice catch.',
+    aciertoGenerado: 'Stopped with END in {pasos} steps! Output: "{texto}".',
+    corteTope: 'Visible cutoff at {tope} steps: "{texto}…". It never stopped on its own.',
+    faltaEjecutar: 'Let the model write first to see what happens.',
+    faltaElegir: 'Pick an option before checking.',
+    errorGenerico: 'Almost. Let’s walk through it step by step.',
+    errorPar: 'Check pair {de} → {a}: you have {dado}, it should be {esperado}.',
+    errorParExtra: 'Extra token in {de} → {a}: that pair does not appear in the word.',
+    errorIndiceFalta: 'You missed an "{letra}" in the word.',
+    errorIndiceSobra: 'You tapped a letter that is not "{letra}".',
+    errorPosicion: 'Check the highlighted slot after "{letra}".',
+
+    pasos: {
+      'paso.tocar.1': 'In "{palabra}", the letter "{letra}" appears {total} times.',
+      'paso.tocar.2': 'Its positions are: {posiciones}.',
+      'paso.sigue.1': 'Look at the letter right after each "{letra}" in "{palabra}".',
+      'paso.sigue.2': 'When "{letra}" is at the end of the word, nothing follows it.',
+      'paso.sinfin.1': 'Without END, the model only learned pairs inside "{palabra}".',
+      'paso.sinfin.2': 'Trapped in a loop, it only stops when the {tope}-step cutoff triggers.',
+      'paso.fichas.1': 'With END at the end of "{palabra}", the last letter points to END.',
+      'paso.fichas.2': 'Count every symbol that appears right after "{letra}".',
+      'paso.sortear.1': 'Each step draws a token proportional to what was counted.',
+      'paso.sortear.2': 'When the END token is drawn, the model stops writing.',
+      'paso.tabla.1': '"{palabra}" with END has exactly {nPares} consecutive pairs.',
+      'paso.tabla.2': 'Remember the last letter ("{ultima}") always adds one END token.',
+      'paso.codigo.1': 'Compare the highlighted Python line with its twin in {lenguaje}.',
+      'paso.codigo.2': 'The loop reads the current letter at i and the next one at i + 1 for "{palabra}".',
+    },
+
+    errCodigo: {
+      'err.idx.mismo': 'Using i picks the same letter twice instead of the next one.',
+      'err.idx.anterior': 'Using i - 1 looks backwards and goes out of bounds at i = 0.',
+      'err.idx.fuera': 'The total length is past the last valid index.',
+      'err.lin.invertido': 'Swapping (a, de) counts pairs backwards and breaks the model.',
+      'err.lin.repetido': 'Passing (de, de) ignores the next letter.',
+      'err.lin.corte': 'Returning inside the loop stops after the very first letter.',
+      'err.ord.fuera': 'Going up to the last index makes i + 1 step out of bounds.',
+      'err.ord.faltaPrimera': 'Starting at 1 skips the first pair of the word.',
+    },
+
+    notas: {
+      'nota.go.slices': 'In Go, []Fila is a slice: append returns the updated slice.',
+      'nota.rust.propiedad': 'In Rust, &mut tabla borrows the table mutably without moving ownership.',
+      'nota.cpp.vector': 'In C++, std::vector stores items contiguously and size_t prevents negative indices.',
+    },
+
+    finTitulo: 'You built your first model.',
+    finSub: 'You counted pairs, added END so it knows when to stop, and read the same algorithm in another language.',
+    finSeguir: 'Continue with another language',
+    finOtraVez: 'Play again',
+    modeloBolsa: 'Bag for "{letra}"',
+    tablaSalida: 'Counted table for "{palabra}"',
+  },
+};
+
+export function interpolar(tpl, datos = {}) {
+  return String(tpl || '').replace(/\{([a-zA-Z0-9_]+)\}/g, (_, k) =>
+    Object.prototype.hasOwnProperty.call(datos, k) ? String(datos[k]) : `{${k}}`,
+  );
+}
