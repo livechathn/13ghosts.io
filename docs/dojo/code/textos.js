@@ -63,6 +63,8 @@ export const TEXTOS = {
       3: 'Exacto: sin marca de fin repite sin parar.',
       4: 'Bolsa de «{letra}» lista: {resumen}.',
       5: '¡Paró con FIN! Predecir es sortear lo contado.',
+      '5_tope': '¡Correcto! FIN detiene el modelo. Esta vez llegamos al límite de 24 pasos.',
+      '5_sinTirada': '¡Correcto! Cuando sale FIN, el modelo se detiene.',
       6: 'Tabla completa de «{palabra}» lista.',
       indice: 'Índice correcto en {lang}.',
       linea: 'Tu programa en {lang} cuenta «{palabra}» bien.',
@@ -197,6 +199,8 @@ export const TEXTOS = {
       3: 'Right: without an end mark it loops forever.',
       4: 'Bag for "{letra}" ready: {resumen}.',
       5: 'Stopped with END! Predicting is drawing from counts.',
+      '5_tope': 'Correct! END stops the model. This time we reached the 24-step limit.',
+      '5_sinTirada': 'Correct! When END is drawn, the model stops.',
       6: 'Full table for "{palabra}" ready.',
       indice: 'Correct index in {lang}.',
       linea: 'Your {lang} code counts "{palabra}" right.',
@@ -302,6 +306,13 @@ export function textoPasoReto5(genResultado, lang = 'es') {
     return interpolar(t.pasos['reto.5.parada'], { muestra: genResultado.texto });
   }
   return interpolar(t.pasos['reto.5.tope'], { muestra: genResultado.texto });
+}
+
+export function textoPremioReto5(genResultado, lang = 'es') {
+  const t = TEXTOS[lang] || TEXTOS.es;
+  if (!genResultado) return t.premio['5_sinTirada'];
+  if (genResultado.paro === 'fin') return t.premio[5];
+  return t.premio['5_tope'];
 }
 
 export function notaLenguajeCodigo(comentarioClave, { lang = 'es', esMovil = false, programaCompleto = false } = {}) {

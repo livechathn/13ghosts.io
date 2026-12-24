@@ -9,7 +9,7 @@ import { crearSonido } from '../../docs/dojo/comun/sonido.js';
 import { FIN, pares, contar, probabilidades, generar } from '../../docs/dojo/code/motor/pares.js';
 import { reto, parecido, comprobar } from '../../docs/dojo/code/motor/retos.js';
 import { LENGUAJES, TRADUCCIONES, armar, formatearTabla, simular } from '../../docs/dojo/code/motor/traducciones.js';
-import { TEXTOS, interpolar, formatearPremioReto4, textoPasoReto5, notaLenguajeCodigo } from '../../docs/dojo/code/textos.js';
+import { TEXTOS, interpolar, formatearPremioReto4, textoPasoReto5, textoPremioReto5, notaLenguajeCodigo } from '../../docs/dojo/code/textos.js';
 import { leerAvance, registrarAvance, puestoParaReanudar } from '../../docs/dojo/code/motor/avance.js';
 
 test('pares y contar: banana con y sin FIN mantiene orden de aparición y cuentas exactas', () => {
@@ -204,6 +204,16 @@ test('traducciones V2 de Turing: foco 1-indexed válido, simular() detecta fallo
   assert.equal(textoPasoReto5(null, 'en').includes('banana'), false);
   const r5SinPreMuestra = reto(5, crearRng(1), 'es', 'go');
   assert.equal(r5SinPreMuestra.datos.muestra, undefined, 'Reto 5 no debe pre-sortear una muestra distinta antes de jugar');
+
+  // Premio del reto 5 según genResultado real: paro 'fin', paro 'tope' (semilla 291) y sin tirada
+  const genTope291 = generar(contar('banana', { fin: true }), 'b', crearRng(291), { tope: 24 });
+  assert.equal(genTope291.paro, 'tope');
+  assert.equal(textoPremioReto5({ texto: 'bana', paro: 'fin' }, 'es'), '¡Paró con FIN! Predecir es sortear lo contado.');
+  assert.equal(textoPremioReto5({ texto: 'bana', paro: 'fin' }, 'en'), 'Stopped with END! Predicting is drawing from counts.');
+  assert.equal(textoPremioReto5(genTope291, 'es'), '¡Correcto! FIN detiene el modelo. Esta vez llegamos al límite de 24 pasos.');
+  assert.equal(textoPremioReto5(genTope291, 'en'), 'Correct! END stops the model. This time we reached the 24-step limit.');
+  assert.equal(textoPremioReto5(null, 'es'), '¡Correcto! Cuando sale FIN, el modelo se detiene.');
+  assert.equal(textoPremioReto5(null, 'en'), 'Correct! When END is drawn, the model stops.');
 
   // Nota de lenguaje en vista corta móvil vs programa completo vs escritorio (Go, Rust, C++ en ES y EN)
   for (const clave of ['trad.nota.go.slices', 'trad.nota.rust.propiedad', 'trad.nota.cpp.vector']) {

@@ -13,7 +13,7 @@ import { FIN, generar, contar } from './motor/pares.js';
 import { reto, parecido, comprobar } from './motor/retos.js';
 import { TRADUCCIONES, formatearTabla, simular } from './motor/traducciones.js';
 import { leerAvance, registrarAvance, borrarAvance, tieneAvance, puestoParaReanudar } from './motor/avance.js';
-import { TEXTOS, interpolar, formatearPremioReto4, textoPasoReto5, notaLenguajeCodigo } from './textos.js';
+import { TEXTOS, interpolar, formatearPremioReto4, textoPasoReto5, textoPremioReto5, notaLenguajeCodigo } from './textos.js';
 import { montarSimpleCode } from './arena/simple.js';
 
 const LENGUAJES_DESTINO = ['go', 'rust', 'cpp'];
@@ -990,6 +990,8 @@ function manejarComprobar() {
   let msgPremio;
   if (retoActual.tipo === 'fila_fin') {
     msgPremio = formatearPremioReto4(retoActual.datos.letra, retoActual.respuesta, idioma, FIN);
+  } else if (retoActual.tipo === 'sortear_fin') {
+    msgPremio = textoPremioReto5(genResultado, idioma);
   } else {
     const clavePremio = retoActual.tipo === 'codigo_hueco' ? (retoActual.datos?.hueco || 'linea') : puesto;
     msgPremio = interpolar(t.premio[clavePremio] || t.premio.linea, {
