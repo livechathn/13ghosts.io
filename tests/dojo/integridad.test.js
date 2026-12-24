@@ -94,6 +94,8 @@ test('portada /dojo/ y /academy/ pública cumplen estructura, noindex, cero URLs
   assert.match(hubHtml, /rel="canonical"\s+href="https:\/\/13ghosts\.io\/dojo\/"/);
   assert.match(hubHtml, /href="\.\/math\/"/);
   assert.match(hubHtml, /id="btn-idioma"/);
+  assert.match(hubHtml, /langBtn:\s*'ES'[\s\S]*langAria:\s*'Switch to English'/);
+  assert.match(hubHtml, /langBtn:\s*'EN'[\s\S]*langAria:\s*'Cambiar a español'/);
   assert.equal(/próximamente|coming soon/i.test(hubHtml), false, '/dojo/ no debe anunciar dojos futuros');
   const hubSinPropia = hubHtml.replace(/https:\/\/13ghosts\.io\/[^\s"'<>]+/g, '');
   assert.equal(/https?:\/\//i.test(hubSinPropia), false, 'URL externa prohibida en docs/dojo/index.html');
