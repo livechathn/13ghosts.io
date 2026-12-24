@@ -56,7 +56,7 @@ export const TEXTOS = {
     recorrido: {
       x: 'Cada símbolo se vuelve un vector de 24 números: qué es y dónde está.', q: 'q: qué busca cada posición.', k: 'key: qué ofrece cada posición.', v: 'v: el valor que entrega si la miran.',
       s: 'Cada q se compara con cada key: una tabla de afinidades.', m: 'La máscara cierra el futuro.', a: 'Softmax convierte cada fila en pesos que suman 1.', z: 'Cada posición mezcla los valores que mira.', h: 'La mezcla se suma al vector original.',
-      p: 'De cada vector salen 29 probabilidades: el siguiente símbolo.', nll: 'La pérdida mide la sorpresa ante el símbolo correcto.', dz: 'El gradiente dice cuánto corregir cada probabilidad.', vuelta: 'La corrección regresa por el mismo camino y SGD ajusta los pesos.',
+      p: 'De cada vector salen 29 probabilidades: el siguiente símbolo.', nll: 'La pérdida mide la sorpresa ante el símbolo correcto.', dz: 'dz mide cómo cambia la pérdida al variar cada logit.', vuelta: 'Esquema del regreso del gradiente. SGD usa los gradientes para ajustar los pesos.',
     },
     archivo: 'Tu código', archivoNota: 'Las ocho funciones con comprobaciones, listas para compilar. No incluye el entrenador.', copiar: 'Copiar', copiado: 'Copiado', noCopia: 'No se pudo copiar', descargar: 'Descargar', borrar: 'Borrar mi avance', borrarSi: 'Confirmar borrado',
   },
@@ -116,7 +116,7 @@ export const TEXTOS = {
     recorrido: {
       x: 'Each symbol becomes a vector of 24 numbers: what it is and where it sits.', q: 'q: what each position is looking for.', k: 'key: what each position offers.', v: 'v: the value it hands over when looked at.',
       s: 'Every q is compared with every key: a table of affinities.', m: 'The mask closes off the future.', a: 'Softmax turns each row into weights that add up to 1.', z: 'Each position mixes the values it looks at.', h: 'The mix is added to the original vector.',
-      p: 'Each vector yields 29 probabilities: the next symbol.', nll: 'The loss measures the surprise at the correct symbol.', dz: 'The gradient says how much to correct each probability.', vuelta: 'The correction travels back along the same path and SGD adjusts the weights.',
+      p: 'Each vector yields 29 probabilities: the next symbol.', nll: 'The loss measures the surprise at the correct symbol.', dz: 'dz measures how the loss changes with each logit.', vuelta: 'Gradient flow (schematic). SGD uses gradients to update weights.',
     },
     archivo: 'Your code', archivoNota: 'All eight functions with checks, ready to compile. The trainer is not included.', copiar: 'Copy', copiado: 'Copied', noCopia: 'Could not copy', descargar: 'Download', borrar: 'Clear my progress', borrarSi: 'Confirm clearing',
   },

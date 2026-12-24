@@ -30,7 +30,7 @@ export function crearReproductor({ caja, barra, boton, atras, adelante, alCambia
   }
   function cuadro(t) {
     if (!andando) return;
-    pos = Math.min(total(), pos + Math.min(100, t - antes) / durPaso);
+    pos = Math.min(total(), pos + Math.max(0, Math.min(100, t - antes)) / durPaso);
     antes = t;
     if (pos >= total()) andando = false;
     pintar();

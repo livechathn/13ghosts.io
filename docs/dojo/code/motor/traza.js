@@ -20,6 +20,19 @@ const matriz = (id, nombre, filas, cols, valores, rol = 'entrada', extra = {}) =
 const ceros = (n) => new Array(n).fill(0);
 const lineaCon = (codigo, marca) => codigo.split('\n').findIndex((l) => l.includes(marca));
 
+/** Vigila arreglos y anota qué celdas lee de verdad la expresión. */
+function espia(arreglos) {
+  const vistas = new Map();
+  const v = Object.fromEntries(Object.entries(arreglos).map(([m, a]) => [m, new Proxy(a, {
+    get(o, k) {
+      if (typeof k === 'string' && /^\d+$/.test(k)) vistas.set(`${m}.${k}`, { m, k: Number(k) });
+      return Reflect.get(o, k);
+    },
+  })]));
+  return { ...v, leidas: () => { const l = [...vistas.values()]; vistas.clear(); return l; } };
+}
+const origen = (lee, a, defecto) => (lee.length === 1 ? `${lee[0].m}[${lee[0].k}] = ${fmt(a[lee[0].k])}` : defecto);
+
 const Q = [1, 0, 2, 1, 0, 1, 1, 0, 2, 1, 0, 1];
 const K = [1, 1, 0, 1, 0, 2, 1, 0, 1, 0, 1, 2];
 const LETRAS = ['t', 'e', 'l'];
@@ -81,10 +94,12 @@ const GUIONES = {
     const paso = function* () {
       const p = [];
       let suma = 0;
+      const e = espia({ x });
       for (let j = 0; j < x.length; j++) {
-        p.push(op(x, j, max));
+        p.push(op(e.x, j, max));
         suma += p[j];
-        yield { linea: hueco, vars: { j, max, sum: suma }, lee: [{ m: 'x', k: j }], escribe: [{ m: 'p', k: j, valor: p[j] }], texto: `${fmt(x[j])} → ${fmt(p[j])}`, bien: cerca(p[j], OPS.peso(x, j, max)) };
+        const lee = e.leidas();
+        yield { linea: hueco, vars: { j, max, sum: suma }, lee, escribe: [{ m: 'p', k: j, valor: p[j] }], texto: `${origen(lee, x, `j=${j}`)} → ${fmt(p[j])}`, bien: true }; // peso sin normalizar: aún no se juzga
       }
       for (let j = 0; j < x.length; j++) {
         const v = p[j] / suma;
@@ -99,13 +114,15 @@ const GUIONES = {
     const a = [1, 0, 0, 0.3, 0.7, 0, 0.1, 0.6, 0.3];
     const v = [2, 0, -1, 1, 0, 3];
     const z = ceros(n * d);
+    const e = espia({ a, v });
     const paso = function* () {
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let c = 0; c < d; c++) {
-        const r = op(a, v, i, j, c, n, d);
+        const r = op(e.a, e.v, i, j, c, n, d);
+        const lee = e.leidas();
         const k = i * d + c;
         const antes = z[k];
         z[k] += r;
-        yield { linea: hueco, vars: { i, j, c }, lee: [{ m: 'a', k: i * n + j }, { m: 'v', k: j * d + c }], escribe: [{ m: 'z', k, valor: z[k] }], texto: `z[${k}] = ${fmt(antes)} + ${fmt(r)} = ${fmt(z[k])}`, bien: cerca(r, OPS.mezcla(a, v, i, j, c, n, d)) };
+        yield { linea: hueco, vars: { i, j, c }, lee, escribe: [{ m: 'z', k, valor: z[k] }], texto: `z[${k}] = ${fmt(antes)} + ${fmt(r)} = ${fmt(z[k])}`, bien: cerca(r, OPS.mezcla(a, v, i, j, c, n, d)) };
       }
     };
     return [[matriz('a', 'a', n, n, a, 'entrada', { etqF: LETRAS, etqC: LETRAS }), matriz('v', 'v', n, d, v, 'entrada', { etqF: LETRAS }), matriz('z', 'z', n, d, ceros(n * d), 'salida', { etqF: LETRAS })], paso];
@@ -114,10 +131,12 @@ const GUIONES = {
   perdida(op, hueco) {
     const l = ['a', 'e', 'i', 'o'];
     const p = [0.7, 0.2, 0.09, 0.01];
+    const e = espia({ p });
     const paso = function* () {
       for (let y = 0; y < p.length; y++) {
-        const v = op(p, y);
-        yield { linea: hueco, vars: { y }, lee: [{ m: 'p', k: y }], escribe: [{ m: 'nll', k: y, valor: v }], texto: `p[${y}] = ${fmt(p[y])} → ${fmt(v)}`, bien: cerca(v, OPS.perdida(p, y)) };
+        const v = op(e.p, y);
+        const lee = e.leidas();
+        yield { linea: hueco, vars: { y }, lee, escribe: [{ m: 'nll', k: y, valor: v }], texto: `y=${y}: ${origen(lee, p, 'nll')} → ${fmt(v)}`, bien: cerca(v, OPS.perdida(p, y)) };
       }
     };
     return [[matriz('p', 'p', 1, 4, p, 'entrada', { etqC: l }), matriz('nll', 'nll(p, y)', 1, 4, ceros(4), 'salida', { etqC: l.map((s) => `y=${s}`) })], paso];
@@ -127,11 +146,15 @@ const GUIONES = {
     const l = ['a', 'e', 'i', 'o'];
     const p = [0.5, 0.3, 0.15, 0.05];
     const y = 1;
+    const e = espia({ p });
     const paso = function* () {
       for (let j = 0; j < p.length; j++) {
         const t = j === y ? 1 : 0;
-        const v = op(p, j, t, y);
-        yield { linea: hueco, vars: { j, y, t }, lee: [{ m: 'p', k: j }, { m: 't', k: j }], escribe: [{ m: 'dz', k: j, valor: v }], texto: `dz[${j}] = ${fmt(v)}`, bien: cerca(v, OPS.delta(p, j, t)) };
+        const v = op(e.p, j, t, y);
+        const lee = e.leidas();
+        // t es un número suelto: se ilumina solo si cambiarlo cambia el resultado.
+        if (!cerca(v, op(p, j, t + 1, y))) lee.push({ m: 't', k: j });
+        yield { linea: hueco, vars: { j, y, t }, lee, escribe: [{ m: 'dz', k: j, valor: v }], texto: `dz[${j}] = ${fmt(v)}`, bien: cerca(v, OPS.delta(p, j, t)) };
       }
     };
     return [[matriz('p', 'p', 1, 4, p, 'entrada', { etqC: l }), matriz('t', 't', 1, 4, [0, 1, 0, 0], 'entrada', { etqC: l }), matriz('dz', 'dz', 1, 4, ceros(4), 'salida', { etqC: l })], paso];
@@ -141,13 +164,15 @@ const GUIONES = {
     const w = [1, -2, 0.5, 1.5];
     const g = [2, -1, 0, -3];
     const lr = 0.5;
+    const e = espia({ w, g });
     const paso = function* () {
       for (let i = 0; i < w.length; i++) {
         const antes = w[i];
-        const v = op(w, g, i, lr);
+        const v = op(e.w, e.g, i, lr);
+        const lee = e.leidas();
         const bien = cerca(v, OPS.paso(w, g, i, lr));
         w[i] = v;
-        yield { linea: hueco, vars: { i, lr }, lee: [{ m: 'w', k: i }, { m: 'g', k: i }], escribe: [{ m: 'w', k: i, valor: v }], texto: `w[${i}]: ${fmt(antes)} → ${fmt(v)}`, bien };
+        yield { linea: hueco, vars: { i, lr }, lee, escribe: [{ m: 'w', k: i, valor: v }], texto: `w[${i}]: ${fmt(antes)} → ${fmt(v)}`, bien };
       }
     };
     return [[matriz('g', 'g', 1, 4, g), matriz('w', 'w', 1, 4, w.slice(), 'salida')], paso];

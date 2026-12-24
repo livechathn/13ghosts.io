@@ -374,7 +374,8 @@ function ponerAnimacion(arrancar = false) {
     pelicula.poner(monta, { dur: 1500, arrancar, repetir: () => pelicula.remontar() });
   } else {
     $('sitio-op').append($('anim'));
-    const op = salida?.op || (salida ? null : ops[leng][etapa]) || (salida?.previa ? ops[leng][etapa] : null);
+    // Solo es «tuya» si es exactamente lo que está escrito; con un borrador sin probar, la referencia.
+    const op = salida?.op || (borrador[etapa] === undefined ? ops[leng][etapa] : null);
     suya = Boolean(op);
     traza = crearTraza(etapa, op || OPS[etapa], leng);
     const mia = traza;
@@ -508,13 +509,14 @@ $('forma').addEventListener('submit', (e) => {
   }
   pintarResultado();
   pintarEtapas();
-  if (etapa !== 'depurar' && salida.op) ponerAnimacion(true);
+  if (etapa !== 'depurar') ponerAnimacion(Boolean(salida.op));
   if (salida.ok && etapa !== 'depurar') $('siguiente').focus({ preventScroll: true });
 });
 $('expr').addEventListener('input', () => {
   if (etapa === 'depurar') depExpr[depSel] = $('expr').value; else borrador[etapa] = $('expr').value;
   if (salida) { salida = null; pintarResultado(); }
   pintarCodigo();
+  if (suya && etapa !== 'depurar') ponerAnimacion();
 });
 $('codigo').addEventListener('click', (e) => {
   const id = e.target.dataset?.dep;
@@ -530,6 +532,7 @@ $('solucion').addEventListener('click', () => {
   borrador[etapa] = porId(etapa).solucion[leng];
   salida = null;
   pintarLeccion();
+  ponerAnimacion();
   $('expr').focus();
 });
 $('comparar').addEventListener('click', () => {

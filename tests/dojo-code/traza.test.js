@@ -45,3 +45,23 @@ test('el recorrido completo usa el modelo real y encadena etapas existentes', ()
   for (const e of r.etapas) { assert.ok(e.desde.every((d) => vistos.has(d)), e.id); assert.equal(e.valores.length, e.filas * e.cols); vistos.add(e.id); }
   assert.deepEqual(new Set(r.etapas.map((e) => e.nucleo).filter(Boolean)), new Set(NUCLEOS.map((n) => n.id).filter((x) => x !== 'paso')));
 });
+
+test('la traza muestra lo que la expresión lee de verdad', () => {
+  const con = (id, s) => crearTraza(id, probar(porId(id), 'go', s).op, 'go');
+  const lee = (t, i) => t.pasos[i].lee.map((c) => `${c.m}${c.k}`).sort().join();
+  const p = con('perdida', '-math.Log(p[0])');
+  assert.equal(lee(p, 1), 'p0');
+  assert.match(p.pasos[1].texto, /p\[0\] = 0\.7 → 0\.357/);
+  assert.ok(!p.pasos[1].bien);
+  assert.equal(lee(con('mezcla', 'a[j*n+i] * v[j*d+c]'), 2), 'a3,v2');
+  assert.equal(lee(con('paso', 'lr*g[i]'), 1), 'g1');
+  assert.equal(lee(con('delta', 'p[j]'), 0), 'p0');
+  for (const [id, i, c] of [['perdida', 2, 'p2'], ['peso', 1, 'x1'], ['mezcla', 5, 'a2,v5'], ['delta', 1, 'p1,t1'], ['paso', 3, 'g3,w3']]) assert.equal(lee(con(id, porId(id).solucion.go), i), c, id);
+});
+
+test('softmax: una constante común no es un error; una fila distinta sí', () => {
+  const con = (s) => { const r = probar(porId('peso'), 'go', s); return [r.ok, crearTraza('peso', r.op, 'go').pasos.filter((p) => !p.bien).length]; };
+  assert.deepEqual(con('2.0 * math.Exp(x[j] - max)'), [true, 0]);
+  const [ok, malos] = con('math.Exp(max - x[j])');
+  assert.ok(!ok && malos > 0);
+});
