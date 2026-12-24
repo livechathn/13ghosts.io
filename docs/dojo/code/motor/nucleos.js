@@ -478,7 +478,7 @@ export function probar(nucleo, lang, src) {
     } catch (e) {
       if (!e.clave) throw e;
       // −ln 0: los demás dan infinito y Python lanza ValueError. Es la misma respuesta.
-      if (e.clave === 'dominio' && esperado === Infinity) continue;
+      if (lang === 'python' && nucleo.id === 'perdida' && esperado === Infinity && e.clave === 'dominio' && e.datos.f === 'math.log' && e.datos.x === 0) continue;
       return { ok: false, error: { clave: e.clave, datos: e.datos, pos: e.pos }, contra: { v, esperado }, op: nucleo.aOp(f) };
     }
     if (!igual(esperado, obtenido)) {

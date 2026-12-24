@@ -43,15 +43,19 @@ function lexico(src, LEX) {
 
 const F1 = { sqrt: Math.sqrt, exp: Math.exp, ln: Math.log, abs: Math.abs };
 const F2 = { pow: Math.pow, max: Math.max, min: Math.min };
+/** En Rust, max y min ignoran un NaN. */
+const sinNaN = (fn) => (a, b) => (Number.isNaN(a) ? b : Number.isNaN(b) ? a : fn(a, b));
+const RUST2 = { max: sinNaN(F2.max), min: sinNaN(F2.min) };
 const FUNCIONES = {
   go: { 'math.Sqrt': F1.sqrt, 'math.Exp': F1.exp, 'math.Log': F1.ln, 'math.Abs': F1.abs, 'math.Pow': F2.pow, 'math.Max': F2.max, 'math.Min': F2.min },
-  rust: { 'f64::sqrt': F1.sqrt, 'f64::exp': F1.exp, 'f64::ln': F1.ln, 'f64::abs': F1.abs, 'f64::powf': F2.pow, 'f64::max': F2.max, 'f64::min': F2.min },
+  rust: { 'f64::sqrt': F1.sqrt, 'f64::exp': F1.exp, 'f64::ln': F1.ln, 'f64::abs': F1.abs, 'f64::powf': F2.pow, 'f64::max': RUST2.max, 'f64::min': RUST2.min },
   get python() { return PY; },
   cpp: { sqrt: F1.sqrt, exp: F1.exp, log: F1.ln, abs: F1.abs, fabs: F1.abs, pow: F2.pow, max: F2.max, min: F2.min },
   java: { 'Math.sqrt': F1.sqrt, 'Math.exp': F1.exp, 'Math.log': F1.ln, 'Math.pow': F2.pow },
 };
 /** Sobrecargas numéricas de java.lang.Math: devuelven int si todos los argumentos son int. */
 const aIntJava = (x) => (Number.isNaN(x) ? 0 : Math.max(-(2 ** 31), Math.min(2 ** 31 - 1, Math.trunc(x))));
+const SIN_VARIABLES = new Proxy({}, { get() { throw new Error('variable'); } });
 const JAVA_NUM = { 'Math.abs': F1.abs, 'Math.max': F2.max, 'Math.min': F2.min };
 /** Donde los demás dan inf o NaN, Python se detiene con una excepción. */
 const PY = {
@@ -80,7 +84,7 @@ function divmodPy(x, y) {
 /** max y sum son funciones de Python: allí las variables se llaman top y total. */
 const ALIAS = { max: 'top', sum: 'total' };
 export const nombreVar = (lang, v) => (lang === 'python' && Object.hasOwn(ALIAS, v) ? ALIAS[v] : v);
-const METODOS_RUST = { sqrt: F1.sqrt, exp: F1.exp, ln: F1.ln, abs: F1.abs, powf: F2.pow, max: F2.max, min: F2.min };
+const METODOS_RUST = { sqrt: F1.sqrt, exp: F1.exp, ln: F1.ln, abs: F1.abs, powf: F2.pow, ...RUST2 };
 const CASTS = {
   go: { float64: 'float', int: 'int' },
   rust: { f64: 'float', usize: 'int' },
@@ -156,6 +160,12 @@ export function compilar(src, lang, vars, espera) {
   }
 
   function binaria(op, a, b, pos) {
+    const e = operar(op, a, b, pos);
+    if (!esInt(e.t)) return e;
+    const { f } = e;
+    return { t: e.t, f: (v) => exacto(f(v), pos) };
+  }
+  function operar(op, a, b, pos) {
     const f = a.f;
     const g = b.f;
     if (op === '&&' || op === '||') {
@@ -169,7 +179,13 @@ export function compilar(src, lang, vars, espera) {
       if (op === '/') return { t: 'float', f: (v) => f(v) / nz(v) };
       if (op === '//') return { t: tipo, f: (v) => divmodPy(f(v), nz(v))[0] };
       if (op === '%') return { t: tipo, f: (v) => divmodPy(f(v), nz(v))[1] };
-      return { t: tipo, f: (v) => potenciaPy(Number(f(v)), Number(g(v))) };
+      const pot = (v) => potenciaPy(Number(f(v)), Number(g(v)));
+      if (!esInt(tipo)) return { t: tipo, f: pot };
+      // int ** int es int, salvo con exponente negativo: entonces es float, aunque valga 1.0.
+      let y = null;
+      try { y = Number(g(SIN_VARIABLES)); } catch { /* depende de variables: se decide al ejecutar */ }
+      if (y !== null) return { t: y < 0 ? 'float' : 'int', f: pot };
+      return { t: 'int', f: (v) => (Number(g(v)) < 0 ? falla('expNegativo', {}, pos) : pot(v)) };
     }
     switch (op) {
       case '<': return { t: 'bool', f: (v) => f(v) < g(v) };
@@ -257,8 +273,15 @@ export function compilar(src, lang, vars, espera) {
   function convertir(e, a, pos) {
     if (!esNum(e.t) && !(flojo && e.t === 'bool')) falla('conversion', { a: N(a), de: N(e.t) }, pos);
     const f = e.f;
+    if (lang === 'go' && a === 'int' && e.t === 'cfloat' && !Number.isInteger(f({}))) falla('truncada', { n: f({}) }, pos);
     if (a !== 'int' || esInt(e.t)) return { t: a, f: (v) => Number(f(v)) };
-    return { t: 'int', f: (v) => (lang === 'rust' ? Math.max(0, Math.trunc(f(v))) : lang === 'java' ? aIntJava(f(v)) : Math.trunc(f(v))) };
+    return { t: 'int', f: (v) => {
+      const x = f(v);
+      if (lang === 'java') return aIntJava(x);
+      if (lang === 'rust') return Number.isNaN(x) ? 0 : exacto(Math.max(0, Math.trunc(x)), pos);
+      if (enPy && !Number.isFinite(x)) falla('dominio', { f: 'int', x }, pos);
+      return exacto(Math.trunc(x), pos);
+    } };
   }
 
   function conAs() {
@@ -340,15 +363,28 @@ export function compilar(src, lang, vars, espera) {
     }
   }
 
+  /** «.Exp» tras math o Math; sin nombre, la expresión está incompleta. */
+  function miembro() {
+    if (!come('.')) return '';
+    if (t[i].k !== 'id') falla(t[i].k === 'fin' ? 'incompleta' : 'inesperado', { s: t[i].v }, t[i].pos);
+    return `.${t[i++].v}`;
+  }
+
+  /** Enteros fuera de lo que la lección calcula con exactitud: se dice, no se aproxima. */
+  const TOPE = lang === 'java' || lang === 'cpp' ? 2 ** 31 - 1 : Number.MAX_SAFE_INTEGER;
+  const exacto = (x, pos) => (Math.abs(x) <= TOPE ? x : falla('enteroGrande', { n: TOPE }, pos));
+
   function primario() {
     const k = t[i++];
     if (k.k === 'num') {
       const real = /[.eE]/.test(k.v) || k.suf !== '';
       if (enPy && /^0\d/.test(k.v) && !real) falla('numero', { s: k.v }, k.pos);
+      if (!real && /^0\d/.test(k.v) && lang !== 'rust' && !enPy) falla('octal', { s: k.v }, k.pos);
+      if (/^[fF]$/.test(k.suf) && (lang === 'java' || lang === 'cpp')) falla('float32', { s: k.v + k.suf }, k.pos);
+      if (!real) exacto(Number(k.v), k.pos);
       if (k.suf) {
         const ok = (lang === 'rust' && /f64/.test(k.suf))
-          || (lang === 'cpp' && /^[fF]$/.test(k.suf))
-          || (lang === 'java' && /^[fFdD]$/.test(k.suf));
+          || (lang === 'java' && /^[dD]$/.test(k.suf));
         if (!ok) falla('numero', { s: k.v + k.suf }, k.pos);
       }
       const n = Number(k.v);
@@ -361,7 +397,7 @@ export function compilar(src, lang, vars, espera) {
         if (['and', 'or', 'not', 'if', 'else'].includes(n)) falla('inesperado', { s: n }, k.pos);
         const real = Object.keys(vars).find((x) => nombreVar(lang, x) === n);
         if (real && !es('(')) return { t: vars[real], f: (v) => v[real] };
-        if (n === 'math' && es('.')) { i++; n += `.${t[i++].v}`; }
+        if (n === 'math') n += miembro();
         if (es('(') && de(PY_NUM, n)) {
           const a = argumentos();
           if (n === 'abs' ? a.length !== 1 : a.length < 2) falla('aridad', { f: n, n: n === 'abs' ? 1 : 2, m: a.length }, k.pos);
@@ -371,8 +407,8 @@ export function compilar(src, lang, vars, espera) {
         }
       }
       if (!enPy && de(vars, n) && !es('(')) return { t: vars[n], f: (v) => v[n] };
-      if (lang === 'go' && n === 'math' && es('.')) { i++; n += `.${t[i++].v}`; }
-      if (lang === 'java' && n === 'Math' && es('.')) { i++; n += `.${t[i++].v}`; }
+      if (lang === 'go' && n === 'math') n += miembro();
+      if (lang === 'java' && n === 'Math') n += miembro();
       if (lang === 'cpp') n = n.replace(/^std::/, '');
       if (es('(')) {
         if (de(CASTS[lang], n) && lang !== 'rust' && lang !== 'java') {
