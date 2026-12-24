@@ -90,7 +90,7 @@ const GUIONES = {
   peso(op, hueco, codigo) {
     const x = [1, 3, 2, -Infinity];
     const max = 3;
-    const norma = Math.max(lineaCon(codigo, '/= sum'), hueco);
+    const norma = Math.max(codigo.split('\n').findIndex((l) => /\/= (sum|total)/.test(l)), hueco);
     const paso = function* () {
       const p = [];
       let suma = 0;

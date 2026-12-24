@@ -4,7 +4,7 @@ import { NUCLEOS, porId, probar } from '../../docs/dojo/code/motor/nucleos.js';
 import { OPS } from '../../docs/dojo/code/motor/modelo.js';
 import { crearTraza, crearRecorrido, modeloDePrueba } from '../../docs/dojo/code/motor/traza.js';
 
-const LANGS = ['go', 'rust', 'cpp'];
+const LANGS = ['go', 'rust', 'cpp', 'python'];
 const final = (t, m) => { const v = [...t.matrices.find((x) => x.id === m).valores]; for (const p of t.pasos) for (const e of p.escribe) if (e.m === m) v[e.k] = e.valor; return v; };
 
 test('las 24 trazas correctas son coherentes y marcan la línea del hueco', () => {

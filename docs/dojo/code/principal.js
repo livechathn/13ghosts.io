@@ -2,7 +2,7 @@
 import { crearRng } from '../comun/azar.js';
 import { detectarIdiomaInicial, guardarIdioma } from '../comun/foco.js';
 import { NUCLEOS, porId, probar, archivo, DEPURAR } from './motor/nucleos.js';
-import { NOMBRES } from './motor/expr.js';
+import { NOMBRES, nombreVar } from './motor/expr.js';
 import { OPS, V, D, adelante, crearEntrenamiento, ejemplo, escribir, nllReservada, softmax } from './motor/modelo.js';
 import { SIMBOLOS } from './motor/corpus.js';
 import { TEXTOS } from './textos.js';
@@ -22,18 +22,18 @@ const SEMILLA = 13;
 /* ---------- Estado ---------- */
 let idioma = detectarIdiomaInicial();
 let leng = 'go';
-let expr = { go: {}, rust: {}, cpp: {} };
+let expr = { go: {}, rust: {}, cpp: {}, python: {} };
 let depurado = false;
 try {
   const g = JSON.parse(localStorage.getItem(CLAVE) || '{}');
-  if (['go', 'rust', 'cpp'].includes(g.leng)) leng = g.leng;
+  if (['go', 'rust', 'cpp', 'python'].includes(g.leng)) leng = g.leng;
   for (const l in expr) for (const n of NUCLEOS) if (typeof g.expr?.[l]?.[n.id] === 'string') expr[l][n.id] = g.expr[l][n.id].slice(0, 200);
   depurado = g.depurado === true;
 } catch { /* sin almacenamiento */ }
 const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify({ leng, expr, depurado })); } catch { /* sin almacenamiento */ } };
 
 /** Operaciones de la persona que ya pasan, por lenguaje. Se vuelven a comprobar al cargar. */
-const ops = { go: {}, rust: {}, cpp: {} };
+const ops = { go: {}, rust: {}, cpp: {}, python: {} };
 for (const l in expr) for (const id in expr[l]) {
   const r = probar(porId(id), l, expr[l][id]);
   if (r.ok) ops[l][id] = r.op;
@@ -403,7 +403,7 @@ function pintarResultado() {
     if (r.contra) {
       if (!r.error) R.append(parrafo(x.falla, r.trampa ? '' : 'mal'));
       const pre = document.createElement('pre');
-      const vars = Object.entries(r.contra.v).map(([k, v]) => `${k} = ${mostrar(v)}`).join('   ');
+      const vars = Object.entries(r.contra.v).map(([k, v]) => `${nombreVar(leng, k)} = ${mostrar(v)}`).join('   ');
       pre.textContent = `${vars}\n${x.esperado}  ${mostrar(r.contra.esperado)}${'obtenido' in r.contra ? `\n${x.obtenido}  ${mostrar(r.contra.obtenido)}` : ''}`;
       R.append(pre);
     } else if (r.error && r.error.pos > 0) {
@@ -431,15 +431,13 @@ function pintarLeccion() {
   $('tarea').textContent = tarea;
   $('zona-codigo').hidden = etapa === 'entrenar';
   $('zona-archivo').hidden = etapa !== 'entrenar';
-  $('python').hidden = etapa === 'depurar';
   if (etapa === 'entrenar') {
     $('archivo').textContent = archivo(leng, Object.fromEntries(Object.keys(ops[leng]).map((id) => [id, expr[leng][id]])));
   } else {
-    if (n) $('python-c').textContent = n.python;
     $('forma').hidden = etapa === 'depurar' && !n;
     $('expr-t').textContent = etapa === 'depurar' && n ? x.etapas[n.id] : x.expr;
     $('expr').value = etapa === 'depurar' ? (depExpr[depSel] ?? '') : borrador[etapa] ?? expr[leng][etapa] ?? '';
-    $('vars').textContent = n ? `${x.variables}: ${Object.entries(n.vars).map(([k, v]) => `${k} ${NOMBRES[leng][v]}`).join(' · ')}` : '';
+    $('vars').textContent = n ? `${x.variables}: ${Object.entries(n.vars).map(([k, v]) => `${nombreVar(leng, k)} ${NOMBRES[leng][v]}`).join(' · ')}` : '';
     pintarCodigo();
     pintarResultado();
   }
@@ -471,7 +469,7 @@ function ponerIdioma() {
   const x = t();
   document.documentElement.lang = idioma;
   document.title = x.titulo;
-  for (const [id, k] of [['volver', 'volver'], ['idioma', 'idiomaBtn'], ['h1', 'h1'], ['intro', 'intro'], ['python-t', 'python'], ['probar', 'probar'], ['pista', 'pista'], ['solucion', 'solucion'], ['siguiente', 'siguiente'],
+  for (const [id, k] of [['volver', 'volver'], ['idioma', 'idiomaBtn'], ['h1', 'h1'], ['intro', 'intro'], ['probar', 'probar'], ['pista', 'pista'], ['solucion', 'solucion'], ['siguiente', 'siguiente'],
     ['limite', 'limite'], ['archivo-t', 'archivo'], ['archivo-n', 'archivoNota'], ['copiar', 'copiar'], ['descargar', 'descargar'], ['borrar', 'borrar'], ['reiniciar', 'reiniciar'], ['lr-t', 'lr'],
     ['cerrar-cmp', 'cerrarCmp'], ['at-t', 'atencion'], ['palabra-t', 'palabra'], ['tabla-t', 'tabla'], ['reservado', 'reservado']]) $(id).textContent = x[k];
   $('idioma').setAttribute('aria-label', x.idioma);
@@ -569,7 +567,7 @@ $('copiar').addEventListener('click', async () => {
 $('descargar').addEventListener('click', () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([$('archivo').textContent], { type: 'text/plain' }));
-  a.download = { go: 'transformer.go', rust: 'transformer.rs', cpp: 'transformer.cpp' }[leng];
+  a.download = { go: 'transformer.go', rust: 'transformer.rs', cpp: 'transformer.cpp', python: 'transformer.py' }[leng];
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
@@ -581,7 +579,7 @@ $('borrar').addEventListener('click', () => {
     return;
   }
   try { localStorage.removeItem(CLAVE); } catch { /* sin almacenamiento */ }
-  expr = { go: {}, rust: {}, cpp: {} };
+  expr = { go: {}, rust: {}, cpp: {}, python: {} };
   for (const l in ops) ops[l] = {};
   borrador = {};
   depurado = false;

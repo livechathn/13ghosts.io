@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#07050a">
-  <meta name="description" content="Escribe en Go, Rust o C++ las ocho operaciones de un transformer de caracteres y entrénalo en tu navegador.">
+  <meta name="description" content="Escribe en Go, Rust, C++ o Python las ocho operaciones de un transformer de caracteres y entrénalo en tu navegador.">
   <title>Dojo Code · Entrena un transformer · 13ghosts</title>
   <link rel="canonical" href="https://13ghosts.io/dojo/code/">
   <link rel="icon" href="../../assets/favicon.svg">
@@ -20,6 +20,7 @@
         <button type="button" data-lang="go">Go</button>
         <button type="button" data-lang="rust">Rust</button>
         <button type="button" data-lang="cpp">C++</button>
+        <button type="button" data-lang="python">Python</button>
       </div>
       <button id="idioma" class="btn" type="button" aria-label="Switch to English">EN</button>
     </div>
@@ -28,7 +29,7 @@
   <main>
     <div class="cabeza">
       <h1 id="h1">Entrena un transformer de caracteres</h1>
-      <p id="intro">Predice la siguiente letra: .tel → a. Escribes en Go, Rust o C++ las ocho operaciones que lo hacen posible, y tu código lo entrena aquí mismo.</p>
+      <p id="intro">Predice la siguiente letra: .tel → a. Escribes en Go, Rust, C++ o Python las ocho operaciones que lo hacen posible, y tu código lo entrena aquí mismo.</p>
       <noscript><p>Esta práctica necesita JavaScript. / This practice needs JavaScript.</p></noscript>
     </div>
 
@@ -39,7 +40,6 @@
         <h2 id="titulo" tabindex="-1"></h2>
         <p id="tarea" class="tarea"></p>
         <div id="zona-codigo">
-          <details id="python" class="python"><summary id="python-t"></summary><pre id="python-c"></pre></details>
           <pre id="codigo" class="codigo" tabindex="0"></pre>
           <form id="forma" autocomplete="off">
             <label id="expr-t" for="expr"></label>

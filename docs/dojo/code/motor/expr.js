@@ -1,7 +1,7 @@
 /**
- * Compila una expresión escrita en Go, Rust o C++ a una función de JS.
+ * Compila una expresión escrita en Go, Rust, C++ o Python a una función de JS.
  * Comprueba los tipos como lo haría cada compilador: Go y Rust no mezclan
- * enteros con flotantes; C++ convierte. No usa eval.
+ * enteros con flotantes; C++ y Python convierten. No usa eval.
  * Tipos: 'int' | 'float' | 'bool' | 'vec' (arreglo de flotantes) y, en Go,
  * constantes sin tipo 'cint' | 'cfloat'.
  */
@@ -18,9 +18,10 @@ const falla = (clave, datos, pos) => { throw new ErrorExpr(clave, datos, pos); }
 
 const LEX = /\s*(?:((?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?)(_?f64|f|F)?|(static_cast\s*<\s*\w+\s*>|[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)|(\|\||&&|==|!=|<=|>=|[-+*/%()[\],.<>!]))/y;
 
-function lexico(src) {
+const LEX_PY = /\s*(?:((?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?)()|([A-Za-z_]\w*)|(\*\*|\/\/|==|!=|<=|>=|[-+*/%()[\],.<>]))/y;
+
+function lexico(src, LEX) {
   const t = [];
-  LEX.lastIndex = 0;
   const fin = src.trimEnd().length;
   let p = 0;
   while (p < fin) {
@@ -44,18 +45,48 @@ const F2 = { pow: Math.pow, max: Math.max, min: Math.min };
 const FUNCIONES = {
   go: { 'math.Sqrt': F1.sqrt, 'math.Exp': F1.exp, 'math.Log': F1.ln, 'math.Abs': F1.abs, 'math.Pow': F2.pow, 'math.Max': F2.max, 'math.Min': F2.min },
   rust: { 'f64::sqrt': F1.sqrt, 'f64::exp': F1.exp, 'f64::ln': F1.ln, 'f64::abs': F1.abs, 'f64::powf': F2.pow, 'f64::max': F2.max, 'f64::min': F2.min },
+  get python() { return PY; },
   cpp: { sqrt: F1.sqrt, exp: F1.exp, log: F1.ln, abs: F1.abs, fabs: F1.abs, pow: F2.pow, max: F2.max, min: F2.min },
 };
+/** Donde los demás dan inf o NaN, Python se detiene con una excepción. */
+const PY = {
+  'math.sqrt': (x) => (x < 0 ? falla('dominio', { f: 'math.sqrt', x }) : Math.sqrt(x)),
+  'math.exp': (x) => { const r = Math.exp(x); return r === Infinity && x !== Infinity ? falla('exceso', { f: 'math.exp', x }) : r; },
+  'math.log': (x) => (x <= 0 ? falla('dominio', { f: 'math.log', x }) : Math.log(x)),
+  'math.fabs': F1.abs,
+  'math.pow': (x, y) => potenciaPy(x, y),
+};
+/** Conservan el tipo: abs(int) es int. */
+const PY_NUM = { abs: F1.abs, max: F2.max, min: F2.min };
+function potenciaPy(x, y) {
+  if (x === 0 && y < 0) falla('ceroPy');
+  const r = x ** y;
+  if (Number.isNaN(r) && !Number.isNaN(x) && !Number.isNaN(y)) falla('dominio', { f: '**', x });
+  return r === Infinity && Number.isFinite(x) && Number.isFinite(y) ? falla('exceso', { f: '**', x }) : r;
+}
+/** Como CPython: el cociente sale del resto, así 4 // 0.4 es 9. */
+function divmodPy(x, y) {
+  let m = x % y;
+  let d = (x - m) / y;
+  if (m && (y < 0) !== (m < 0)) { m += y; d -= 1; }
+  const c = Math.floor(d);
+  return [d - c > 0.5 ? c + 1 : c, m];
+}
+/** max y sum son funciones de Python: allí las variables se llaman top y total. */
+const ALIAS = { max: 'top', sum: 'total' };
+export const nombreVar = (lang, v) => (lang === 'python' && Object.hasOwn(ALIAS, v) ? ALIAS[v] : v);
 const METODOS_RUST = { sqrt: F1.sqrt, exp: F1.exp, ln: F1.ln, abs: F1.abs, powf: F2.pow, max: F2.max, min: F2.min };
 const CASTS = {
   go: { float64: 'float', int: 'int' },
   rust: { f64: 'float', usize: 'int' },
+  python: { float: 'float', int: 'int' },
   cpp: { double: 'float', int: 'int', 'static_cast<double>': 'float', 'static_cast<int>': 'int' },
 };
 export const NOMBRES = {
   go: { int: 'int', float: 'float64', bool: 'bool', vec: '[]float64', cint: 'const', cfloat: 'const' },
   rust: { int: 'usize', float: 'f64', bool: 'bool', vec: '&[f64]' },
   cpp: { int: 'int', float: 'double', bool: 'bool', vec: 'vector<double>' },
+  python: { int: 'int', float: 'float', bool: 'bool', vec: 'list[float]' },
 };
 
 /** Busca sin heredar nombres de Object.prototype (constructor, toString…). */
@@ -66,7 +97,7 @@ const esNum = (t) => esInt(t) || t === 'float' || t === 'cfloat';
 
 /**
  * @param {string} src expresión
- * @param {'go'|'rust'|'cpp'} lang
+ * @param {'go'|'rust'|'cpp'|'python'} lang
  * @param {Record<string,string>} vars nombre → tipo
  * @param {string} espera tipo del resultado
  * @returns {(env: object) => any}
@@ -74,8 +105,10 @@ const esNum = (t) => esInt(t) || t === 'float' || t === 'cfloat';
 export function compilar(src, lang, vars, espera) {
   if (!src.trim()) falla('vacio', {}, 0);
   if (src.length > 200) falla('larga', {}, 0);
-  const t = lexico(src);
+  const t = lexico(src, lang === 'python' ? LEX_PY : LEX);
   let i = 0;
+  const enPy = lang === 'python';
+  const flojo = enPy || lang === 'cpp'; // convierte entre números sin pedirlo
   const N = (x) => NOMBRES[lang][x];
   const es = (v) => t[i].k === 'op' && t[i].v === v;
   const come = (v) => (es(v) ? (i++, true) : false);
@@ -84,13 +117,13 @@ export function compilar(src, lang, vars, espera) {
   function aFloat(e, pos) {
     if (e.t === 'float') return e;
     if (e.t === 'cint' || e.t === 'cfloat') return { t: 'float', f: e.f };
-    if (lang === 'cpp' && (e.t === 'int' || e.t === 'bool')) { const f = e.f; return { t: 'float', f: (v) => Number(f(v)) }; }
+    if (flojo && (e.t === 'int' || e.t === 'bool')) { const f = e.f; return { t: 'float', f: (v) => Number(f(v)) }; }
     return falla('argumento', { quiere: N('float'), tiene: N(e.t) }, pos);
   }
 
   function unir(a, b, op, pos) {
     if (!esNum(a.t) || !esNum(b.t)) {
-      if (lang === 'cpp' && a.t !== 'vec' && b.t !== 'vec') {
+      if (flojo && a.t !== 'vec' && b.t !== 'vec') {
         return unir(a.t === 'bool' ? { t: 'int', f: (v) => Number(a.f(v)) } : a, b.t === 'bool' ? { t: 'int', f: (v) => Number(b.f(v)) } : b, op, pos);
       }
       falla('mezcla', { op, a: N(a.t), b: N(b.t) }, pos);
@@ -105,7 +138,7 @@ export function compilar(src, lang, vars, espera) {
         return otro;
       }
     }
-    if (lang === 'cpp') return 'float';
+    if (flojo) return 'float';
     return falla('mezcla', { op, a: N(a.t), b: N(b.t) }, pos);
   }
 
@@ -118,13 +151,20 @@ export function compilar(src, lang, vars, espera) {
     }
     if ((op === '==' || op === '!=') && a.t === 'bool' && b.t === 'bool') return { t: 'bool', f: op === '==' ? (v) => f(v) === g(v) : (v) => f(v) !== g(v) };
     const tipo = unir(a, b, op, pos);
+    if (enPy && ['/', '//', '%', '**'].includes(op)) {
+      const nz = (v) => g(v) || falla('ceroPy', {}, pos);
+      if (op === '/') return { t: 'float', f: (v) => f(v) / nz(v) };
+      if (op === '//') return { t: tipo, f: (v) => divmodPy(f(v), nz(v))[0] };
+      if (op === '%') return { t: tipo, f: (v) => divmodPy(f(v), nz(v))[1] };
+      return { t: tipo, f: (v) => potenciaPy(Number(f(v)), Number(g(v))) };
+    }
     switch (op) {
       case '<': return { t: 'bool', f: (v) => f(v) < g(v) };
       case '>': return { t: 'bool', f: (v) => f(v) > g(v) };
       case '<=': return { t: 'bool', f: (v) => f(v) <= g(v) };
       case '>=': return { t: 'bool', f: (v) => f(v) >= g(v) };
-      case '==': return { t: 'bool', f: (v) => f(v) === g(v) };
-      case '!=': return { t: 'bool', f: (v) => f(v) !== g(v) };
+      case '==': return { t: 'bool', f: (v) => Number(f(v)) === Number(g(v)) };
+      case '!=': return { t: 'bool', f: (v) => Number(f(v)) !== Number(g(v)) };
       case '+': return { t: tipo, f: (v) => f(v) + g(v) };
       case '*': return { t: tipo, f: (v) => f(v) * g(v) };
       case '-':
@@ -139,7 +179,58 @@ export function compilar(src, lang, vars, espera) {
     }
   }
 
-  const NIVELES = [['||'], ['&&'], ['==', '!=', '<', '>', '<=', '>='], ['+', '-'], ['*', '/', '%']];
+  /** Python: a if c else b · or · and · not · comparaciones encadenadas · aritmética. */
+  const verdad = (e, pos) => (e.t === 'vec' ? falla('mezcla', { op: 'bool', a: N('vec'), b: N('bool') }, pos) : e);
+  const palabra = (s) => (t[i].k === 'id' && t[i].v === s ? (i++, true) : false);
+  /** Un bool mezclado con números cuenta como 0 o 1. */
+  const comun = (a, b, f) => {
+    if (a.t === b.t) return { t: a.t, f };
+    return { t: a.t === 'float' || b.t === 'float' ? 'float' : 'int', f: (v) => Number(f(v)) };
+  };
+  function condicionalPy() {
+    const a = logicaPy(0);
+    const { pos } = t[i];
+    if (!palabra('if')) return a;
+    const c = verdad(logicaPy(0), pos);
+    if (!palabra('else')) falla(t[i].k === 'fin' ? 'falta' : 'esperaba', { s: 'else', visto: t[i].v }, t[i].pos);
+    const b = condicionalPy();
+    if (a.t !== b.t && (a.t === 'vec' || b.t === 'vec')) falla('mezcla', { op: 'if', a: N(a.t), b: N(b.t) }, pos);
+    return comun(a, b, (v) => (c.f(v) ? a.f(v) : b.f(v)));
+  }
+  function logicaPy(n) {
+    if (n === 2) {
+      const { pos } = t[i];
+      if (!palabra('not')) return compararPy();
+      const e = verdad(logicaPy(2), pos);
+      return { t: 'bool', f: (v) => !e.f(v) };
+    }
+    let a = logicaPy(n + 1);
+    for (;;) {
+      const { pos } = t[i];
+      if (!palabra(n ? 'and' : 'or')) return a;
+      const [l, r] = [verdad(a, pos), verdad(logicaPy(n + 1), pos)];
+      a = comun(l, r, n ? (v) => l.f(v) && r.f(v) : (v) => l.f(v) || r.f(v));
+    }
+  }
+  function compararPy() {
+    let a = nivel(3);
+    const partes = [];
+    while (t[i].k === 'op' && NIVELES[2].includes(t[i].v)) {
+      const { v: op, pos } = t[i++];
+      const b = nivel(3);
+      partes.push(binaria(op, a, b, pos).f);
+      a = b;
+    }
+    return partes.length ? { t: 'bool', f: (v) => partes.every((p) => p(v)) } : a;
+  }
+  function potenciaTokPy() {
+    const a = sufijos(primario());
+    const { pos } = t[i];
+    return come('**') ? binaria('**', a, unario(), pos) : a;
+  }
+  const entera = () => (enPy ? condicionalPy() : nivel(0));
+
+  const NIVELES = [['||'], ['&&'], ['==', '!=', '<', '>', '<=', '>='], ['+', '-'], ['*', '/', '%', '//']];
   function nivel(n) {
     if (n === NIVELES.length) return lang === 'rust' ? conAs() : unario();
     let a = nivel(n + 1);
@@ -151,7 +242,7 @@ export function compilar(src, lang, vars, espera) {
   }
 
   function convertir(e, a, pos) {
-    if (!esNum(e.t) && !(lang === 'cpp' && e.t === 'bool')) falla('conversion', { a: N(a), de: N(e.t) }, pos);
+    if (!esNum(e.t) && !(flojo && e.t === 'bool')) falla('conversion', { a: N(a), de: N(e.t) }, pos);
     const f = e.f;
     if (a !== 'int' || esInt(e.t)) return { t: a, f: (v) => Number(f(v)) };
     return { t: 'int', f: (v) => (lang === 'rust' ? Math.max(0, Math.trunc(f(v))) : Math.trunc(f(v))) };
@@ -174,6 +265,7 @@ export function compilar(src, lang, vars, espera) {
     const { pos } = t[i];
     if (come('-')) {
       const e = unario();
+      if (enPy && e.t === 'bool') return { t: 'int', f: (v) => -Number(e.f(v)) };
       if (!esNum(e.t)) falla('unario', { op: '-', a: N(e.t) }, pos);
       if (lang === 'rust' && e.t === 'int') falla('unario', { op: '-', a: 'usize' }, pos);
       const f = e.f;
@@ -190,13 +282,14 @@ export function compilar(src, lang, vars, espera) {
       i += 3;
       return convertir(unario(), a, pos);
     }
+    if (enPy) return come('+') ? unario() : potenciaTokPy();
     return sufijos(primario());
   }
 
   function argumentos() {
     exige('(');
     const a = [];
-    if (!es(')')) do { const { pos } = t[i]; a.push({ ...nivel(0), pos }); } while (come(','));
+    if (!es(')')) do { const { pos } = t[i]; a.push({ ...entera(), pos }); } while (come(','));
     exige(')');
     return a;
   }
@@ -212,12 +305,13 @@ export function compilar(src, lang, vars, espera) {
       const { pos } = t[i];
       if (come('[')) {
         if (e.t !== 'vec') falla('noIndexable', { a: N(e.t) }, pos);
-        const k = nivel(0);
+        let k = entera();
+        if (enPy && k.t === 'bool') { const b = k.f; k = { t: 'int', f: (v) => Number(b(v)) }; }
         exige(']');
         if (!esInt(k.t)) falla('indiceTipo', { a: N(k.t) }, pos);
         const f = e.f;
         const g = k.f;
-        e = { t: 'float', f: (v) => { const a = f(v); const n = g(v); return n >= 0 && n < a.length ? a[n] : falla('rango', { i: n, n: a.length }, pos); } };
+        e = { t: 'float', f: (v) => { const a = f(v); let n = g(v); if (enPy && !Number.isInteger(n)) falla('indiceTipo', { a: 'float' }, pos); if (enPy && n < 0 && n >= -a.length) n += a.length; return n >= 0 && n < a.length ? a[n] : falla('rango', { i: n, n: a.length }, pos); } };
       } else if (come('.')) {
         const m = t[i++];
         if (lang !== 'rust' || m.k !== 'id') falla('metodo', { f: m.v || '.', a: N(e.t) }, pos);
@@ -232,14 +326,28 @@ export function compilar(src, lang, vars, espera) {
     const k = t[i++];
     if (k.k === 'num') {
       const real = /[.eE]/.test(k.v) || k.suf !== '';
+      if (enPy && /^0\d/.test(k.v) && !real) falla('numero', { s: k.v }, k.pos);
       if (k.suf && (lang === 'go' || (lang === 'rust') !== /f64/.test(k.suf))) falla('numero', { s: k.v + k.suf }, k.pos);
       const n = Number(k.v);
       return { t: lang === 'go' ? (real ? 'cfloat' : 'cint') : real ? 'float' : 'int', f: () => n };
     }
-    if (k.v === '(' && k.k === 'op') { const e = nivel(0); exige(')'); return e; }
+    if (k.v === '(' && k.k === 'op') { const e = entera(); exige(')'); return e; }
     if (k.k === 'id') {
       let n = k.v;
-      if (de(vars, n) && !es('(')) return { t: vars[n], f: (v) => v[n] };
+      if (enPy) {
+        if (['and', 'or', 'not', 'if', 'else'].includes(n)) falla('inesperado', { s: n }, k.pos);
+        const real = Object.keys(vars).find((x) => nombreVar(lang, x) === n);
+        if (real && !es('(')) return { t: vars[real], f: (v) => v[real] };
+        if (n === 'math' && es('.')) { i++; n += `.${t[i++].v}`; }
+        if (es('(') && de(PY_NUM, n)) {
+          const a = argumentos();
+          if (n === 'abs' ? a.length !== 1 : a.length < 2) falla('aridad', { f: n, n: n === 'abs' ? 1 : 2, m: a.length }, k.pos);
+          const ent = a.every((e) => e.t !== 'float');
+          const fs = a.map((e) => aFloat(e, e.pos).f);
+          return { t: ent ? 'int' : 'float', f: (v) => PY_NUM[n](...fs.map((q) => q(v))) };
+        }
+      }
+      if (!enPy && de(vars, n) && !es('(')) return { t: vars[n], f: (v) => v[n] };
       if (lang === 'go' && n === 'math' && es('.')) { i++; n += `.${t[i++].v}`; }
       if (lang === 'cpp') n = n.replace(/^std::/, '');
       if (es('(')) {
@@ -257,12 +365,13 @@ export function compilar(src, lang, vars, espera) {
     return falla(k.k === 'fin' ? 'incompleta' : 'inesperado', { s: k.v }, k.pos);
   }
 
-  const e = nivel(0);
+  const e = entera();
   if (t[i].k !== 'fin') falla('sobra', { s: t[i].v }, t[i].pos);
   if (e.t === espera) return e.f;
   if (espera === 'float' && e.t[0] === 'c') return e.f;
   if (espera === 'int' && e.t === 'cint') return e.f;
-  if (lang === 'cpp' && e.t !== 'vec') {
+  if (enPy && espera === 'int' && e.t === 'float') falla('resultado', { quiere: 'int', tiene: 'float' }, 0);
+  if (flojo && e.t !== 'vec') {
     const f = e.f;
     if (espera === 'bool') return (v) => Boolean(f(v));
     return espera === 'int' ? (v) => Math.trunc(Number(f(v))) : (v) => Number(f(v));

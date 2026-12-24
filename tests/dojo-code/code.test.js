@@ -5,7 +5,7 @@ import { compilar } from '../../docs/dojo/code/motor/expr.js';
 import { NUCLEOS, probar, porId } from '../../docs/dojo/code/motor/nucleos.js';
 import * as M from '../../docs/dojo/code/motor/modelo.js';
 
-const LANGS = ['go', 'rust', 'cpp'];
+const LANGS = ['go', 'rust', 'cpp', 'python'];
 const clave = (id, l, s) => { const r = probar(porId(id), l, s); return r.ok ? 'ok' : r.error?.clave || r.trampa || 'contra'; };
 
 test('las 24 soluciones pasan', () => {

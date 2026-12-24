@@ -14,7 +14,6 @@ export const NUCLEOS = [
     id: 'indice',
     vars: { i: 'int', p: 'int', j: 'int', n: 'int', k: 'int', m: 'int' },
     tipo: 'int',
-    python: 'C = A @ B            # A: n×k   B: k×m',
     codigo: {
       go: `func matmul(c, a, b []float64, n, k, m int) {
 	for i := 0; i < n; i++ {
@@ -41,8 +40,13 @@ export const NUCLEOS = [
             for (int j = 0; j < m; j++)
                 c[i * m + j] += a[i * k + p] * b[«»];
 }`,
+      python: `def matmul(c, a, b, n, k, m):
+    for i in range(n):
+        for p in range(k):
+            for j in range(m):
+                c[i*m + j] += a[i*k + p] * b[«»]`,
     },
-    solucion: { go: 'p*m+j', rust: 'p * m + j', cpp: 'p * m + j' },
+    solucion: { go: 'p*m+j', rust: 'p * m + j', cpp: 'p * m + j', python: 'p*m + j' },
     ref: (v) => v.p * v.m + v.j,
     casos: () => [[0, 0, 0, 2, 3, 5], [1, 2, 3, 2, 3, 5], [0, 1, 0, 1, 2, 4], [2, 0, 4, 3, 1, 7], [1, 3, 2, 2, 6, 3]].map(([i, p, j, n, k, m]) => ({ i, p, j, n, k, m })),
     trampas: [
@@ -58,7 +62,6 @@ export const NUCLEOS = [
     id: 'escala',
     vars: { dot: 'float', d: 'int', i: 'int', j: 'int', n: 'int' },
     tipo: 'float',
-    python: 'S = (Q @ K.T) / np.sqrt(d)',
     codigo: {
       go: `func scores(s, q, key []float64, n, d int) {
 	for i := 0; i < n; i++ {
@@ -92,8 +95,15 @@ export const NUCLEOS = [
             s[i * n + j] = «»;
         }
 }`,
+      python: `def scores(s, q, key, n, d):
+    for i in range(n):
+        for j in range(n):
+            dot = 0.0
+            for c in range(d):
+                dot += q[i*d + c] * key[j*d + c]
+            s[i*n + j] = «»`,
     },
-    solucion: { go: 'dot / math.Sqrt(float64(d))', rust: 'dot / (d as f64).sqrt()', cpp: 'dot / std::sqrt(d)' },
+    solucion: { go: 'dot / math.Sqrt(float64(d))', rust: 'dot / (d as f64).sqrt()', cpp: 'dot / std::sqrt(d)', python: 'dot / math.sqrt(d)' },
     ref: (v) => v.dot / Math.sqrt(v.d),
     casos: () => [[6, 4], [-3.5, 24], [0, 16], [120.25, 64], [1, 1], [2, 9]].map(([dot, d], x) => ({ dot, d, i: x % 3, j: (x * 2) % 5, n: 5 + x })),
     trampas: [
@@ -110,7 +120,6 @@ export const NUCLEOS = [
     id: 'oculta',
     vars: { i: 'int', j: 'int', n: 'int' },
     tipo: 'bool',
-    python: 'S[np.triu_indices(n, k=1)] = -np.inf',
     codigo: {
       go: `func causal(s []float64, n int) {
 	for i := 0; i < n; i++ {
@@ -136,8 +145,13 @@ export const NUCLEOS = [
             if («»)
                 s[i * n + j] = -INFINITY;
 }`,
+      python: `def causal(s, n):
+    for i in range(n):
+        for j in range(n):
+            if «»:
+                s[i*n + j] = -math.inf`,
     },
-    solucion: { go: 'j > i', rust: 'j > i', cpp: 'j > i' },
+    solucion: { go: 'j > i', rust: 'j > i', cpp: 'j > i', python: 'j > i' },
     ref: (v) => v.j > v.i,
     casos: () => [4, 1, 2, 5, 16].flatMap((n) => vec(n * n, (x) => ({ i: Math.floor(x / n), j: x % n, n }))),
     trampas: [
@@ -155,7 +169,6 @@ export const NUCLEOS = [
     id: 'peso',
     vars: { x: 'vec', j: 'int', max: 'float' },
     tipo: 'float',
-    python: 'W = np.exp(S - S.max(-1, keepdims=True))\nP = W / W.sum(-1, keepdims=True)',
     codigo: {
       go: `func softmax(p, x []float64) {
 	max, sum := slices.Max(x), 0.0
@@ -186,8 +199,15 @@ export const NUCLEOS = [
     }
     for (double& v : p) v /= sum;
 }`,
+      python: `def softmax(p, x):
+    top, total = max(x), 0.0
+    for j in range(len(x)):
+        p[j] = «»
+        total += p[j]
+    for j in range(len(p)):
+        p[j] /= total`,
     },
-    solucion: { go: 'math.Exp(x[j] - max)', rust: '(x[j] - max).exp()', cpp: 'std::exp(x[j] - max)' },
+    solucion: { go: 'math.Exp(x[j] - max)', rust: '(x[j] - max).exp()', cpp: 'std::exp(x[j] - max)', python: 'math.exp(x[j] - top)' },
     ref: (v) => Math.exp(v.x[v.j] - v.max),
     // Se compara la fila ya normalizada: cualquier constante común es válida si no desborda.
     casos: () => [[1, 2, 3], [0, 0, 0, 0], [-1.5, 0.25, 4], [1000, 1001, 999], [-900, -905, -901]].map((x) => ({ x, max: Math.max(...x) })),
@@ -210,7 +230,6 @@ export const NUCLEOS = [
     id: 'mezcla',
     vars: { a: 'vec', v: 'vec', i: 'int', j: 'int', c: 'int', n: 'int', d: 'int' },
     tipo: 'float',
-    python: 'Z = P @ V            # P: n×n   V: n×d',
     codigo: {
       go: `// a: pesos n×n de softmax · v: valores n×d
 func mix(z, a, v []float64, n, d int) {
@@ -240,8 +259,14 @@ void mix(vector<double>& z, const vector<double>& a,
             for (int c = 0; c < d; c++)
                 z[i * d + c] += «»;
 }`,
+      python: `# a: pesos n×n de softmax · v: valores n×d
+def mix(z, a, v, n, d):
+    for i in range(n):
+        for j in range(n):
+            for c in range(d):
+                z[i*d + c] += «»`,
     },
-    solucion: { go: 'a[i*n+j] * v[j*d+c]', rust: 'a[i * n + j] * v[j * d + c]', cpp: 'a[i * n + j] * v[j * d + c]' },
+    solucion: { go: 'a[i*n+j] * v[j*d+c]', rust: 'a[i * n + j] * v[j * d + c]', cpp: 'a[i * n + j] * v[j * d + c]', python: 'a[i*n + j] * v[j*d + c]' },
     ref: (e) => e.a[e.i * e.n + e.j] * e.v[e.j * e.d + e.c],
     casos: () => [[2, 3], [3, 2], [4, 4]].flatMap(([n, d]) => {
       const a = vec(n * n, (x) => (x * 7 % 11) / 10);
@@ -260,7 +285,6 @@ void mix(vector<double>& z, const vector<double>& a,
     id: 'perdida',
     vars: { p: 'vec', y: 'int' },
     tipo: 'float',
-    python: 'loss = -np.log(P[range(n), y]).mean()',
     codigo: {
       go: `// p: probabilidades de una posición · y: símbolo correcto
 func nll(p []float64, y int) float64 {
@@ -274,8 +298,11 @@ fn nll(p: &[f64], y: usize) -> f64 {
 double nll(const vector<double>& p, int y) {
     return «»;
 }`,
+      python: `# p: probabilidades de una posición · y: símbolo correcto
+def nll(p, y):
+    return «»`,
     },
-    solucion: { go: '-math.Log(p[y])', rust: '-p[y].ln()', cpp: '-std::log(p[y])' },
+    solucion: { go: '-math.Log(p[y])', rust: '-p[y].ln()', cpp: '-std::log(p[y])', python: '-math.log(p[y])' },
     ref: (v) => -Math.log(v.p[v.y]),
     casos: () => [[[0.1, 0.2, 0.7], 2], [[0.1, 0.2, 0.7], 0], [[0.25, 0.25, 0.25, 0.25], 1], [[1e-9, 1 - 1e-9], 0], [[1, 0], 0], [[0, 1], 0]].map(([p, y]) => ({ p, y })),
     trampas: [
@@ -291,7 +318,6 @@ double nll(const vector<double>& p, int y) {
     id: 'delta',
     vars: { p: 'vec', j: 'int', y: 'int', t: 'float' },
     tipo: 'float',
-    python: 'loss.backward()      # PyTorch deriva por ti. Aquí, tú: ∂loss/∂z',
     codigo: {
       go: `// loss = -log(softmax(z)[y]) · dz[j] = ∂loss/∂z[j]
 func delta(dz, p []float64, y int) {
@@ -317,8 +343,13 @@ void delta(vector<double>& dz, const vector<double>& p, int y) {
         dz[j] = «»;
     }
 }`,
+      python: `# loss = -log(softmax(z)[y]) · dz[j] = ∂loss/∂z[j]
+def delta(dz, p, y):
+    for j in range(len(p)):
+        t = 1.0 if j == y else 0.0
+        dz[j] = «»`,
     },
-    solucion: { go: 'p[j] - t', rust: 'p[j] - t', cpp: 'p[j] - t' },
+    solucion: { go: 'p[j] - t', rust: 'p[j] - t', cpp: 'p[j] - t', python: 'p[j] - t' },
     ref: (v) => v.p[v.j] - v.t,
     casos: () => [0, 1, 2, 3].flatMap((y) => [0, 1, 2, 3].map((j) => ({ p: [0.1, 0.2, 0.3, 0.4], j, y, t: j === y ? 1 : 0 }))),
     trampas: [
@@ -334,7 +365,6 @@ void delta(vector<double>& dz, const vector<double>& p, int y) {
     id: 'paso',
     vars: { w: 'vec', g: 'vec', i: 'int', lr: 'float' },
     tipo: 'float',
-    python: 'W -= lr * G',
     codigo: {
       go: `func step(w, g []float64, lr float64) {
 	for i := range w {
@@ -350,8 +380,11 @@ void delta(vector<double>& dz, const vector<double>& p, int y) {
     for (int i = 0; i < (int)w.size(); i++)
         w[i] = «»;
 }`,
+      python: `def step(w, g, lr):
+    for i in range(len(w)):
+        w[i] = «»`,
     },
-    solucion: { go: 'w[i] - lr*g[i]', rust: 'w[i] - lr * g[i]', cpp: 'w[i] - lr * g[i]' },
+    solucion: { go: 'w[i] - lr*g[i]', rust: 'w[i] - lr * g[i]', cpp: 'w[i] - lr * g[i]', python: 'w[i] - lr*g[i]' },
     ref: (v) => v.w[v.i] - v.lr * v.g[v.i],
     casos: () => [0, 1, 2].flatMap((i) => [0.5, 0.01].map((lr) => ({ w: [1, -2, 0.5], g: [0.3, -0.4, 0], i, lr }))),
     trampas: [
@@ -393,6 +426,8 @@ export function probar(nucleo, lang, src) {
       obtenido = ev(f, v);
     } catch (e) {
       if (!e.clave) throw e;
+      // −ln 0: los demás dan infinito y Python lanza ValueError. Es la misma respuesta.
+      if (e.clave === 'dominio' && esperado === Infinity) continue;
       return { ok: false, error: { clave: e.clave, datos: e.datos, pos: e.pos }, contra: { v, esperado }, op: nucleo.aOp(f) };
     }
     if (!igual(esperado, obtenido)) {
@@ -436,7 +471,7 @@ function coincideReal(id, op) {
 /** Reto final: el mismo programa con un error que deja ver un símbolo del futuro. */
 export const DEPURAR = {
   funciones: ['escala', 'oculta', 'peso', 'mezcla'],
-  error: { id: 'oculta', go: 'j > i+1', rust: 'j > i + 1', cpp: 'j > i + 1' },
+  error: { id: 'oculta', go: 'j > i+1', rust: 'j > i + 1', cpp: 'j > i + 1', python: 'j > i + 1' },
 };
 
 /** Archivo completo y compilable con las ocho funciones y sus comprobaciones. */
@@ -471,6 +506,32 @@ func main() {
 	step(c, []float64{1, 1, 1, 1}, 0.5)
 	fmt.Printf("%.6f\\n", c)
 }
+`;
+  }
+  if (lang === 'python') {
+    return `import math
+
+${f}
+
+def show(v):
+    print(" ".join(f"{x:.6f}" for x in v))
+
+
+if __name__ == "__main__":
+    c, s = [0.0] * 4, [0.0] * 4
+    matmul(c, [1, 2, 3, 4, 5, 6], [1, 0, 0, 1, 1, 1], 2, 3, 2)
+    show(c)
+    scores(s, c, c, 2, 2)
+    causal(s, 2)
+    show(s)
+    p, dz, z = [0.0] * 2, [0.0] * 2, [0.0] * 2
+    softmax(p, s[2:])
+    mix(z, [1, 0, p[0], p[1]], [2, 5], 2, 1)
+    show(z)
+    delta(dz, p, 0)
+    show([nll(p, 0), *dz])
+    step(c, [1, 1, 1, 1], 0.5)
+    show(c)
 `;
   }
   if (lang === 'rust') {
