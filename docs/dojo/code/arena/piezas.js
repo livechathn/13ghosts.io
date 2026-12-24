@@ -1,0 +1,678 @@
+/**
+ * Escena three.js de las piezas del transformer para Dojo Code.
+ * - operacion(traza): matrices 3D con valores legibles, arcos y paquetes de datos
+ *   que salen de las celdas leídas (o de fuera si `fuera: true`) y caen en la salida.
+ * - recorrido(rec): flujo completo por las etapas del modelo y gradiente de regreso.
+ * - ir(paso, avance): 100 % determinista (también hacia atrás), sin reloj propio ni Math.random.
+ * - Render bajo demanda (solo en ir, resize o montaje), sin lazo permanente.
+ */
+
+const COL_FONDO = '#07050a';
+const COL_BAJO = '#173324';
+const COL_ALTO = '#7fe0a8';
+const COL_NEG = '#3987e5';
+const COL_ERR = '#ff8a80';
+const COL_TEXTO = '#f2eff4';
+const COL_INF = '#14111a';
+const COL_MURO = '#221d2b';
+
+const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const easeInOut = (x) => {
+  const t = clamp01(x);
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+};
+
+export function formatearCelda(v) {
+  if (Number.isNaN(v)) return 'NaN';
+  if (v === Infinity) return 'inf';
+  if (v === -Infinity) return '-inf';
+  if (Math.abs(v) < 1e-9) return '0';
+  const abs = Math.abs(v);
+  if (abs >= 100) return String(Math.round(v));
+  if (abs >= 10) return String(Number(v.toFixed(1)));
+  return String(Number(v.toFixed(2)));
+}
+
+/**
+ * Color determinista [r, g, b] en 0..1 según magnitud y signo.
+ * Positivos: #173324 -> #7fe0a8; negativos: #173324 -> #3987e5; -Infinity: #14111a; NaN: #ff8a80.
+ */
+export function colorValor(v, escala = 1) {
+  if (Number.isNaN(v)) return [1.0, 0.541, 0.502]; // #ff8a80
+  if (v === -Infinity) return [0.078, 0.067, 0.102]; // #14111a
+  if (v === Infinity) return [0.498, 0.878, 0.659];
+  const base = [0.09, 0.2, 0.141]; // #173324
+  const mag = clamp01(Math.sqrt(Math.abs(v) / Math.max(escala, 1e-6)));
+  const dest = v < 0 ? [0.224, 0.529, 0.898] : [0.498, 0.878, 0.659]; // #3987e5 / #7fe0a8
+  return [
+    base[0] + (dest[0] - base[0]) * mag,
+    base[1] + (dest[1] - base[1]) * mag,
+    base[2] + (dest[2] - base[2]) * mag,
+  ];
+}
+
+/**
+ * Reconstruye de forma 100 % determinista los valores de todas las matrices de una traza
+ * hasta el índice `hastaPaso` (exclusivo si `incluirActual` es false, inclusivo si es true).
+ */
+export function estadoValoresOperacion(traza, pasoIdx, incluirActual = false) {
+  const mapa = new Map();
+  for (const m of traza.matrices) {
+    mapa.set(m.id, m.valores.slice());
+  }
+  const limite = incluirActual ? Math.min(pasoIdx, traza.pasos.length - 1) : Math.min(pasoIdx - 1, traza.pasos.length - 1);
+  for (let p = 0; p <= limite; p++) {
+    const step = traza.pasos[p];
+    if (!step || step.error) break;
+    for (const e of step.escribe || []) {
+      const arr = mapa.get(e.m);
+      if (arr && Number.isInteger(e.k) && e.k >= 0 && e.k < arr.length) {
+        arr[e.k] = e.valor;
+      }
+    }
+  }
+  return mapa;
+}
+
+/**
+ * Calcula la escala máxima finita de una traza para normalizar colores y alturas.
+ */
+export function escalaTraza(traza) {
+  let maxAbs = 1;
+  for (const m of traza.matrices) {
+    for (const v of m.valores) {
+      if (Number.isFinite(v) && Math.abs(v) > maxAbs) maxAbs = Math.abs(v);
+    }
+  }
+  for (const p of traza.pasos) {
+    for (const e of p.escribe || []) {
+      if (Number.isFinite(e.valor) && Math.abs(e.valor) > maxAbs) maxAbs = Math.abs(e.valor);
+    }
+  }
+  return maxAbs;
+}
+
+/**
+ * Calcula posiciones 3D (x, z) limpias y centradas para 1, 2 o 3 matrices de una operación.
+ * Devuelve { items: [{ matriz, cx, cz, ancho, alto, paso }], bounds: { minX, maxX, minZ, maxZ } }.
+ */
+export function calcularLayoutOperacion(matrices) {
+  const paso = 1.08;
+  const gapX = 1.45;
+  const gapZ = 1.35;
+
+  const dims = matrices.map((m) => ({
+    matriz: m,
+    ancho: m.cols * paso,
+    alto: m.filas * paso,
+    padIzq: m.etqF ? 0.65 : 0.15,
+    padArr: (m.etqC ? 0.65 : 0.15) + 0.65,
+  }));
+
+  const items = [];
+  if (dims.length === 1) {
+    items.push({ ...dims[0], cx: 0, cz: 0, paso });
+  } else if (dims.length === 2) {
+    const totalW = dims[0].ancho + dims[1].ancho + gapX;
+    const x0 = -totalW / 2 + dims[0].ancho / 2;
+    const x1 = totalW / 2 - dims[1].ancho / 2;
+    items.push({ ...dims[0], cx: x0, cz: 0, paso });
+    items.push({ ...dims[1], cx: x1, cz: 0, paso });
+  } else {
+    // 3 matrices: entradas a la izquierda (apiladas si son anchas, o en fila superior) y salida a la derecha
+    const entradas = dims.filter((d) => d.matriz.rol !== 'salida');
+    const salidas = dims.filter((d) => d.matriz.rol === 'salida');
+    const izquierda = entradas.length ? entradas : dims.slice(0, 2);
+    const derecha = salidas.length ? salidas : dims.slice(2);
+
+    const izqW = Math.max(...izquierda.map((d) => d.ancho));
+    const derW = Math.max(...derecha.map((d) => d.ancho));
+    const totalW = izqW + derW + gapX * 1.15;
+    const xIzq = -totalW / 2 + izqW / 2;
+    const xDer = totalW / 2 - derW / 2;
+
+    const izqTotalH = izquierda.reduce((s, d) => s + d.alto, 0) + gapZ * (izquierda.length - 1);
+    let curZ = -izqTotalH / 2;
+    for (const d of izquierda) {
+      items.push({ ...d, cx: xIzq, cz: curZ + d.alto / 2, paso });
+      curZ += d.alto + gapZ;
+    }
+    const derTotalH = derecha.reduce((s, d) => s + d.alto, 0) + gapZ * (derecha.length - 1);
+    let curZD = -derTotalH / 2;
+    for (const d of derecha) {
+      items.push({ ...d, cx: xDer, cz: curZD + d.alto / 2, paso });
+      curZD += d.alto + gapZ;
+    }
+  }
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const it of items) {
+    minX = Math.min(minX, it.cx - it.ancho / 2 - it.padIzq);
+    maxX = Math.max(maxX, it.cx + it.ancho / 2 + 0.35);
+    minZ = Math.min(minZ, it.cz - it.alto / 2 - it.padArr);
+    maxZ = Math.max(maxZ, it.cz + it.alto / 2 + 0.45);
+  }
+  // Centrar exactamente alrededor de (0, 0)
+  const shiftX = (minX + maxX) / 2;
+  const shiftZ = (minZ + maxZ) / 2;
+  for (const it of items) {
+    it.cx -= shiftX;
+    it.cz -= shiftZ;
+  }
+  return {
+    items,
+    bounds: {
+      minX: minX - shiftX,
+      maxX: maxX - shiftX,
+      minZ: minZ - shiftZ,
+      maxZ: maxZ - shiftZ,
+    },
+  };
+}
+
+/**
+ * Devuelve la posición 3D (x, z) de la celda `k` en un bloque del layout.
+ * Si `fuera` es true o `k` cae fuera de rango, devuelve una posición claramente fuera del borde.
+ */
+export function posicionCelda(item, k, fuera = false) {
+  const { matriz: m, cx, cz, paso } = item;
+  const x0 = cx - ((m.cols - 1) * paso) / 2;
+  const z0 = cz - ((m.filas - 1) * paso) / 2;
+  if (!fuera && Number.isInteger(k) && k >= 0 && k < m.filas * m.cols) {
+    const fila = Math.floor(k / m.cols);
+    const col = k % m.cols;
+    return [x0 + col * paso, z0 + fila * paso];
+  }
+  // Posición determinista fuera de la matriz (a la derecha/abajo según k)
+  const dir = k < 0 ? -1 : 1;
+  return [
+    cx + dir * ((m.cols * paso) / 2 + 0.85),
+    cz + (dir > 0 ? (m.filas * paso) / 2 + 0.45 : -(m.filas * paso) / 2 - 0.35),
+  ];
+}
+
+function crearCanvasTextoMatriz(matriz, valores, opts = {}) {
+  const cellPx = 96;
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, matriz.cols * cellPx);
+  c.height = Math.max(1, matriz.filas * cellPx);
+  pintarCanvasTextoMatriz(c, matriz, valores, opts);
+  return c;
+}
+
+function pintarCanvasTextoMatriz(c, matriz, valores, { activos = new Set(), errores = new Set() } = {}) {
+  const ctx = c.getContext && c.getContext('2d');
+  if (!ctx) return;
+  const cellPx = c.width / Math.max(1, matriz.cols);
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  for (let fila = 0; fila < matriz.filas; fila++) {
+    for (let col = 0; col < matriz.cols; col++) {
+      const k = fila * matriz.cols + col;
+      const v = valores[k];
+      const x = col * cellPx;
+      const y = fila * cellPx;
+
+      // Celda -Infinity: rayado diagonal tenue
+      if (v === -Infinity) {
+        ctx.strokeStyle = 'rgba(242, 239, 244, 0.22)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x + 12, y + cellPx - 12);
+        ctx.lineTo(x + cellPx - 12, y + 12);
+        ctx.moveTo(x + 12, y + cellPx * 0.5);
+        ctx.lineTo(x + cellPx * 0.5, y + 12);
+        ctx.moveTo(x + cellPx * 0.5, y + cellPx - 12);
+        ctx.lineTo(x + cellPx - 12, y + cellPx * 0.5);
+        ctx.stroke();
+      }
+
+      // Marco fino si está activa o con error
+      if (errores.has(k) || activos.has(k)) {
+        ctx.strokeStyle = errores.has(k) ? COL_ERR : COL_ALTO;
+        ctx.lineWidth = 5;
+        ctx.strokeRect(x + 5, y + 5, cellPx - 10, cellPx - 10);
+      }
+
+      // Valor numérico legible
+      const txt = formatearCelda(v);
+      const fontSize = txt.length >= 5 ? 24 : txt.length === 4 ? 28 : 34;
+      ctx.fillStyle = errores.has(k) ? COL_ERR : v === -Infinity ? 'rgba(242, 239, 244, 0.55)' : COL_TEXTO;
+      ctx.font = `700 ${fontSize}px ui-monospace, Menlo, Consolas, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, x + cellPx / 2, y + cellPx / 2 + 1);
+    }
+  }
+}
+
+function crearEtiquetaPlane(THREE, texto, anchoMundo, altoMundo, colorHex = COL_TEXTO, align = 'center') {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext && c.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.fillStyle = colorHex;
+    ctx.font = '700 36px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    const tx = align === 'left' ? 8 : align === 'right' ? c.width - 8 : c.width / 2;
+    ctx.fillText(String(texto), tx, c.height / 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+  const geo = new THREE.PlaneGeometry(anchoMundo, altoMundo).rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  return { mesh, geo, mat, tex };
+}
+
+export async function crearPiezas(caja, { alPerder = () => {}, threeModule = null } = {}) {
+  const THREE = threeModule || (await import(new URL('../../../board/vendor/three.module.min.js', import.meta.url).href));
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' });
+  renderer.setClearColor(COL_FONDO, 1);
+  const dprMax = typeof window !== 'undefined' && window.innerWidth < 768 ? 1.5 : 2;
+  renderer.setPixelRatio(Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, dprMax));
+  renderer.domElement.setAttribute('aria-hidden', 'true');
+  caja.replaceChildren(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#1a1720', 1.45));
+  const sol = new THREE.DirectionalLight('#ffffff', 1.75);
+  sol.position.set(-4, 12, 6);
+  scene.add(sol);
+
+  const root = new THREE.Group();
+  scene.add(root);
+
+  const boxGeo = new THREE.BoxGeometry(0.92, 1, 0.92).translate(0, 0.5, 0);
+  const cellMat = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.08 });
+  const packetGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
+  const packetMat = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.15 });
+  const basePlateMat = new THREE.MeshBasicMaterial({ color: COL_MURO });
+
+  const mtx = new THREE.Matrix4();
+  const tmpCol = new THREE.Color();
+  const colOk = new THREE.Color(COL_ALTO);
+  const colErr = new THREE.Color(COL_ERR);
+
+  let modo = null; // 'operacion' | 'recorrido'
+  let trazaActual = null;
+  let recActual = null;
+  let layoutOp = null;
+  let escalaActual = 1;
+  let boundsActual = { minX: -3, maxX: 3, minZ: -2, maxZ: 2 };
+  let ultimoPaso = -1;
+  let ultimoAvance = 0;
+  let vivo = true;
+
+  // Recursos dinámicos de la escena montada actual
+  let opBlocks = []; // [{ item, mesh, overlayMesh, overlayGeo, overlayMat, overlayTex, overlayCanvas, baseGeo, baseMesh, labels, lastKey }]
+  let packetMesh = null;
+  let packetMax = 0;
+  let arcLines = []; // [{ line, geo, mat }]
+
+  function limpiarEscena() {
+    for (const b of opBlocks) {
+      root.remove(b.mesh);
+      b.mesh.dispose();
+      root.remove(b.baseMesh);
+      b.baseGeo.dispose();
+      if (b.overlayMesh) {
+        root.remove(b.overlayMesh);
+        b.overlayGeo.dispose();
+        b.overlayMat.dispose();
+        b.overlayTex.dispose();
+      }
+      for (const lb of b.labels) {
+        root.remove(lb.mesh);
+        lb.geo.dispose();
+        lb.mat.dispose();
+        lb.tex.dispose();
+      }
+    }
+    opBlocks = [];
+
+    if (packetMesh) {
+      root.remove(packetMesh);
+      packetMesh.dispose();
+      packetMesh = null;
+      packetMax = 0;
+    }
+
+    for (const a of arcLines) {
+      root.remove(a.line);
+      a.geo.dispose();
+      a.mat.dispose();
+    }
+    arcLines = [];
+  }
+
+  function encuadrarYDibujar() {
+    if (!vivo) return;
+    const w = caja.clientWidth || 360;
+    const h = caja.clientHeight || 300;
+    if (!w || !h) return;
+
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+
+    const spanX = Math.max(2, boundsActual.maxX - boundsActual.minX);
+    const spanZ = Math.max(2, boundsActual.maxZ - boundsActual.minZ);
+    const vFovRad = (camera.fov * Math.PI) / 180;
+    const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * camera.aspect);
+
+    // Proyección limpia casi cenital (pitch ~66° desde horizontal) para leer los valores sin distorsión
+    const distV = (spanZ * 0.58) / Math.tan(vFovRad / 2);
+    const distH = (spanX * 0.58) / Math.tan(hFovRad / 2);
+    const dist = Math.max(distV, distH, 5.2) * 1.08;
+
+    camera.position.set(0, dist * 0.91, dist * 0.41);
+    camera.lookAt(0, 0.15, 0.08);
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+  }
+
+  function crearArcosPool(cantidad) {
+    for (let i = 0; i < cantidad; i++) {
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(17 * 3);
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.LineBasicMaterial({ color: COL_ALTO, transparent: true, opacity: 0.72 });
+      const line = new THREE.Line(geo, mat);
+      line.visible = false;
+      root.add(line);
+      arcLines.push({ line, geo, mat });
+    }
+  }
+
+  function operacion(traza) {
+    if (!vivo) return;
+    limpiarEscena();
+    modo = 'operacion';
+    trazaActual = traza;
+    recActual = null;
+    escalaActual = escalaTraza(traza);
+    layoutOp = calcularLayoutOperacion(traza.matrices);
+    boundsActual = layoutOp.bounds;
+
+    for (const item of layoutOp.items) {
+      const m = item.matriz;
+      const totalCeldas = m.filas * m.cols;
+      const mesh = new THREE.InstancedMesh(boxGeo, cellMat, totalCeldas);
+      mesh.frustumCulled = false;
+      root.add(mesh);
+
+      const baseGeo = new THREE.BoxGeometry(item.ancho + 0.18, 0.06, item.alto + 0.18);
+      const baseMesh = new THREE.Mesh(baseGeo, basePlateMat);
+      baseMesh.position.set(item.cx, -0.04, item.cz);
+      root.add(baseMesh);
+
+      const overlayCanvas = crearCanvasTextoMatriz(m, m.valores);
+      const overlayTex = new THREE.CanvasTexture(overlayCanvas);
+      const overlayMat = new THREE.MeshBasicMaterial({ map: overlayTex, transparent: true, depthWrite: false });
+      const overlayGeo = new THREE.PlaneGeometry(item.ancho, item.alto).rotateX(-Math.PI / 2);
+      const overlayMesh = new THREE.Mesh(overlayGeo, overlayMat);
+      overlayMesh.position.set(item.cx, 0.42, item.cz);
+      root.add(overlayMesh);
+
+      const labels = [];
+      // Título de la matriz arriba
+      const titleColor = m.rol === 'salida' ? COL_ALTO : COL_TEXTO;
+      const lbTitle = crearEtiquetaPlane(THREE, m.nombre, Math.max(1.8, item.ancho * 0.9), 0.52, titleColor, 'center');
+      lbTitle.mesh.position.set(item.cx, 0.05, item.cz - item.alto / 2 - (m.etqC ? 0.85 : 0.45));
+      root.add(lbTitle.mesh);
+      labels.push(lbTitle);
+
+      // Etiquetas de filas (etqF) a la izquierda
+      if (Array.isArray(m.etqF)) {
+        const z0 = item.cz - ((m.filas - 1) * item.paso) / 2;
+        m.etqF.forEach((etq, fIdx) => {
+          const lb = crearEtiquetaPlane(THREE, etq, 0.55, 0.42, '#b3adba', 'right');
+          lb.mesh.position.set(item.cx - item.ancho / 2 - 0.36, 0.04, z0 + fIdx * item.paso);
+          root.add(lb.mesh);
+          labels.push(lb);
+        });
+      }
+
+      // Etiquetas de columnas (etqC) arriba
+      if (Array.isArray(m.etqC)) {
+        const x0 = item.cx - ((m.cols - 1) * item.paso) / 2;
+        m.etqC.forEach((etq, cIdx) => {
+          const lb = crearEtiquetaPlane(THREE, etq, 0.9, 0.38, '#b3adba', 'center');
+          lb.mesh.position.set(x0 + cIdx * item.paso, 0.04, item.cz - item.alto / 2 - 0.34);
+          root.add(lb.mesh);
+          labels.push(lb);
+        });
+      }
+
+      opBlocks.push({
+        item,
+        mesh,
+        baseGeo,
+        baseMesh,
+        overlayCanvas,
+        overlayTex,
+        overlayMat,
+        overlayGeo,
+        overlayMesh,
+        labels,
+        lastKey: '',
+      });
+    }
+
+    // Pool de paquetes voladores + arcos según el máximo de lecturas en la traza
+    let maxVuelos = 2;
+    for (const p of traza.pasos) {
+      const nLee = Math.max(1, (p.lee || []).length);
+      const nEsc = Math.max(1, (p.escribe || []).length);
+      maxVuelos = Math.max(maxVuelos, nLee * nEsc);
+    }
+    packetMax = Math.min(maxVuelos, 24);
+    packetMesh = new THREE.InstancedMesh(packetGeo, packetMat, packetMax);
+    packetMesh.frustumCulled = false;
+    packetMesh.count = 0;
+    root.add(packetMesh);
+    crearArcosPool(packetMax);
+
+    ir(-1, 0);
+  }
+
+  function actualizarOperacion(pasoRaw, avanceRaw) {
+    if (!trazaActual || !layoutOp) return;
+    const totalPasos = trazaActual.pasos.length;
+    const paso = Math.max(-1, Math.min(totalPasos - 1, Math.trunc(pasoRaw)));
+    const avance = clamp01(Number.isFinite(avanceRaw) ? avanceRaw : 0);
+    const step = paso >= 0 ? trazaActual.pasos[paso] : null;
+    const yaAterrizo = Boolean(step && !step.error && avance >= 0.78);
+
+    const valoresMapa = estadoValoresOperacion(trazaActual, paso, yaAterrizo);
+    const esMal = Boolean(step && (!step.bien || step.error));
+
+    const activosPorMat = new Map();
+    const erroresPorMat = new Map();
+    const marcar = (mapa, mId, k) => {
+      if (!mapa.has(mId)) mapa.set(mId, new Set());
+      mapa.get(mId).add(k);
+    };
+
+    if (step) {
+      for (const l of step.lee || []) {
+        if (!l.fuera) marcar(l.fuera || esMal ? erroresPorMat : activosPorMat, l.m, l.k);
+      }
+      for (const e of step.escribe || []) {
+        marcar(esMal ? erroresPorMat : activosPorMat, e.m, e.k);
+      }
+      if (step.error) {
+        for (const b of opBlocks) {
+          if (b.item.matriz.rol === 'salida') {
+            for (let k = 0; k < b.item.matriz.filas * b.item.matriz.cols; k++) marcar(erroresPorMat, b.item.matriz.id, k);
+          }
+        }
+      }
+    }
+
+    const bloquePorId = new Map();
+    for (const b of opBlocks) {
+      const m = b.item.matriz;
+      bloquePorId.set(m.id, b);
+      const vals = valoresMapa.get(m.id) || m.valores;
+      const actSet = activosPorMat.get(m.id) || new Set();
+      const errSet = erroresPorMat.get(m.id) || new Set();
+      const x0 = b.item.cx - ((m.cols - 1) * b.item.paso) / 2;
+      const z0 = b.item.cz - ((m.filas - 1) * b.item.paso) / 2;
+
+      let maxH = 0.22;
+      for (let fila = 0; fila < m.filas; fila++) {
+        for (let col = 0; col < m.cols; col++) {
+          const k = fila * m.cols + col;
+          const v = vals[k];
+          const [r, g, bl] = colorValor(v, escalaActual);
+          const magH = Number.isFinite(v) ? 0.14 + 0.24 * clamp01(Math.sqrt(Math.abs(v) / escalaActual)) : 0.08;
+          const lift = errSet.has(k) || actSet.has(k) ? 0.1 * Math.sin(avance * Math.PI) : 0;
+          const hCelda = magH + lift;
+          if (hCelda > maxH) maxH = hCelda;
+
+          mtx.makeScale(1, hCelda, 1).setPosition(x0 + col * b.item.paso, 0, z0 + fila * b.item.paso);
+          b.mesh.setMatrixAt(k, mtx);
+
+          tmpCol.setRGB(r, g, bl);
+          if (errSet.has(k)) tmpCol.lerp(colErr, 0.55);
+          else if (actSet.has(k)) tmpCol.lerp(colOk, 0.35);
+          b.mesh.setColorAt(k, tmpCol);
+        }
+      }
+      b.mesh.instanceMatrix.needsUpdate = true;
+      if (b.mesh.instanceColor) b.mesh.instanceColor.needsUpdate = true;
+      b.overlayMesh.position.y = maxH + 0.04;
+
+      // Repintar texto solo si cambiaron valores o resaltado
+      const key = `${paso}:${yaAterrizo ? 1 : 0}:${actSet.size}:${errSet.size}`;
+      if (key !== b.lastKey) {
+        b.lastKey = key;
+        pintarCanvasTextoMatriz(b.overlayCanvas, m, vals, { activos: actSet, errores: errSet });
+        b.overlayTex.needsUpdate = true;
+      }
+    }
+
+    // Paquetes de datos volando de `lee` hacia `escribe` + arcos parabólicos
+    let pktCount = 0;
+    for (const a of arcLines) a.line.visible = false;
+
+    if (step && !step.error && (step.lee || []).length > 0 && (step.escribe || []).length > 0) {
+      const vuelo = easeInOut((avance - 0.1) / 0.72);
+      const pares = [];
+      for (const l of step.lee) {
+        for (const e of step.escribe) pares.push([l, e]);
+      }
+
+      for (let i = 0; i < Math.min(pares.length, packetMax); i++) {
+        const [lee, esc] = pares[i];
+        const bOrig = bloquePorId.get(lee.m);
+        const bDest = bloquePorId.get(esc.m);
+        if (!bOrig || !bDest) continue;
+
+        const [ox, oz] = posicionCelda(bOrig.item, lee.k, Boolean(lee.fuera));
+        const [dx, dz] = posicionCelda(bDest.item, esc.k, false);
+        const dist = Math.hypot(dx - ox, dz - oz);
+        const hArc = Math.max(0.75, Math.min(2.2, dist * 0.34));
+        const esErrVuelo = Boolean(lee.fuera || !step.bien);
+
+        // Actualizar arco parabólico
+        const arc = arcLines[i];
+        if (arc) {
+          const posArr = arc.geo.attributes.position.array;
+          for (let s = 0; s <= 16; s++) {
+            const u = s / 16;
+            posArr[s * 3] = ox + (dx - ox) * u;
+            posArr[s * 3 + 1] = 0.42 + Math.sin(u * Math.PI) * hArc;
+            posArr[s * 3 + 2] = oz + (dz - oz) * u;
+          }
+          arc.geo.attributes.position.needsUpdate = true;
+          arc.mat.color.set(esErrVuelo ? COL_ERR : COL_ALTO);
+          arc.mat.opacity = 0.25 + 0.55 * Math.sin(avance * Math.PI);
+          arc.line.visible = true;
+        }
+
+        // Paquete 3D viajando por el arco
+        if (avance > 0.05 && avance < 0.96) {
+          const px = ox + (dx - ox) * vuelo;
+          const py = 0.45 + Math.sin(vuelo * Math.PI) * hArc;
+          const pz = oz + (dz - oz) * vuelo;
+          const sc = (0.7 + 0.45 * Math.sin(vuelo * Math.PI)) * (lee.fuera ? 1.15 : 1.0);
+          mtx.makeScale(sc, sc, sc).setPosition(px, py, pz);
+          packetMesh.setMatrixAt(pktCount, mtx);
+          packetMesh.setColorAt(pktCount, esErrVuelo ? colErr : colOk);
+          pktCount++;
+        }
+      }
+    }
+
+    if (packetMesh) {
+      packetMesh.count = pktCount;
+      packetMesh.instanceMatrix.needsUpdate = true;
+      if (packetMesh.instanceColor) packetMesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  function recorrido(rec) {
+    if (!vivo) return;
+    limpiarEscena();
+    modo = 'recorrido';
+    trazaActual = null;
+    recActual = rec;
+    ir(-1, 0);
+  }
+
+  function ir(paso, avance = 0) {
+    if (!vivo) return;
+    ultimoPaso = paso;
+    ultimoAvance = avance;
+    if (modo === 'operacion') {
+      actualizarOperacion(paso, avance);
+    }
+    encuadrarYDibujar();
+  }
+
+  function total() {
+    if (modo === 'operacion' && trazaActual) return trazaActual.pasos.length;
+    if (modo === 'recorrido' && recActual) return recActual.etapas.length + 1;
+    return 0;
+  }
+
+  const lienzo = renderer.domElement;
+  const onContextLost = (e) => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (vivo) alPerder();
+  };
+  lienzo.addEventListener('webglcontextlost', onContextLost);
+
+  const ojo = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => encuadrarYDibujar()) : null;
+  if (ojo) ojo.observe(caja);
+
+  return {
+    operacion,
+    recorrido,
+    ir,
+    total,
+    cerrar() {
+      if (!vivo) return;
+      vivo = false;
+      if (ojo) ojo.disconnect();
+      lienzo.removeEventListener('webglcontextlost', onContextLost);
+      limpiarEscena();
+      boxGeo.dispose();
+      cellMat.dispose();
+      packetGeo.dispose();
+      packetMat.dispose();
+      basePlateMat.dispose();
+      renderer.dispose();
+      if (typeof renderer.forceContextLoss === 'function') renderer.forceContextLoss();
+      caja.replaceChildren();
+    },
+  };
+}
