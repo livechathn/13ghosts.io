@@ -43,6 +43,7 @@ function esTactil() {
 const dom = {
   stage: document.getElementById('dojo-stage'),
   hudTop: document.getElementById('hud-top'),
+  linkDojos: document.getElementById('link-dojos'),
   hudEstado: document.getElementById('hud-estado'),
   faseTag: document.getElementById('fase-tag'),
   progreso: document.getElementById('progreso'),
@@ -381,6 +382,27 @@ const controles = montarControles({
   },
 });
 
+function marcarHistorialPartida() {
+  try {
+    if (window.history?.state?.dojoVista !== 'partida') {
+      window.history.pushState({ dojoVista: 'partida' }, '');
+    }
+  } catch { /* history restringido */ }
+}
+
+function salirAPuertas({ desdePopstate = false } = {}) {
+  cancelarAnimacion();
+  sesion.irASeleccion();
+  if (!desdePopstate) {
+    try {
+      if (window.history?.state?.dojoVista === 'partida') {
+        window.history.replaceState({ dojoVista: 'seleccion' }, '');
+      }
+    } catch { /* history restringido */ }
+  }
+  sincronizarTodo();
+}
+
 function elegirPuertaDesdeVista(puertaId, abierta) {
   sonido.desbloquear();
   if (!abierta) {
@@ -390,6 +412,7 @@ function elegirPuertaDesdeVista(puertaId, abierta) {
   }
   sonido.tocarTecla();
   cancelarAnimacion();
+  marcarHistorialPartida();
   sesion.elegirPuerta(puertaId, { modo: modoSeleccionado });
   sincronizarTodo();
 }
@@ -423,7 +446,11 @@ async function iniciarVista() {
     const desbloquearPrimerGesto = () => sonido.desbloquear();
     window.addEventListener('pointerdown', desbloquearPrimerGesto, { once: true, passive: true });
     window.addEventListener('keydown', desbloquearPrimerGesto, { once: true });
+    try { window.history.replaceState({ dojoVista: 'seleccion' }, ''); } catch { /* ok */ }
+    marcarHistorialPartida();
     sesion.elegirPuerta(puertaInicialParam, { modo: 'calma' });
+  } else {
+    try { window.history.replaceState({ dojoVista: 'portada' }, ''); } catch { /* ok */ }
   }
   sincronizarTodo();
 }
@@ -697,6 +724,11 @@ function actualizarHUD() {
   dom.fuentesNota.hidden = st.fase !== 'seleccion';
 
   const enJuego = st.fase === 'forma' || st.fase === 'combate' || st.fase === 'forma_repaso' || st.fase === 'guardian';
+  if (dom.linkDojos) {
+    dom.linkDojos.hidden = enJuego;
+    dom.linkDojos.textContent = textos.volverDojos;
+    dom.linkDojos.setAttribute('aria-label', textos.volverDojosAria);
+  }
   const revisandoErr = Boolean(st.revisandoError);
   controles.setOpcionesHabilitadas(debeHabilitarOpciones({
     fase: st.fase,
@@ -1210,6 +1242,7 @@ window.addEventListener('keydown', (ev) => {
 dom.btnJugar.addEventListener('click', () => {
   sonido.desbloquear();
   sonido.tocarTecla();
+  marcarHistorialPartida();
   sesion.jugar();
   sincronizarTodo();
 });
@@ -1237,9 +1270,7 @@ dom.btnPausa.addEventListener('click', manejarEscape);
 dom.btnPuertasHud.addEventListener('click', () => {
   sonido.desbloquear();
   sonido.tocarTecla();
-  cancelarAnimacion();
-  sesion.irASeleccion();
-  sincronizarTodo();
+  salirAPuertas();
 });
 
 dom.btnModoCalma.addEventListener('click', () => {
@@ -1293,9 +1324,7 @@ dom.btnCambiarModoPausa.addEventListener('click', () => {
 });
 
 dom.btnPuertasPausa.addEventListener('click', () => {
-  cancelarAnimacion();
-  sesion.irASeleccion();
-  sincronizarTodo();
+  salirAPuertas();
 });
 
 dom.btnSeguirCalma.addEventListener('click', () => {
@@ -1324,8 +1353,14 @@ dom.btnOtraVez.addEventListener('click', () => {
 });
 
 dom.btnPuertasFin.addEventListener('click', () => {
-  sesion.irASeleccion();
-  sincronizarTodo();
+  salirAPuertas();
+});
+
+window.addEventListener('popstate', () => {
+  const st = sesion.obtenerEstado();
+  if (st.fase !== 'portada' && st.fase !== 'seleccion') {
+    salirAPuertas({ desdePopstate: true });
+  }
 });
 
 dom.btnSonido.addEventListener('click', () => {

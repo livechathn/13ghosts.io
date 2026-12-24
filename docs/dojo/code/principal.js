@@ -31,6 +31,7 @@ const dom = {
   capaLetras: document.getElementById('capa-letras'),
   arenaEstela: document.getElementById('arena-estela'),
   linkDojos: document.getElementById('link-dojos'),
+  btnSalirPortada: document.getElementById('btn-salir-portada'),
   hudTag: document.getElementById('hud-tag'),
   hudProgreso: document.getElementById('hud-progreso'),
   progresoVis: document.getElementById('progreso-vis'),
@@ -300,6 +301,11 @@ function actualizarHUD() {
   document.documentElement.lang = idioma;
   document.title = t.tituloDoc;
   dom.linkDojos.textContent = t.volverDojos;
+  dom.linkDojos.setAttribute('aria-label', t.volverDojosAria);
+  dom.linkDojos.hidden = fase === 'jugando';
+  dom.btnSalirPortada.textContent = t.volverPortada;
+  dom.btnSalirPortada.setAttribute('aria-label', t.volverPortadaAria);
+  dom.btnSalirPortada.hidden = fase !== 'jugando';
   dom.btnIdioma.textContent = t.idiomaBtn;
   dom.btnIdioma.setAttribute('aria-label', t.cambiarIdioma);
   dom.btnSonido.setAttribute('aria-label', sonido.estaActivo() ? t.sonidoOn : t.sonidoOff);
@@ -827,8 +833,28 @@ function iniciarPartida({ desdePuesto = 1, nivelHueco = null } = {}) {
   fase = 'jugando';
   puesto = desdePuesto;
   nivelHuecoExtra = nivelHueco;
+  try {
+    if (window.history?.state?.codeVista !== 'partida') {
+      window.history.pushState({ codeVista: 'partida' }, '');
+    }
+  } catch { /* history restringido */ }
   const opts = nivelHueco ? { nivelHueco } : {};
   cargarReto(reto(puesto, rng, idioma, lenguajeDestino, opts));
+}
+
+function salirAPortada({ desdePopstate = false } = {}) {
+  cancelarAnimaciones();
+  fase = 'portada';
+  revisandoError = false;
+  if (!desdePopstate) {
+    try {
+      if (window.history?.state?.codeVista === 'partida') {
+        window.history.replaceState({ codeVista: 'portada' }, '');
+      }
+    } catch { /* history restringido */ }
+  }
+  actualizarHUD();
+  actualizarEscena();
 }
 
 function abrirRevisionError(donde) {
@@ -962,6 +988,17 @@ dom.btnJugar.addEventListener('click', () => {
   iniciarPartida({ desdePuesto: 1, nivelHueco: null });
 });
 
+dom.btnSalirPortada.addEventListener('click', () => {
+  sonido.tocarTecla();
+  salirAPortada();
+});
+
+window.addEventListener('popstate', () => {
+  if (fase !== 'portada') {
+    salirAPortada({ desdePopstate: true });
+  }
+});
+
 dom.btnComprobar.addEventListener('click', manejarComprobar);
 
 dom.btnSiguientePaso.addEventListener('click', () => {
@@ -1038,6 +1075,7 @@ async function montarVista() {
   actualizarEscena();
 }
 
+try { window.history.replaceState({ codeVista: 'portada' }, ''); } catch { /* ok */ }
 actualizarHUD();
 montarVista();
 

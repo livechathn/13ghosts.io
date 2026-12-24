@@ -16,8 +16,10 @@
   .dots button,.snd{background:none;border:1px solid #ffffff2a;color:#e9ddd2;font:inherit;cursor:pointer}
   .dots button{width:34px;height:4px;padding:0;border:0;background:#ffffff22}
   .dots button.on{background:currentColor}
-  .snd{position:fixed;right:22px;bottom:22px;padding:10px 16px;letter-spacing:.3em;text-transform:uppercase;font-size:11px}
-  .snd:focus-visible,.dots button:focus-visible{outline:1px solid #fff;outline-offset:3px}
+  .snd{position:fixed;right:22px;bottom:22px;padding:10px 16px;letter-spacing:.3em;text-transform:uppercase;font-size:11px;min-height:44px}
+  .back{position:fixed;top:10px;left:14px;z-index:3;display:inline-flex;align-items:center;min-width:44px;min-height:44px;padding:0 10px;color:#e9ddd2;opacity:.75;text-decoration:none;letter-spacing:.14em;text-transform:uppercase;font-size:11px}
+  .back:hover,.back:focus-visible{opacity:1}
+  .snd:focus-visible,.dots button:focus-visible,.back:focus-visible{outline:1px solid #fff;outline-offset:3px}
 </style>
   <meta property="og:title" content="Cápsulas · Cuatro lecciones para ver y escuchar">
   <meta property="og:description" content="Activa el sonido y sigue una nube de letras por cuatro lecciones sobre música, precios e inteligencia artificial.">
@@ -33,6 +35,7 @@
 </head>
 <body>
 <canvas id="c" role="img" aria-label="Cuatro cápsulas animadas de glifos, una por lección"></canvas>
+<a class="back" href="../" aria-label="Volver a 13Ghosts.io">← 13Ghosts</a>
 <div class="dots" id="dots"></div>
 <div class="cap" id="cap"><div class="k" id="k"></div><div class="t" id="t"></div><div class="l" id="l"></div></div>
 <button class="snd" id="snd">tocar</button>

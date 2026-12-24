@@ -220,13 +220,21 @@ html, body {
 }
 
 .hud-back {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  background: none;
+  border: 0;
   color: var(--muted);
   text-decoration: none;
   font: 600 12px/1 var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  padding: 7px 8px;
+  padding: 0 8px;
   border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 .hud-back:hover, .hud-back:focus-visible {

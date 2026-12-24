@@ -82,6 +82,7 @@
     .hub-brand {
       display: inline-flex;
       align-items: center;
+      min-height: 44px;
       gap: 10px;
       color: var(--text);
       text-decoration: none;
@@ -101,6 +102,11 @@
     }
 
     .hub-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
       color: var(--muted);
       text-decoration: none;
       font: 600 12px/1 var(--mono);
@@ -134,6 +140,7 @@
       letter-spacing: 0.1em;
       cursor: pointer;
       min-width: 44px;
+      min-height: 44px;
       transition: border-color 0.15s ease, background 0.15s ease;
     }
 
@@ -294,7 +301,7 @@
     <header class="hub-header">
       <a class="hub-brand" href="../">13<span>GHOSTS</span> · DOJO</a>
       <nav class="hub-nav" aria-label="Dojo navigation">
-        <a id="nav-academy" class="hub-link" href="../academy/">Academy</a>
+        <a id="nav-academy" class="hub-link" href="../academy/">← Academy</a>
         <button id="btn-idioma" class="btn-lang" type="button" aria-label="Cambiar idioma">ES</button>
       </nav>
     </header>

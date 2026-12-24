@@ -100,6 +100,31 @@ input:focus-visible {
   white-space: nowrap;
 }
 
+.hud-back {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--muted);
+  text-decoration: none;
+  font: 600 12px/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hud-back:hover,
+.hud-back:focus-visible {
+  color: var(--text);
+}
+
+.hud-back:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+
 .hud-acciones {
   margin-left: auto;
   flex-shrink: 0;
