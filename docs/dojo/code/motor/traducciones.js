@@ -13,6 +13,7 @@ export const TRADUCCIONES = {
     nombre: 'Python',
     extension: 'py',
     comentarioClave: null,
+    foco: { desde: 6, hasta: 11 },
     huecos: {
       indice: {
         nivel: 'indice',
@@ -81,6 +82,7 @@ export const TRADUCCIONES = {
     nombre: 'Go',
     extension: 'go',
     comentarioClave: 'trad.nota.go.slices',
+    foco: { desde: 8, hasta: 17 },
     huecos: {
       indice: {
         nivel: 'indice',
@@ -157,6 +159,7 @@ export const TRADUCCIONES = {
     nombre: 'Rust',
     extension: 'rs',
     comentarioClave: 'trad.nota.rust.propiedad',
+    foco: { desde: 7, hasta: 19 },
     huecos: {
       indice: {
         nivel: 'indice',
@@ -227,6 +230,7 @@ export const TRADUCCIONES = {
     nombre: 'C++',
     extension: 'cpp',
     comentarioClave: 'trad.nota.cpp.vector',
+    foco: { desde: 10, hasta: 21 },
     huecos: {
       indice: {
         nivel: 'indice',
@@ -338,4 +342,127 @@ export function formatearTabla(tabla, finChar = '\u0003') {
     filas.push(`${de}: ${pares}`);
   }
   return filas.join('\n') + '\n';
+}
+
+function lineaDeHueco(tr, huecoId) {
+  for (let i = 0; i < tr.lineas.length; i++) {
+    if (tr.lineas[i].partes.some((p) => p.hueco === huecoId)) return i + 1;
+  }
+  return tr.foco.desde;
+}
+
+/**
+ * Simula sin ejecutar código qué produciría el programa del lenguaje elegido
+ * con las elecciones de huecos dadas sobre una palabra.
+ * @param {'python' | 'go' | 'rust' | 'cpp'} lenguaje
+ * @param {Record<string, string>} elecciones
+ * @param {string} palabra
+ * @returns {{ tabla: Record<string, Record<string, number>> } | { error: 'indice' | 'compilar', linea: number }}
+ */
+export function simular(lenguaje, elecciones = {}, palabra = 'banana') {
+  const tr = TRADUCCIONES[lenguaje];
+  if (!tr) throw new Error(`Lenguaje desconocido: ${lenguaje}`);
+
+  const opIndice = elecciones.indice ?? tr.huecos.indice.correcta;
+  const opLinea = elecciones.linea ?? tr.huecos.linea.correcta;
+  const opOrden = elecciones.orden ?? tr.huecos.orden.correcta;
+
+  const linIndice = lineaDeHueco(tr, 'indice');
+  const linLinea = lineaDeHueco(tr, 'linea');
+
+  // 1) Errores de compilación reales
+  if (lenguaje === 'rust' && opLinea === 'n += 1;') {
+    return { error: 'compilar', linea: linLinea };
+  }
+  if (lenguaje === 'cpp' && opLinea === 'else fila[j].first++;') {
+    return { error: 'compilar', linea: linLinea };
+  }
+
+  // 2) Tokens de la palabra con marcador FIN (\u0003)
+  const FIN = '\u0003';
+  const letras = [...Array.from(String(palabra ?? '')), FIN];
+
+  // 3) Límites del bucle según opción de orden
+  let inicio = 0;
+  let fin = letras.length - 1;
+  if (opOrden === tr.huecos.orden.opciones[1]) {
+    fin = letras.length;
+  } else if (opOrden === tr.huecos.orden.opciones[2]) {
+    inicio = 1;
+  } else if (opOrden === tr.huecos.orden.opciones[3]) {
+    fin = Math.max(0, letras.length - 2);
+  }
+
+  // 4) Desplazamiento de índice según opción de indice
+  let delta = 1;
+  const indNorm = opIndice.replace(/\s+/g, '');
+  if (indNorm === 'i') delta = 0;
+  else if (indNorm === 'i-1') delta = -1;
+  else if (indNorm === 'i+2') delta = 2;
+
+  // 5) Modo de conteo según opción de linea
+  let modoLinea = 'normal';
+  if (opLinea === tr.huecos.linea.opciones[1]) {
+    modoLinea = 'sobrescribe';
+  } else if (opLinea === tr.huecos.linea.opciones[2]) {
+    modoLinea = lenguaje === 'python' ? 'invertido' : 'doble';
+  } else if (opLinea === tr.huecos.linea.opciones[3]) {
+    modoLinea = lenguaje === 'python' ? 'baseUno' : 'invertido';
+  }
+
+  const tabla = {};
+  for (let i = inicio; i < fin; i++) {
+    if (i < 0 || i >= letras.length) {
+      return { error: 'indice', linea: linIndice };
+    }
+    const de = letras[i];
+    let idxSig = i + delta;
+    if (lenguaje === 'python') {
+      if (idxSig < 0) idxSig = letras.length + idxSig;
+      if (idxSig < 0 || idxSig >= letras.length) {
+        return { error: 'indice', linea: linIndice };
+      }
+    } else if (idxSig < 0 || idxSig >= letras.length) {
+      return { error: 'indice', linea: linIndice };
+    }
+    const sig = letras[idxSig];
+
+    if (!Object.prototype.hasOwnProperty.call(tabla, de)) {
+      tabla[de] = {};
+    }
+
+    if (modoLinea === 'invertido') {
+      if (!Object.prototype.hasOwnProperty.call(tabla, sig)) {
+        return { error: 'indice', linea: linLinea };
+      }
+      if (!Object.prototype.hasOwnProperty.call(tabla[sig], de)) {
+        tabla[sig][de] = 0;
+      }
+      tabla[sig][de] += 1;
+    } else if (modoLinea === 'sobrescribe') {
+      tabla[de][sig] = 1;
+    } else if (modoLinea === 'baseUno') {
+      const prev = Object.prototype.hasOwnProperty.call(tabla[de], sig) ? tabla[de][sig] : 1;
+      tabla[de][sig] = prev + 1;
+    } else if (modoLinea === 'doble') {
+      if (lenguaje === 'go') {
+        if (!Object.prototype.hasOwnProperty.call(tabla[de], sig)) tabla[de][sig] = 0;
+        tabla[de][sig] += 2;
+      } else {
+        // En Rust y C++: primera vez inserta 1; repetidas suman 2
+        if (!Object.prototype.hasOwnProperty.call(tabla[de], sig)) {
+          tabla[de][sig] = 1;
+        } else {
+          tabla[de][sig] += 2;
+        }
+      }
+    } else {
+      if (!Object.prototype.hasOwnProperty.call(tabla[de], sig)) {
+        tabla[de][sig] = 0;
+      }
+      tabla[de][sig] += 1;
+    }
+  }
+
+  return { tabla };
 }

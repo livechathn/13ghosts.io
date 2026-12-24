@@ -1,8 +1,8 @@
 /**
  * Controlador principal de Dojo Code («banana»).
- * Conecta el motor de Turing (pares, retos, traducciones) con la escena Three.js
- * (o respaldo 2D), sonido compartido (/dojo/comun/sonido.js) e idioma compartido (dojo-lang).
- * Preparado para los campos V2 de Turing: `foco: { desde, hasta }` y `simular(lenguaje, elecciones, palabra)`.
+ * Une el motor V2 de Turing (pares, retos, traducciones + foco + simular),
+ * la escena 3D (palabra única flotando, hilos de luz, bolsa de fichas, estela)
+ * y el sonido compartido (/dojo/comun/sonido.js).
  */
 
 import { crearRng } from '../comun/azar.js';
@@ -10,12 +10,11 @@ import { crearSonido } from '../comun/sonido.js';
 import { detectarIdiomaInicial, guardarIdioma } from '../comun/foco.js';
 import { FIN, generar, contar } from './motor/pares.js';
 import { reto, parecido, comprobar } from './motor/retos.js';
-import * as tradMod from './motor/traducciones.js';
+import { TRADUCCIONES, formatearTabla, simular } from './motor/traducciones.js';
 import { leerAvance, registrarAvance, borrarAvance, tieneAvance } from './motor/avance.js';
 import { TEXTOS, interpolar } from './textos.js';
 import { montarSimpleCode } from './arena/simple.js';
 
-const { TRADUCCIONES, formatearTabla } = tradMod;
 const LENGUAJES_DESTINO = ['go', 'rust', 'cpp'];
 
 const params = new URLSearchParams(window.location.search);
@@ -29,6 +28,8 @@ const sonido = crearSonido();
 
 const dom = {
   stage: document.getElementById('code-stage'),
+  capaLetras: document.getElementById('capa-letras'),
+  arenaEstela: document.getElementById('arena-estela'),
   linkDojos: document.getElementById('link-dojos'),
   hudTag: document.getElementById('hud-tag'),
   hudProgreso: document.getElementById('hud-progreso'),
@@ -40,7 +41,6 @@ const dom = {
   panelPortada: document.getElementById('panel-portada'),
   portadaKicker: document.getElementById('portada-kicker'),
   portadaTitulo: document.getElementById('portada-titulo'),
-  portadaSub: document.getElementById('portada-sub'),
   btnJugar: document.getElementById('btn-jugar'),
   avanceBar: document.getElementById('avance-bar'),
   avanceNota: document.getElementById('avance-nota'),
@@ -69,19 +69,28 @@ let rng = crearRng(semillaBase);
 let fase = 'portada'; // 'portada' | 'jugando' | 'fin'
 let puesto = 1;
 let lenguajeDestino = 'go';
-let nivelHuecoExtra = null; // null en partida normal; 'orden' al repetir 7/8 en «Seguir»
+let nivelHuecoExtra = null;
 let retoActual = null;
+let opcionesBarajadas = [];
+let bolsaActivaIdx = 0; // En reto 6: una bolsa a la vez
 let enlaceActivo = null;
 let mostrarProgramaCompleto = false;
 let respuestaUsuario = null;
 let genResultado = null;
+let genAnimTimer = null;
+let premioTimer = null;
+let esperandoPremio = false;
 let revisandoError = false;
 let pasoErrorIdx = 0;
 let ultimoErrorDonde = null;
 let avance = leerAvance();
 
-function esPantallaMovil() {
+function esMovilViewport() {
   return typeof window !== 'undefined' && window.innerWidth <= 760;
+}
+
+function esReducido() {
+  return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function anunciar(msg) {
@@ -96,6 +105,18 @@ function nombreLang(l) {
   return TRADUCCIONES[l]?.nombre || l;
 }
 
+function cancelarAnimaciones() {
+  if (genAnimTimer) {
+    clearInterval(genAnimTimer);
+    genAnimTimer = null;
+  }
+  if (premioTimer) {
+    clearTimeout(premioTimer);
+    premioTimer = null;
+  }
+  esperandoPremio = false;
+}
+
 function textoEnunciado(r) {
   const t = T();
   const clave = r.tipo === 'codigo_hueco' && r.datos?.hueco === 'orden' ? 'orden' : r.puesto;
@@ -108,50 +129,135 @@ function textoEnunciado(r) {
   });
 }
 
-function rangoFocoDe(tr) {
-  if (tr.foco && Number.isInteger(tr.foco.desde) && Number.isInteger(tr.foco.hasta)) {
-    return tr.foco;
+function normalizarSangria(txt) {
+  if (!esMovilViewport()) return txt;
+  return String(txt || '').replace(/^( {4})+/g, (m) => '  '.repeat(m.length / 4));
+}
+
+function renderCapaLetras(proyecciones) {
+  if (!dom.capaLetras) return;
+  dom.capaLetras.innerHTML = '';
+  if (fase !== 'jugando' || !retoActual || retoActual.tipo !== 'tocar') return;
+
+  proyecciones.forEach((box) => {
+    if (box.esFin) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'letra-hit';
+    btn.style.left = `${box.left}px`;
+    btn.style.top = `${box.top}px`;
+    btn.style.width = `${box.width}px`;
+    btn.style.height = `${box.height}px`;
+    btn.textContent = box.ch;
+    btn.setAttribute('aria-label', `${box.ch} (#${box.idx + 1})`);
+    btn.setAttribute('aria-pressed', respuestaUsuario instanceof Set && respuestaUsuario.has(box.idx) ? 'true' : 'false');
+    btn.addEventListener('click', () => {
+      if (revisandoError || esperandoPremio) return;
+      sonido.tocarTecla();
+      if (respuestaUsuario.has(box.idx)) {
+        respuestaUsuario.delete(box.idx);
+      } else {
+        respuestaUsuario.add(box.idx);
+      }
+      ultimoErrorDonde = null;
+      actualizarEscena();
+    });
+    dom.capaLetras.appendChild(btn);
+  });
+}
+
+function actualizarEscena() {
+  if (!vista) return;
+
+  if (fase === 'portada') {
+    vista.limpiarHilos();
+    vista.mostrarBolsa(false);
+    dom.arenaEstela.hidden = true;
+    vista.mostrarPalabra('banana', { resaltados: [1, 3, 5], onProyeccion: renderCapaLetras });
+    return;
   }
-  // Respaldo inteligente para V1: centrar en el bucle (desde enlace 'bucle' hasta 'sumar' + 1)
-  const idxBucle = tr.lineas.findIndex((l) => l.partes.some((p) => p.enlace === 'bucle'));
-  const idxSumar = tr.lineas.findIndex((l) => l.partes.some((p) => p.enlace === 'sumar'));
-  if (idxBucle >= 0 && idxSumar >= idxBucle) {
-    return { desde: Math.max(0, idxBucle - 1), hasta: Math.min(tr.lineas.length - 1, idxSumar + 2) };
+
+  if (fase === 'fin') {
+    vista.limpiarHilos();
+    vista.mostrarBolsa(true);
+    dom.arenaEstela.hidden = true;
+    vista.mostrarPalabra('banana', { resaltados: [0, 1, 2, 3, 4, 5], mostrarFin: true });
+    return;
   }
-  return { desde: 0, hasta: tr.lineas.length - 1 };
+
+  if (!retoActual) return;
+  const r = retoActual;
+  const mostrarFin = r.tipo === 'fila_fin' || r.tipo === 'sortear_fin' || r.tipo === 'tabla_completa' || r.tipo === 'codigo_hueco';
+
+  let resaltados = [];
+  let errores = [];
+  if (r.tipo === 'tocar') {
+    resaltados = respuestaUsuario instanceof Set ? [...respuestaUsuario] : [];
+    if (ultimoErrorDonde) {
+      errores = [...(ultimoErrorDonde.falta || []), ...(ultimoErrorDonde.sobra || [])];
+    }
+  } else if (r.tipo === 'siguientes') {
+    resaltados = r.datos.posiciones || [];
+    if (ultimoErrorDonde && Number.isInteger(ultimoErrorDonde.pos)) errores = [ultimoErrorDonde.pos];
+  } else if (r.tipo === 'fila_fin') {
+    resaltados = Array.from(r.palabra).map((c, i) => (c === r.datos.letra ? i : -1)).filter((i) => i >= 0);
+  } else if (r.tipo === 'tabla_completa') {
+    const letraAct = (r.datos.letras || [])[bolsaActivaIdx];
+    resaltados = Array.from(r.palabra).map((c, i) => (c === letraAct ? i : -1)).filter((i) => i >= 0);
+  }
+
+  vista.mostrarPalabra(r.palabra, {
+    resaltados,
+    errores,
+    mostrarFin,
+    onProyeccion: renderCapaLetras,
+  });
+
+  // Hilos de luz en retos 1 y 2 (y al señalar error de par)
+  vista.limpiarHilos();
+  if (r.tipo === 'tocar' && respuestaUsuario instanceof Set) {
+    for (const idx of respuestaUsuario) {
+      vista.mostrarHilo(idx, idx + 1 < r.palabra.length ? idx + 1 : null);
+    }
+  } else if (r.tipo === 'siguientes') {
+    for (const idx of r.datos.posiciones) {
+      vista.mostrarHilo(idx, idx + 1 < r.palabra.length ? idx + 1 : null);
+    }
+  } else if (revisandoError && ultimoErrorDonde?.de) {
+    const idxPar = r.palabra.indexOf(ultimoErrorDonde.de);
+    if (idxPar >= 0) {
+      vista.mostrarHilo(idxPar, idxPar + 1 < r.palabra.length ? idxPar + 1 : null);
+    }
+  }
+
+  const usarBolsa = r.tipo === 'fila_fin' || r.tipo === 'sortear_fin' || r.tipo === 'tabla_completa';
+  vista.mostrarBolsa(usarBolsa);
 }
 
 function inicializarRespuesta(r) {
   genResultado = null;
   enlaceActivo = null;
-  mostrarProgramaCompleto = !esPantallaMovil();
+  bolsaActivaIdx = 0;
+  mostrarProgramaCompleto = !esMovilViewport();
+  dom.arenaEstela.hidden = true;
+  dom.arenaEstela.textContent = '';
+
+  if (r.datos?.opciones) {
+    opcionesBarajadas = rng.mezclar(r.datos.opciones);
+  } else {
+    opcionesBarajadas = [];
+  }
 
   if (r.tipo === 'tocar') return new Set();
   if (r.tipo === 'siguientes') return r.datos.posiciones.map(() => undefined);
   if (r.tipo === 'por_que_no_para' || r.tipo === 'sortear_fin' || r.tipo === 'codigo_hueco') return null;
-  if (r.tipo === 'fila_fin') {
-    const obj = {};
-    for (const k of Object.keys(r.respuesta)) obj[k] = 0;
-    return obj;
-  }
+  if (r.tipo === 'fila_fin') return {};
   if (r.tipo === 'tabla_completa') {
     const obj = {};
-    const letrasUnicas = r.datos.letras || [...new Set(Array.from(r.palabra))];
-    for (const de of letrasUnicas) {
-      obj[de] = {};
-      for (const a of [...letrasUnicas, FIN]) obj[de][a] = 0;
-    }
+    for (const de of r.datos.letras || []) obj[de] = {};
     return obj;
   }
   return null;
-}
-
-function actualizarEscena() {
-  if (!vista || !retoActual) return;
-  const res = retoActual.tipo === 'tocar' && respuestaUsuario instanceof Set
-    ? [...respuestaUsuario]
-    : retoActual.datos?.posiciones || [];
-  vista.mostrarPalabra(retoActual.palabra, { resaltados: res });
 }
 
 function actualizarHUD() {
@@ -166,7 +272,6 @@ function actualizarHUD() {
 
   dom.portadaKicker.textContent = t.kicker;
   dom.portadaTitulo.textContent = t.portadaTitulo;
-  dom.portadaSub.textContent = t.portadaSub;
   dom.btnJugar.textContent = tieneAvance(avance) && !avance.bananaCompletada ? t.continuar : t.jugar;
 
   dom.btnBorrarAvance.textContent = t.borrarAvance;
@@ -194,7 +299,10 @@ function actualizarHUD() {
     dom.hudTag.textContent = puesto <= 2 ? t.guiado : t.calma;
     dom.progresoVis.textContent = interpolar(t.puestoCorto, { n: puesto, total: 8 });
     dom.progresoSr.textContent = interpolar(t.puestoDe, { n: puesto, total: 8 });
-    dom.frase.textContent = textoEnunciado(retoActual);
+    if (!esperandoPremio) {
+      dom.frase.classList.remove('premio');
+      dom.frase.textContent = textoEnunciado(retoActual);
+    }
     dom.btnComprobar.textContent = t.comprobar;
     dom.btnSiguientePaso.textContent = t.siguientePaso;
     dom.btnParecida.textContent = t.probarParecida;
@@ -208,50 +316,172 @@ function actualizarHUD() {
   }
 }
 
+function animarEstela(res, { esSinFin = false } = {}) {
+  cancelarAnimaciones();
+  dom.arenaEstela.hidden = false;
+  dom.arenaEstela.className = 'arena-estela';
+
+  const pasos = res.pasos || [];
+  if (esReducido() || modoPrueba) {
+    pintarEstelaFinal(res, esSinFin);
+    return;
+  }
+
+  let idx = 0;
+  let texto = retoActual.palabra[0];
+  dom.arenaEstela.textContent = texto;
+
+  const intervalo = esSinFin ? 65 : 150;
+  genAnimTimer = setInterval(() => {
+    if (idx >= pasos.length) {
+      clearInterval(genAnimTimer);
+      genAnimTimer = null;
+      pintarEstelaFinal(res, esSinFin);
+      return;
+    }
+    const p = pasos[idx];
+    idx += 1;
+    if (p.elegida === FIN) {
+      if (vista) {
+        vista.sacarFicha(FIN, { esFin: true });
+        vista.pulsar('fin');
+      }
+      sonido.tocarCorte(5);
+      clearInterval(genAnimTimer);
+      genAnimTimer = null;
+      pintarEstelaFinal(res, esSinFin);
+      return;
+    }
+    texto += p.elegida;
+    dom.arenaEstela.textContent = texto;
+    sonido.tocarTecla();
+    if (vista && !esSinFin) vista.sacarFicha(p.elegida, { esFin: false });
+  }, intervalo);
+}
+
+function pintarEstelaFinal(res, esSinFin) {
+  dom.arenaEstela.innerHTML = '';
+  dom.arenaEstela.appendChild(document.createTextNode(res.texto));
+  if (esSinFin || res.paro === 'tope') {
+    dom.arenaEstela.className = 'arena-estela tope';
+    const tag = document.createElement('span');
+    tag.className = 'estela-corte';
+    tag.textContent = `| ${retoActual.datos.tope || 24}`;
+    dom.arenaEstela.appendChild(tag);
+    if (vista) vista.pulsar('tope');
+    sonido.tocarFallo();
+  } else {
+    dom.arenaEstela.className = 'arena-estela fin';
+    const tag = document.createElement('span');
+    tag.className = 'estela-fin';
+    tag.textContent = T().finEtiqueta;
+    dom.arenaEstela.appendChild(tag);
+    if (vista) vista.pulsar('fin');
+  }
+}
+
+function meterFichaEnBolsa(bolsaObj, simbolo) {
+  bolsaObj[simbolo] = (bolsaObj[simbolo] || 0) + 1;
+  sonido.tocarTecla();
+  if (vista) vista.soltarFicha(simbolo, { esFin: simbolo === FIN });
+  ultimoErrorDonde = null;
+  renderZonaTrabajo();
+}
+
+function quitarFichaDeBolsa(bolsaObj, simbolo) {
+  if (!bolsaObj[simbolo]) return;
+  bolsaObj[simbolo] -= 1;
+  if (bolsaObj[simbolo] <= 0) delete bolsaObj[simbolo];
+  sonido.tocarTecla();
+  ultimoErrorDonde = null;
+  renderZonaTrabajo();
+}
+
+function renderBolsaInteractiva(letra, bolsaObj, simbolosDisponibles) {
+  const t = T();
+  const zona = document.createElement('div');
+  zona.className = 'bolsa-zona';
+
+  const cont = document.createElement('div');
+  cont.className = 'bolsa-contenido';
+  cont.setAttribute('aria-label', interpolar(t.bolsaDe, { letra }));
+  cont.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    cont.classList.add('drag-over');
+  });
+  cont.addEventListener('dragleave', () => cont.classList.remove('drag-over'));
+  cont.addEventListener('drop', (e) => {
+    e.preventDefault();
+    cont.classList.remove('drag-over');
+    if (revisandoError || esperandoPremio) return;
+    const sim = e.dataTransfer?.getData('text/plain');
+    if (sim && simbolosDisponibles.includes(sim)) {
+      meterFichaEnBolsa(bolsaObj, sim);
+    }
+  });
+
+  const fichasList = [];
+  for (const [sim, n] of Object.entries(bolsaObj)) {
+    for (let k = 0; k < n; k++) fichasList.push(sim);
+  }
+
+  if (fichasList.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'bolsa-vacia';
+    empty.textContent = t.bolsaVacia;
+    cont.appendChild(empty);
+  } else {
+    fichasList.forEach((sim) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'ficha-en-bolsa' + (sim === FIN ? ' fin' : '');
+      chip.textContent = `${fmtSimbolo(sim)} ×`;
+      chip.setAttribute('aria-label', interpolar(t.quitarFicha, { simbolo: fmtSimbolo(sim) }));
+      chip.addEventListener('click', () => {
+        if (revisandoError || esperandoPremio) return;
+        quitarFichaDeBolsa(bolsaObj, sim);
+      });
+      cont.appendChild(chip);
+    });
+  }
+  zona.appendChild(cont);
+
+  const bandeja = document.createElement('div');
+  bandeja.className = 'bandeja-fichas';
+  simbolosDisponibles.forEach((sim) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ficha-soltar' + (sim === FIN ? ' fin' : '');
+    b.draggable = true;
+    b.textContent = `+ ${fmtSimbolo(sim)}`;
+    b.setAttribute('aria-label', interpolar(t.agregarFicha, { simbolo: fmtSimbolo(sim), letra }));
+    b.addEventListener('dragstart', (e) => {
+      e.dataTransfer?.setData('text/plain', sim);
+    });
+    b.addEventListener('click', () => {
+      if (revisandoError || esperandoPremio) return;
+      meterFichaEnBolsa(bolsaObj, sim);
+    });
+    bandeja.appendChild(b);
+  });
+  zona.appendChild(bandeja);
+
+  return zona;
+}
+
 function renderZonaTrabajo() {
   dom.zonaTrabajo.innerHTML = '';
   if (!retoActual) return;
   const r = retoActual;
   const t = T();
 
+  // Reto 1: solo se toca la palabra del aire (cero cuadritos duplicados)
   if (r.tipo === 'tocar') {
-    const fila = document.createElement('div');
-    fila.className = 'palabra-fila';
-    Array.from(r.palabra).forEach((ch, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'letra-tile';
-      btn.textContent = ch;
-      btn.setAttribute('aria-pressed', respuestaUsuario.has(idx) ? 'true' : 'false');
-      if (ultimoErrorDonde && (ultimoErrorDonde.falta?.includes(idx) || ultimoErrorDonde.sobra?.includes(idx))) {
-        btn.classList.add('error-mark');
-      }
-      btn.addEventListener('click', () => {
-        if (revisandoError) return;
-        sonido.tocarTecla();
-        if (respuestaUsuario.has(idx)) respuestaUsuario.delete(idx);
-        else respuestaUsuario.add(idx);
-        ultimoErrorDonde = null;
-        renderZonaTrabajo();
-        actualizarEscena();
-      });
-      fila.appendChild(btn);
-    });
-    dom.zonaTrabajo.appendChild(fila);
     return;
   }
 
+  // Reto 2: elegir qué letra sigue a cada posición (sin repetir la palabra arriba)
   if (r.tipo === 'siguientes') {
-    const fila = document.createElement('div');
-    fila.className = 'palabra-fila';
-    Array.from(r.palabra).forEach((ch, idx) => {
-      const span = document.createElement('span');
-      span.className = 'letra-tile' + (r.datos.posiciones.includes(idx) ? ' activa' : '');
-      span.textContent = ch;
-      fila.appendChild(span);
-    });
-    dom.zonaTrabajo.appendChild(fila);
-
     const opcionesBase = [...new Set([...Array.from(r.palabra).filter((c) => c !== r.datos.objetivo), null])];
     const slots = document.createElement('div');
     slots.className = 'slots-lista';
@@ -273,7 +503,7 @@ function renderZonaTrabajo() {
         b.textContent = val === null ? t.nada : val;
         b.setAttribute('aria-pressed', respuestaUsuario[slotIdx] === val ? 'true' : 'false');
         b.addEventListener('click', () => {
-          if (revisandoError) return;
+          if (revisandoError || esperandoPremio) return;
           sonido.tocarTecla();
           respuestaUsuario[slotIdx] = val;
           ultimoErrorDonde = null;
@@ -288,67 +518,39 @@ function renderZonaTrabajo() {
     return;
   }
 
+  // Retos 3 y 5: botón para escribir en la arena + opciones barajadas
   if (r.tipo === 'por_que_no_para' || r.tipo === 'sortear_fin') {
-    const caja = document.createElement('div');
-    caja.className = 'gen-caja';
-
-    const acciones = document.createElement('div');
-    acciones.className = 'barra-accion';
     const btnRun = document.createElement('button');
     btnRun.type = 'button';
     btnRun.className = 'btn-secundario';
     btnRun.textContent = r.tipo === 'por_que_no_para' ? t.dejarEscribir : t.sortearTodo;
     btnRun.addEventListener('click', () => {
-      if (revisandoError) return;
-      sonido.tocarTecla();
+      if (revisandoError || esperandoPremio) return;
       if (r.tipo === 'por_que_no_para') {
         const tablaSinFin = contar(r.palabra, { fin: false });
         genResultado = generar(tablaSinFin, r.palabra[0], rng, { tope: r.datos.tope || 24 });
+        animarEstela(genResultado, { esSinFin: true });
       } else {
         genResultado = generar(r.datos.tabla, r.palabra[0], rng, { tope: 24 });
         for (let k = 0; k < 12 && genResultado.paro !== 'fin'; k++) {
           genResultado = generar(r.datos.tabla, r.palabra[0], rng, { tope: 24 });
         }
-      }
-      if (vista) {
-        genResultado.pasos.slice(-6).forEach((p) => {
-          vista.emitirLetraGenerada(p.elegida, { esFin: p.elegida === FIN, tope: genResultado.paro === 'tope' });
-        });
-        vista.pulsar(genResultado.paro === 'tope' ? 'tope' : 'fin');
+        animarEstela(genResultado, { esSinFin: false });
       }
       renderZonaTrabajo();
     });
-    acciones.appendChild(btnRun);
-    caja.appendChild(acciones);
-
-    const out = document.createElement('div');
-    out.className = 'gen-salida' + (genResultado ? (genResultado.paro === 'tope' ? ' tope' : ' fin') : '');
-    out.textContent = genResultado
-      ? (genResultado.paro === 'tope' ? `${genResultado.texto}…` : `${genResultado.texto} [${t.finEtiqueta}]`)
-      : `${r.palabra[0]}…`;
-    caja.appendChild(out);
-
-    if (genResultado) {
-      const meta = document.createElement('div');
-      meta.className = 'gen-meta';
-      meta.textContent = genResultado.paro === 'tope'
-        ? interpolar(t.corteTope, { tope: r.datos.tope || 24, texto: genResultado.texto.slice(0, 12) })
-        : interpolar(t.aciertoGenerado, { pasos: genResultado.pasos.length, texto: genResultado.texto });
-      caja.appendChild(meta);
-    }
-
-    dom.zonaTrabajo.appendChild(caja);
+    dom.zonaTrabajo.appendChild(btnRun);
 
     const lista = document.createElement('div');
     lista.className = r.tipo === 'sortear_fin' ? 'codigo-opciones' : 'opciones-lista';
-    r.datos.opciones.forEach((opVal) => {
+    opcionesBarajadas.forEach((opVal) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = r.tipo === 'sortear_fin' ? 'codigo-opt-btn' : 'opcion-btn';
       b.textContent = r.tipo === 'sortear_fin' ? fmtSimbolo(opVal) : (t.opciones[opVal] || opVal);
       b.setAttribute('aria-pressed', respuestaUsuario === opVal ? 'true' : 'false');
       b.addEventListener('click', () => {
-        if (revisandoError) return;
+        if (revisandoError || esperandoPremio) return;
         sonido.tocarTecla();
         respuestaUsuario = opVal;
         renderZonaTrabajo();
@@ -359,98 +561,42 @@ function renderZonaTrabajo() {
     return;
   }
 
-  if (r.tipo === 'fila_fin' || r.tipo === 'tabla_completa') {
-    const filaPal = document.createElement('div');
-    filaPal.className = 'palabra-fila';
-    Array.from(r.palabra).forEach((ch) => {
-      const s = document.createElement('span');
-      s.className = 'letra-tile' + (r.datos.letra === ch ? ' activa' : '');
-      s.textContent = ch;
-      filaPal.appendChild(s);
-    });
-    const finSpan = document.createElement('span');
-    finSpan.className = 'letra-tile fin-tile';
-    finSpan.textContent = t.finEtiqueta;
-    filaPal.appendChild(finSpan);
-    dom.zonaTrabajo.appendChild(filaPal);
-
-    const wrap = document.createElement('div');
-    wrap.className = 'tabla-conteo';
-    const filas = r.tipo === 'fila_fin'
-      ? [[r.datos.letra, Object.keys(respuestaUsuario)]]
-      : Object.keys(respuestaUsuario).map((de) => [de, Object.keys(respuestaUsuario[de])]);
-
-    filas.forEach(([de, destinos]) => {
-      const box = document.createElement('div');
-      box.className = 'fila-bolsa';
-      const titulo = document.createElement('div');
-      titulo.className = 'fila-bolsa-titulo';
-      titulo.textContent = interpolar(t.modeloBolsa, { letra: de });
-      box.appendChild(titulo);
-
-      const grid = document.createElement('div');
-      grid.className = 'contadores-grid';
-      destinos.forEach((dest) => {
-        const val = r.tipo === 'fila_fin' ? respuestaUsuario[dest] : respuestaUsuario[de][dest];
-        const item = document.createElement('div');
-        item.className = 'contador-item';
-        if (ultimoErrorDonde && ultimoErrorDonde.de === de && ultimoErrorDonde.a === dest) {
-          item.classList.add('error-mark');
-        }
-
-        const lbl = document.createElement('span');
-        lbl.className = 'contador-lbl' + (dest === FIN ? ' fin' : '');
-        lbl.textContent = fmtSimbolo(dest);
-
-        const btnMenos = document.createElement('button');
-        btnMenos.type = 'button';
-        btnMenos.className = 'btn-step';
-        btnMenos.textContent = '−';
-        btnMenos.setAttribute('aria-label', `${de} → ${fmtSimbolo(dest)} −`);
-        btnMenos.addEventListener('click', () => {
-          if (revisandoError) return;
-          sonido.tocarTecla();
-          const cur = r.tipo === 'fila_fin' ? respuestaUsuario[dest] : respuestaUsuario[de][dest];
-          const next = Math.max(0, cur - 1);
-          if (r.tipo === 'fila_fin') respuestaUsuario[dest] = next;
-          else respuestaUsuario[de][dest] = next;
-          ultimoErrorDonde = null;
-          renderZonaTrabajo();
-        });
-
-        const vSpan = document.createElement('span');
-        vSpan.className = 'contador-val';
-        vSpan.textContent = String(val);
-
-        const btnMas = document.createElement('button');
-        btnMas.type = 'button';
-        btnMas.className = 'btn-step';
-        btnMas.textContent = '+';
-        btnMas.setAttribute('aria-label', `${de} → ${fmtSimbolo(dest)} +`);
-        btnMas.addEventListener('click', () => {
-          if (revisandoError) return;
-          sonido.tocarTecla();
-          const cur = r.tipo === 'fila_fin' ? respuestaUsuario[dest] : respuestaUsuario[de][dest];
-          const next = Math.min(9, cur + 1);
-          if (r.tipo === 'fila_fin') respuestaUsuario[dest] = next;
-          else respuestaUsuario[de][dest] = next;
-          ultimoErrorDonde = null;
-          if (vista) vista.soltarFicha(dest, { esFin: dest === FIN });
-          renderZonaTrabajo();
-        });
-
-        item.append(lbl, btnMenos, vSpan, btnMas);
-        grid.appendChild(item);
-      });
-
-      box.appendChild(grid);
-      wrap.appendChild(box);
-    });
-    dom.zonaTrabajo.appendChild(wrap);
+  // Reto 4: fichas que caen en la bolsa de una letra (sin - 0 +)
+  if (r.tipo === 'fila_fin') {
+    const simbolos = [...new Set([...Array.from(r.palabra), FIN])];
+    dom.zonaTrabajo.appendChild(renderBolsaInteractiva(r.datos.letra, respuestaUsuario, simbolos));
     return;
   }
 
-  // Puestos 7 y 8 (`codigo_hueco`): Python a la izquierda, Go/Rust/C++ a la derecha
+  // Reto 6: UNA bolsa a la vez (cabe completo en 640 px en celular)
+  if (r.tipo === 'tabla_completa') {
+    const letras = r.datos.letras || [];
+    const nav = document.createElement('div');
+    nav.className = 'bolsas-nav';
+    letras.forEach((de, i) => {
+      const nFichas = Object.values(respuestaUsuario[de] || {}).reduce((a, b) => a + b, 0);
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'bolsa-pill' + (i === bolsaActivaIdx ? ' activa' : '') + (nFichas > 0 ? ' lista' : '');
+      pill.textContent = `${de} (${nFichas})`;
+      pill.addEventListener('click', () => {
+        if (revisandoError || esperandoPremio) return;
+        sonido.tocarTecla();
+        bolsaActivaIdx = i;
+        renderZonaTrabajo();
+        actualizarEscena();
+      });
+      nav.appendChild(pill);
+    });
+    dom.zonaTrabajo.appendChild(nav);
+
+    const letraActual = letras[bolsaActivaIdx] || letras[0];
+    const simbolos = [...new Set([...Array.from(r.palabra), FIN])];
+    dom.zonaTrabajo.appendChild(renderBolsaInteractiva(letraActual, respuestaUsuario[letraActual], simbolos));
+    return;
+  }
+
+  // Retos 7 y 8 (`codigo_hueco`): foco de Turing V2 + sangría 2 espacios en móvil + simular()
   const topBar = document.createElement('div');
   topBar.className = 'codigo-topbar';
 
@@ -464,10 +610,9 @@ function renderZonaTrabajo() {
     b.textContent = nombreLang(l);
     b.setAttribute('aria-pressed', lenguajeDestino === l ? 'true' : 'false');
     b.addEventListener('click', () => {
-      if (revisandoError || lenguajeDestino === l) return;
+      if (revisandoError || esperandoPremio || lenguajeDestino === l) return;
       sonido.tocarTecla();
       lenguajeDestino = l;
-      // Cambiar de lenguaje NUNCA borra la palabra ni la cuenta esperada
       const trNuevo = TRADUCCIONES[lenguajeDestino];
       const hNuevo = trNuevo.huecos[r.datos.hueco];
       retoActual = {
@@ -482,6 +627,7 @@ function renderZonaTrabajo() {
         },
         respuesta: hNuevo.correcta,
       };
+      opcionesBarajadas = rng.mezclar(hNuevo.opciones);
       respuestaUsuario = null;
       actualizarHUD();
       renderZonaTrabajo();
@@ -490,7 +636,6 @@ function renderZonaTrabajo() {
   });
   topBar.appendChild(tabs);
 
-  // Botón «Ver programa completo» (útil especialmente en celular cuando se muestra solo el foco)
   const btnToggleProg = document.createElement('button');
   btnToggleProg.type = 'button';
   btnToggleProg.className = 'btn-link';
@@ -519,22 +664,25 @@ function renderZonaTrabajo() {
 
     const cont = document.createElement('div');
     cont.className = 'codigo-lineas';
-    const foco = rangoFocoDe(tr);
+    const desde = tr.foco?.desde ?? 1;
+    const hasta = tr.foco?.hasta ?? tr.lineas.length;
 
     tr.lineas.forEach((linea, idx) => {
-      if (!mostrarProgramaCompleto && (idx < foco.desde || idx > foco.hasta)) return;
+      const numLinea = idx + 1; // foco de Turing V2 es 1-indexed
+      if (!mostrarProgramaCompleto && (numLinea < desde || numLinea > hasta)) return;
       const btn = document.createElement('button');
       btn.type = 'button';
       const enlace = linea.partes.find((p) => p.enlace)?.enlace || null;
       btn.className = 'codigo-linea' + (enlace && enlace === enlaceActivo ? ' enlazada' : '');
-      linea.partes.forEach((p) => {
+      linea.partes.forEach((p, pi) => {
         if (esDestino && p.hueco === huecoActivo) {
           const span = document.createElement('span');
           span.className = 'hueco-pill';
           span.textContent = respuestaUsuario || '___';
           btn.appendChild(span);
         } else {
-          btn.appendChild(document.createTextNode(p.txt || ''));
+          const txt = pi === 0 ? normalizarSangria(p.txt || '') : (p.txt || '');
+          btn.appendChild(document.createTextNode(txt));
         }
       });
       if (enlace) {
@@ -562,14 +710,14 @@ function renderZonaTrabajo() {
 
   const optsWrap = document.createElement('div');
   optsWrap.className = 'codigo-opciones';
-  r.datos.opciones.forEach((op) => {
+  opcionesBarajadas.forEach((op) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'codigo-opt-btn';
     b.textContent = op;
     b.setAttribute('aria-pressed', respuestaUsuario === op ? 'true' : 'false');
     b.addEventListener('click', () => {
-      if (revisandoError) return;
+      if (revisandoError || esperandoPremio) return;
       sonido.tocarTecla();
       respuestaUsuario = op;
       renderZonaTrabajo();
@@ -578,35 +726,26 @@ function renderZonaTrabajo() {
   });
   dom.zonaTrabajo.appendChild(optsWrap);
 
-  // Vista previa simulada: usa tradMod.simular() si está disponible (V2), o tabla esperada al acertar (V1)
+  // Simulación V2 de Turing (cero ejecución de código del alumno)
   if (respuestaUsuario) {
-    if (typeof tradMod.simular === 'function') {
-      const sim = tradMod.simular(lenguajeDestino, { [huecoActivo]: respuestaUsuario }, r.palabra);
-      const out = document.createElement('div');
-      const esOk = sim && sim.ok !== false && !sim.error;
-      out.className = 'salida-tabla' + (esOk ? '' : ' salida-error');
-      if (esOk) {
-        const textoTabla = typeof sim.salida === 'string'
-          ? sim.salida.trim()
-          : sim.tabla ? formatearTabla(sim.tabla).trim() : '';
-        out.textContent = `${interpolar(t.tablaSalida, { palabra: r.palabra })}: ${textoTabla.replace(/\n/g, ' · ')}`;
-      } else {
-        const claveErr = sim?.clave || r.datos.explicaciones?.[respuestaUsuario] || 'trad.err.generico';
-        const detalle = t.errCodigo[claveErr] || sim?.error || '';
-        out.textContent = `${t.simError} ${detalle}`;
-      }
-      dom.zonaTrabajo.appendChild(out);
-    } else if (respuestaUsuario === r.respuesta) {
-      const out = document.createElement('div');
-      out.className = 'salida-tabla';
-      const resumen = formatearTabla(r.datos.tablaEsperada).trim().replace(/\n/g, ' · ');
-      out.textContent = `${interpolar(t.tablaSalida, { palabra: r.palabra })}: ${resumen}`;
-      dom.zonaTrabajo.appendChild(out);
+    const sim = simular(lenguajeDestino, { [huecoActivo]: respuestaUsuario }, r.palabra);
+    const out = document.createElement('div');
+    if (sim.error) {
+      out.className = 'salida-tabla salida-error';
+      const tplErr = sim.error === 'compilar' ? t.simErrorCompilar : t.simErrorIndice;
+      out.textContent = interpolar(tplErr, { linea: sim.linea });
+    } else {
+      const okSim = respuestaUsuario === r.respuesta;
+      out.className = 'salida-tabla' + (okSim ? '' : ' salida-error');
+      const resumen = formatearTabla(sim.tabla).trim().replace(/\n/g, ' · ');
+      out.textContent = `${interpolar(t.tablaSalida, { palabra: r.palabra })} ${resumen}`;
     }
+    dom.zonaTrabajo.appendChild(out);
   }
 }
 
 function cargarReto(nuevoReto) {
+  cancelarAnimaciones();
   retoActual = nuevoReto;
   revisandoError = false;
   pasoErrorIdx = 0;
@@ -635,6 +774,12 @@ function abrirRevisionError(donde) {
   dom.barraAccion.hidden = true;
   dom.panelError.hidden = false;
 
+  // En reto 6, saltar directamente a la bolsa que falló
+  if (retoActual.tipo === 'tabla_completa' && donde?.de) {
+    const idxBolsa = (retoActual.datos.letras || []).indexOf(donde.de);
+    if (idxBolsa >= 0) bolsaActivaIdx = idxBolsa;
+  }
+
   let msg = t.errorGenerico;
   if (retoActual.tipo === 'tocar') {
     msg = donde?.sobra?.length
@@ -658,6 +803,7 @@ function abrirRevisionError(donde) {
   dom.btnParecida.hidden = true;
   anunciar(msg);
   renderZonaTrabajo();
+  actualizarEscena();
   dom.btnSiguientePaso.focus();
 }
 
@@ -680,7 +826,7 @@ function avanzarPasoError() {
 }
 
 function manejarComprobar() {
-  if (fase !== 'jugando' || !retoActual || revisandoError) return;
+  if (fase !== 'jugando' || !retoActual || revisandoError || esperandoPremio) return;
   const t = T();
 
   if ((retoActual.tipo === 'por_que_no_para' || retoActual.tipo === 'sortear_fin') && !genResultado) {
@@ -705,9 +851,21 @@ function manejarComprobar() {
     return;
   }
 
-  sonido.tocarAcierto(puesto);
-  if (vista) vista.pulsar('ok');
-  anunciar(t.acierto);
+  // Premio de 1 segundo con sonido real (tocarCorte / tocarVictoria) y luz
+  esperandoPremio = true;
+  dom.barraAccion.hidden = true;
+  if (puesto >= 8) sonido.tocarVictoria();
+  else sonido.tocarCorte(puesto);
+  if (vista) vista.pulsar(puesto === 5 ? 'fin' : 'ok');
+
+  const msgPremio = interpolar(t.premio[puesto] || t.premio[8], {
+    objetivo: retoActual.datos?.objetivo || '',
+    palabra: retoActual.palabra,
+    lang: nombreLang(lenguajeDestino),
+  });
+  dom.frase.textContent = msgPremio;
+  dom.frase.classList.add('premio');
+  anunciar(msgPremio);
 
   avance = registrarAvance({
     puesto,
@@ -715,16 +873,21 @@ function manejarComprobar() {
     lenguaje: puesto >= 7 ? lenguajeDestino : null,
   });
 
-  if (puesto >= 8) {
-    fase = 'fin';
-    actualizarHUD();
-    dom.btnSeguirFin.focus();
-    return;
-  }
-
-  puesto += 1;
-  const opts = puesto === 8 && nivelHuecoExtra ? { nivelHueco: nivelHuecoExtra } : {};
-  cargarReto(reto(puesto, rng, idioma, lenguajeDestino, opts));
+  const pausaMs = modoPrueba ? 120 : 1000;
+  premioTimer = setTimeout(() => {
+    premioTimer = null;
+    esperandoPremio = false;
+    if (puesto >= 8) {
+      fase = 'fin';
+      actualizarHUD();
+      actualizarEscena();
+      dom.btnSeguirFin.focus();
+      return;
+    }
+    puesto += 1;
+    const opts = puesto === 8 && nivelHuecoExtra ? { nivelHueco: nivelHuecoExtra } : {};
+    cargarReto(reto(puesto, rng, idioma, lenguajeDestino, opts));
+  }, pausaMs);
 }
 
 // Eventos
@@ -766,6 +929,7 @@ dom.btnSonido.addEventListener('click', () => {
 dom.btnIdioma.addEventListener('click', () => {
   idioma = idioma === 'es' ? 'en' : 'es';
   guardarIdioma(idioma);
+  // Al cambiar idioma NO re-barajamos opcionesBarajadas
   actualizarHUD();
   if (fase === 'jugando') renderZonaTrabajo();
 });
@@ -794,14 +958,17 @@ async function montarVista() {
       vista = await mod.montarEscenaCode(dom.stage, {
         onContextoPerdido() {
           vista = montarSimpleCode(dom.stage);
+          actualizarEscena();
         },
       });
+      actualizarEscena();
       return;
     } catch {
       // Respaldo 2D sin WebGL
     }
   }
   vista = montarSimpleCode(dom.stage);
+  actualizarEscena();
 }
 
 actualizarHUD();
@@ -815,8 +982,11 @@ if (modoPrueba) {
       lenguajeDestino,
       idioma,
       retoActual,
+      opcionesBarajadas,
+      bolsaActivaIdx,
       revisandoError,
       pasoErrorIdx,
+      esperandoPremio,
       mostrarProgramaCompleto,
       avance,
     }),

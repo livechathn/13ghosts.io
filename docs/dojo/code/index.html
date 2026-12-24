@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#07050a">
-  <meta name="description" content="Cuenta pares de letras en banana, construye un modelo de lenguaje diminuto y traduce el código entre Python, Go, Rust y C++.">
+  <meta name="description" content="Enséñale una palabra a una máquina. Cuenta pares de letras y lee el mismo código en Python, Go, Rust y C++.">
   <title>Dojo Code · banana · 13ghosts</title>
   <link rel="canonical" href="https://13ghosts.io/dojo/code/">
   <link rel="icon" href="../../assets/favicon.svg">
@@ -15,6 +15,8 @@
 <body data-dojo="code">
   <div class="code-app">
     <div id="code-stage" class="code-stage" aria-hidden="true"></div>
+    <div id="capa-letras" class="capa-letras" aria-label="Palabra en la arena"></div>
+    <div id="arena-estela" class="arena-estela" hidden aria-live="polite"></div>
 
     <header class="code-hud">
       <div class="hud-left">
@@ -34,11 +36,10 @@
     <p id="anuncio-sr" class="sr-only" aria-live="polite"></p>
 
     <main class="code-main">
-      <!-- Portada -->
+      <!-- Portada abajo, dejando «banana» flotando arriba -->
       <section id="panel-portada" class="card-panel panel-portada">
         <p id="portada-kicker" class="kicker">DOJO CODE · BANANA</p>
-        <h1 id="portada-titulo" class="portada-titulo">¿Cómo sabe una IA cuándo parar?</h1>
-        <p id="portada-sub" class="portada-sub">En un minuto contarás pares de letras en «banana», construirás un modelo diminuto y leerás el mismo código en Python, Go, Rust y C++.</p>
+        <h1 id="portada-titulo" class="portada-titulo">Enséñale una palabra a una máquina.</h1>
         <div class="portada-acciones">
           <button id="btn-jugar" class="btn-primario" type="button">Empezar</button>
         </div>
@@ -52,14 +53,12 @@
         </div>
       </section>
 
-      <!-- Arena de reto -->
+      <!-- Panel inferior del reto (sin tapar la escena) -->
       <section id="panel-reto" class="card-panel panel-reto" hidden>
         <p id="frase" class="frase" role="status" aria-live="polite"></p>
 
-        <!-- Zona interactiva dinámica según tipo de reto -->
         <div id="zona-trabajo" class="zona-trabajo"></div>
 
-        <!-- Feedback de error / pasos guiados -->
         <div id="panel-error" class="panel-error" hidden>
           <p id="error-texto" class="error-texto"></p>
           <div class="error-acciones">
@@ -68,7 +67,6 @@
           </div>
         </div>
 
-        <!-- Acción principal del reto -->
         <div id="barra-accion" class="barra-accion">
           <button id="btn-comprobar" class="btn-primario" type="button">Comprobar</button>
         </div>

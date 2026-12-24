@@ -6,29 +6,65 @@
 import { FIN, pares, contar, generar } from './pares.js';
 import { LENGUAJES, TRADUCCIONES } from './traducciones.js';
 
-// 40 palabras reales en español (a-z sin tildes, 4 a 9 letras, ordenadas por longitud)
+// Palabras reales en español (a-z sin tildes, 4 a 9 letras; incluye varias con par repetido)
 export const PALABRAS_ES = [
-  // 4 letras (10)
-  'casa', 'masa', 'mapa', 'papa', 'lata', 'sopa', 'mano', 'luna', 'mesa', 'nube',
-  // 5 letras (10)
-  'perro', 'papel', 'plaza', 'brisa', 'campo', 'barco', 'arena', 'rueda', 'torre', 'queso',
-  // 6 letras (10)
-  'banana', 'camino', 'molino', 'cadena', 'moneda', 'madera', 'sirena', 'clavel', 'tomate', 'pepino',
-  // 7-9 letras (10)
-  'campana', 'ventana', 'manzana', 'estrella', 'aventura', 'mariposa', 'elefante', 'aguacate', 'chocolate', 'primavera',
+  // 4 letras
+  'casa', 'masa', 'mapa', 'papa', 'mama', 'lata', 'sopa', 'mano', 'luna', 'mesa', 'nube',
+  // 5 letras
+  'perro', 'papel', 'plaza', 'brisa', 'campo', 'barco', 'arena', 'rueda', 'torre', 'queso', 'cacao', 'salsa',
+  // 6 letras
+  'banana', 'tetera', 'patata', 'popote', 'camino', 'molino', 'cadena', 'moneda', 'madera', 'sirena', 'clavel', 'tomate', 'pepino',
+  // 7-9 letras
+  'campana', 'ventana', 'manzana', 'cascada', 'cacatua', 'murmullo', 'catarata', 'estrella', 'aventura', 'mariposa', 'elefante', 'aguacate', 'cocodrilo', 'chocolate', 'primavera',
 ];
 
-// 40 palabras reales en inglés (a-z, 4 a 9 letras, ordenadas por longitud)
+// Palabras reales en inglés (a-z, 4 a 9 letras; incluye varias con par repetido)
 export const PALABRAS_EN = [
-  // 4 letras (10)
+  // 4 letras
   'mama', 'papa', 'moon', 'book', 'tree', 'star', 'lake', 'rain', 'song', 'home',
-  // 5 letras (10)
-  'apple', 'river', 'cloud', 'house', 'table', 'bread', 'paper', 'music', 'stone', 'flame',
-  // 6 letras (10)
-  'banana', 'planet', 'garden', 'bridge', 'window', 'pillow', 'candle', 'forest', 'melody', 'silver',
-  // 7-9 letras (10)
-  'morning', 'lantern', 'compass', 'blanket', 'horizon', 'kitchen', 'mountain', 'treasure', 'butterfly', 'sunflower',
+  // 5 letras
+  'cocoa', 'onion', 'salsa', 'apple', 'river', 'cloud', 'house', 'table', 'bread', 'paper', 'music', 'stone', 'flame',
+  // 6 letras
+  'banana', 'tomato', 'pepper', 'bonbon', 'barber', 'murmur', 'tartan', 'planet', 'garden', 'bridge', 'window', 'pillow', 'candle', 'forest', 'melody', 'silver',
+  // 7-9 letras
+  'coconut', 'alfalfa', 'morning', 'lantern', 'compass', 'blanket', 'horizon', 'kitchen', 'cucumber', 'remember', 'lollipop', 'mountain', 'treasure', 'butterfly', 'sunflower',
 ];
+
+/**
+ * Devuelve true si la palabra tiene al menos un par consecutivo repetido (>= 2 veces).
+ * Garantiza que sobrescribir el conteo con `= 1` o sumar `+= 2` falle en esa palabra.
+ * @param {string} palabra
+ * @returns {boolean}
+ */
+export function tieneParRepetido(palabra) {
+  const tabla = contar(palabra, { fin: true });
+  for (const fila of Object.values(tabla)) {
+    for (const n of Object.values(fila)) {
+      if (n >= 2) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Devuelve la lista exacta de palabras candidatas que puede emitir un puesto de código (7 u 8).
+ * @param {number} puesto
+ * @param {'es' | 'en'} [idioma]
+ * @param {'indice' | 'linea' | 'orden'} [nivelHueco]
+ * @returns {string[]}
+ */
+export function palabrasParaReto(puesto, idioma = 'es', nivelHueco = null) {
+  const lista = listaPalabras(idioma);
+  const hueco = nivelHueco || (puesto === 7 ? 'indice' : 'linea');
+  if (puesto === 7) {
+    return lista.filter((w) => w.length >= 5 && w.length <= 7 && tieneParRepetido(w));
+  }
+  if (puesto === 8) {
+    const base = lista.filter((w) => w.length >= 5 && w.length <= 9);
+    return hueco === 'linea' ? base.filter(tieneParRepetido) : base;
+  }
+  return lista.slice();
+}
 
 function listaPalabras(idioma) {
   return idioma === 'en' ? PALABRAS_EN : PALABRAS_ES;
@@ -239,9 +275,11 @@ export function reto(puesto, rng, idioma = 'es', lenguaje = 'go', opts = {}) {
   } else if (p === 6) {
     palabra = idioma === 'en' ? 'mama' : 'casa';
   } else if (p === 7) {
-    palabra = elegirPalabra(rng, idioma, { minLen: 5, maxLen: 7, excluir: 'banana' });
+    const candidatas = palabrasParaReto(7, idioma, opts.nivelHueco || 'indice').filter((w) => w !== 'banana');
+    palabra = rng.elegir(candidatas);
   } else {
-    palabra = elegirPalabra(rng, idioma, { minLen: 6, maxLen: 9, excluir: 'banana' });
+    const candidatas = palabrasParaReto(8, idioma, opts.nivelHueco || 'linea').filter((w) => w !== 'banana');
+    palabra = rng.elegir(candidatas);
   }
   return construirReto(p, palabra, rng, idioma, lenguaje, opts);
 }
@@ -272,10 +310,12 @@ export function parecido(retoAnterior, rng) {
   } else if (puesto === 6) {
     nueva = elegirPalabra(rng, idioma, { minLen: 4, maxLen: 5, excluir: palabra });
   } else if (puesto === 7) {
-    nueva = elegirPalabra(rng, idioma, { minLen: 5, maxLen: 7, excluir: palabra });
+    const candidatas = palabrasParaReto(7, idioma, 'indice').filter((w) => w !== palabra);
+    nueva = rng.elegir(candidatas);
   } else {
     const siguienteHueco = retoAnterior.datos?.hueco === 'linea' ? 'orden' : 'linea';
-    nueva = elegirPalabra(rng, idioma, { minLen: 6, maxLen: 9, excluir: palabra });
+    const candidatas = palabrasParaReto(8, idioma, siguienteHueco).filter((w) => w !== palabra);
+    nueva = rng.elegir(candidatas);
     return construirReto(puesto, nueva, rng, idioma, lenguaje, { nivelHueco: siguienteHueco });
   }
   return construirReto(puesto, nueva, rng, idioma, lenguaje);
