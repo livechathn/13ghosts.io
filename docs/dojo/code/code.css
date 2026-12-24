@@ -491,6 +491,14 @@ button:focus-visible, a:focus-visible {
 }
 
 /* Paneles de código Python vs Go/Rust/C++ */
+.codigo-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .lang-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -611,6 +619,12 @@ button:focus-visible, a:focus-visible {
   padding: 10px 12px;
   font: 600 13px/1.55 var(--mono);
   color: var(--jade);
+}
+
+.salida-tabla.salida-error {
+  background: rgba(244, 59, 54, 0.1);
+  border-color: rgba(244, 59, 54, 0.45);
+  color: #ffd7d5;
 }
 
 /* Revisión de error */

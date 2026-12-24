@@ -1,57 +1,49 @@
 /**
- * Generador de retos para la partida «banana» (8 puestos «Con calma»).
- * JS puro, sin DOM, determinista con crearRng.
+ * Generador y comprobador de los ocho retos de la primera partida «banana».
+ * Módulo puro ESM sin DOM ni dependencias externas.
  */
 
-import { FIN, pares, contar } from './pares.js';
-import { nivelPorPuesto, huecoPrincipal } from './traducciones.js';
+import { FIN, pares, contar, generar } from './pares.js';
+import { LENGUAJES, TRADUCCIONES } from './traducciones.js';
 
-export const PALABRAS = {
-  es: [
-    'banana', 'casa', 'mama', 'papa', 'salsa', 'palma', 'mapa', 'taza',
-    'luna', 'nube', 'dado', 'gato', 'pato', 'mano', 'vaso', 'mesa',
-    'sala', 'rama', 'faro', 'lago', 'pino', 'cama', 'pera', 'lima',
-    'torre', 'barco', 'plaza', 'fruta', 'arena', 'trigo', 'canto', 'viento',
-    'camino', 'paloma', 'madera', 'cadena', 'ventana', 'campana', 'manzana', 'estrella',
-  ],
-  en: [
-    'banana', 'mama', 'papa', 'salsa', 'radar', 'level', 'apple', 'mango',
-    'moon', 'star', 'tree', 'bird', 'fish', 'hand', 'book', 'lamp',
-    'sand', 'wind', 'rain', 'lake', 'pine', 'pear', 'lime', 'cake',
-    'river', 'stone', 'cloud', 'music', 'plant', 'trail', 'spark', 'frame',
-    'garden', 'window', 'bridge', 'candle', 'planet', 'silver', 'lantern', 'morning',
-  ],
-};
+// 40 palabras reales en español (a-z sin tildes, 4 a 9 letras, ordenadas por longitud)
+export const PALABRAS_ES = [
+  // 4 letras (10)
+  'casa', 'masa', 'mapa', 'papa', 'lata', 'sopa', 'mano', 'luna', 'mesa', 'nube',
+  // 5 letras (10)
+  'perro', 'papel', 'plaza', 'brisa', 'campo', 'barco', 'arena', 'rueda', 'torre', 'queso',
+  // 6 letras (10)
+  'banana', 'camino', 'molino', 'cadena', 'moneda', 'madera', 'sirena', 'clavel', 'tomate', 'pepino',
+  // 7-9 letras (10)
+  'campana', 'ventana', 'manzana', 'estrella', 'aventura', 'mariposa', 'elefante', 'aguacate', 'chocolate', 'primavera',
+];
 
-function elegirPalabra(rng, idioma, { minLen = 4, maxLen = 7, excluir = '', letraRepetida = false } = {}) {
-  const lista = (PALABRAS[idioma] || PALABRAS.es).filter((w) => {
-    if (w === excluir) return false;
-    if (w.length < minLen || w.length > maxLen) return false;
-    if (letraRepetida) {
-      const counts = {};
-      for (const ch of w) counts[ch] = (counts[ch] || 0) + 1;
-      return Object.values(counts).some((c) => c >= 2);
-    }
-    return true;
-  });
-  return lista.length > 0 ? rng.elegir(lista) : 'casa';
+// 40 palabras reales en inglés (a-z, 4 a 9 letras, ordenadas por longitud)
+export const PALABRAS_EN = [
+  // 4 letras (10)
+  'mama', 'papa', 'moon', 'book', 'tree', 'star', 'lake', 'rain', 'song', 'home',
+  // 5 letras (10)
+  'apple', 'river', 'cloud', 'house', 'table', 'bread', 'paper', 'music', 'stone', 'flame',
+  // 6 letras (10)
+  'banana', 'planet', 'garden', 'bridge', 'window', 'pillow', 'candle', 'forest', 'melody', 'silver',
+  // 7-9 letras (10)
+  'morning', 'lantern', 'compass', 'blanket', 'horizon', 'kitchen', 'mountain', 'treasure', 'butterfly', 'sunflower',
+];
+
+function listaPalabras(idioma) {
+  return idioma === 'en' ? PALABRAS_EN : PALABRAS_ES;
 }
 
-function letraMasRepetida(palabra) {
-  const counts = {};
-  for (const ch of palabra) counts[ch] = (counts[ch] || 0) + 1;
-  let mejor = palabra[0];
-  let max = 0;
-  for (const ch of palabra) {
-    if (counts[ch] > max) {
-      max = counts[ch];
-      mejor = ch;
-    }
-  }
-  return mejor;
+function elegirPalabra(rng, idioma, { minLen = 4, maxLen = 9, excluir = null, filtro = null } = {}) {
+  const base = listaPalabras(idioma).filter(
+    (w) => w.length >= minLen && w.length <= maxLen && w !== excluir && (!filtro || filtro(w)),
+  );
+  if (base.length > 0) return rng.elegir(base);
+  const respaldo = listaPalabras(idioma).filter((w) => w !== excluir && (!filtro || filtro(w)));
+  return respaldo.length > 0 ? rng.elegir(respaldo) : 'banana';
 }
 
-function indicesDeLetra(palabra, letra) {
+function posicionesLetra(palabra, letra) {
   const res = [];
   for (let i = 0; i < palabra.length; i++) {
     if (palabra[i] === letra) res.push(i);
@@ -59,227 +51,329 @@ function indicesDeLetra(palabra, letra) {
   return res;
 }
 
-export function reto(puesto, rng, idioma = 'es', lenguaje = 'go', { palabraForzada = null } = {}) {
-  const lang = idioma === 'en' ? 'en' : 'es';
-  const targetLang = ['go', 'rust', 'cpp'].includes(lenguaje) ? lenguaje : 'go';
+function letraRepetidaAlFinal(palabra) {
+  const ult = palabra[palabra.length - 1];
+  return posicionesLetra(palabra, ult).length >= 2 ? ult : null;
+}
+
+function letraMasFrecuente(palabra) {
+  const conteos = {};
+  for (const c of palabra) conteos[c] = (conteos[c] || 0) + 1;
+  let mejor = palabra[0];
+  for (const [c, n] of Object.entries(conteos)) {
+    if (n > conteos[mejor]) mejor = c;
+  }
+  return mejor;
+}
+
+function construirReto(puesto, palabra, rng, idioma, lenguaje, opts = {}) {
+  const lang = LENGUAJES.includes(lenguaje) && lenguaje !== 'python' ? lenguaje : 'go';
 
   if (puesto === 1) {
-    const palabra = palabraForzada || 'banana';
-    const letra = palabra === 'banana' ? 'a' : letraMasRepetida(palabra);
-    const idxs = indicesDeLetra(palabra, letra);
+    const objetivo = opts.objetivo || letraRepetidaAlFinal(palabra) || letraMasFrecuente(palabra);
+    const pos = posicionesLetra(palabra, objetivo);
     return {
       puesto: 1,
-      tipo: 'tocar-letra',
-      guiado: true,
+      tipo: 'tocar',
       palabra,
-      letra,
-      respuesta: idxs,
+      idioma,
+      lenguaje: lang,
+      datos: { objetivo },
+      respuesta: pos,
       pasos: [
-        { clave: 'paso.tocar.1', datos: { palabra, letra, total: idxs.length } },
-        { clave: 'paso.tocar.2', datos: { letra, posiciones: idxs.map((i) => i + 1).join(', ') } },
+        { clave: 'reto.1.leer', datos: { palabra, objetivo } },
+        { clave: 'reto.1.contar', datos: { objetivo, veces: pos.length } },
       ],
     };
   }
 
   if (puesto === 2) {
-    const palabra = palabraForzada || 'banana';
-    const letra = palabra === 'banana' ? 'a' : letraMasRepetida(palabra);
-    const idxs = indicesDeLetra(palabra, letra);
-    const siguientes = idxs.map((i) => (i + 1 < palabra.length ? palabra[i + 1] : null));
+    const objetivo = opts.objetivo || letraRepetidaAlFinal(palabra) || palabra[palabra.length - 1];
+    const pos = posicionesLetra(palabra, objetivo);
+    const sigs = pos.map((idx) => (idx + 1 < palabra.length ? palabra[idx + 1] : null));
     return {
       puesto: 2,
-      tipo: 'que-sigue',
-      guiado: true,
+      tipo: 'siguientes',
       palabra,
-      letra,
-      indices: idxs,
-      respuesta: siguientes,
+      idioma,
+      lenguaje: lang,
+      datos: { objetivo, posiciones: pos },
+      respuesta: sigs,
       pasos: [
-        { clave: 'paso.sigue.1', datos: { palabra, letra } },
-        { clave: 'paso.sigue.2', datos: { letra, ultima: palabra[palabra.length - 1] } },
+        { clave: 'reto.2.mirar', datos: { palabra, objetivo } },
+        { clave: 'reto.2.ultima', datos: { objetivo } },
       ],
     };
   }
 
   if (puesto === 3) {
-    const palabra = palabraForzada || 'banana';
-    const tabla = contar(palabra, { fin: false });
+    const tablaSinFin = contar(palabra, { fin: false });
+    const muestra = generar(tablaSinFin, palabra[0], rng, { tope: 24 });
     return {
       puesto: 3,
-      tipo: 'sin-fin',
-      guiado: false,
+      tipo: 'por_que_no_para',
       palabra,
-      tabla,
-      inicio: palabra[0],
-      tope: 24,
-      opciones: ['sin-fin-falta-marca', 'sin-fin-muy-larga', 'sin-fin-azar'],
-      respuesta: 'sin-fin-falta-marca',
+      idioma,
+      lenguaje: lang,
+      datos: {
+        muestra: muestra.texto,
+        paro: muestra.paro,
+        tope: 24,
+        opciones: ['sin_fin', 'muy_larga', 'sin_memoria'],
+      },
+      respuesta: 'sin_fin',
       pasos: [
-        { clave: 'paso.sinfin.1', datos: { palabra } },
-        { clave: 'paso.sinfin.2', datos: { tope: 24 } },
+        { clave: 'reto.3.bucle', datos: { palabra, muestra: muestra.texto } },
+        { clave: 'reto.3.razon', datos: { palabra } },
       ],
     };
   }
 
   if (puesto === 4) {
-    const palabra = palabraForzada || 'banana';
-    const letra = palabra === 'banana' ? 'a' : letraMasRepetida(palabra);
-    const tabla = contar(palabra, { fin: true });
-    const fila = tabla[letra];
+    const tablaConFin = contar(palabra, { fin: true });
+    const letra = opts.objetivo || palabra[palabra.length - 1];
+    const fila = tablaConFin[letra];
     return {
       puesto: 4,
-      tipo: 'fichas-letra',
-      guiado: false,
+      tipo: 'fila_fin',
       palabra,
-      letra,
-      tabla,
+      idioma,
+      lenguaje: lang,
+      datos: { letra, fin: true, pares: pares(palabra, { fin: true }) },
       respuesta: fila,
       pasos: [
-        { clave: 'paso.fichas.1', datos: { palabra, letra } },
-        { clave: 'paso.fichas.2', datos: { letra } },
+        { clave: 'reto.4.agregarFin', datos: { palabra } },
+        { clave: 'reto.4.contarFila', datos: { letra, total: Object.values(fila).reduce((a, b) => a + b, 0) } },
       ],
     };
   }
 
   if (puesto === 5) {
-    const palabra = palabraForzada || 'banana';
-    const tabla = contar(palabra, { fin: true });
+    const tablaConFin = contar(palabra, { fin: true });
+    let muestra = generar(tablaConFin, palabra[0], rng, { tope: 24 });
+    for (let k = 0; k < 12 && muestra.paro !== 'fin'; k++) {
+      muestra = generar(tablaConFin, palabra[0], rng, { tope: 24 });
+    }
     return {
       puesto: 5,
-      tipo: 'sortear-con-fin',
-      guiado: false,
+      tipo: 'sortear_fin',
       palabra,
-      tabla,
-      inicio: palabra[0],
-      tope: 24,
-      opciones: ['con-fin-ficha', 'con-fin-limite', 'con-fin-memoria'],
-      respuesta: 'con-fin-ficha',
+      idioma,
+      lenguaje: lang,
+      datos: {
+        tabla: tablaConFin,
+        muestra: muestra.texto,
+        paro: muestra.paro,
+        pasosModelo: muestra.pasos,
+        opciones: [FIN, palabra[0], palabra[1] || 'a'],
+      },
+      respuesta: FIN,
       pasos: [
-        { clave: 'paso.sortear.1', datos: { palabra } },
-        { clave: 'paso.sortear.2', datos: { palabra } },
+        { clave: 'reto.5.sorteo', datos: { palabra } },
+        { clave: 'reto.5.parada', datos: { muestra: muestra.texto } },
       ],
     };
   }
 
   if (puesto === 6) {
-    const palabra = palabraForzada || elegirPalabra(rng, lang, { minLen: 4, maxLen: 5, excluir: 'banana', letraRepetida: true });
-    const tabla = contar(palabra, { fin: true });
+    const tablaConFin = contar(palabra, { fin: true });
     return {
       puesto: 6,
-      tipo: 'tabla-completa',
-      guiado: false,
+      tipo: 'tabla_completa',
       palabra,
-      tabla,
-      respuesta: tabla,
+      idioma,
+      lenguaje: lang,
+      datos: { fin: true, letras: Object.keys(tablaConFin) },
+      respuesta: tablaConFin,
       pasos: [
-        { clave: 'paso.tabla.1', datos: { palabra, nPares: pares(palabra, { fin: true }).length } },
-        { clave: 'paso.tabla.2', datos: { ultima: palabra[palabra.length - 1] } },
+        { clave: 'reto.6.pares', datos: { palabra } },
+        { clave: 'reto.6.ultimoFin', datos: { ultima: palabra[palabra.length - 1] } },
       ],
     };
   }
 
-  // Puestos 7 y 8 (y repeticiones de «Seguir»)
-  const nivel = nivelPorPuesto(puesto);
-  const hueco = huecoPrincipal(targetLang, nivel);
-  const palabra = palabraForzada || elegirPalabra(rng, lang, { minLen: 5, maxLen: 8, excluir: 'banana', letraRepetida: true });
-  return {
-    puesto,
-    tipo: puesto === 7 ? 'codigo-indice' : 'codigo-linea',
-    guiado: false,
-    palabra,
-    lenguaje: targetLang,
-    nivel,
-    huecoId: hueco.id,
-    tabla: contar(palabra, { fin: true }),
-    respuesta: hueco.correcta,
-    pasos: [
-      { clave: 'paso.codigo.1', datos: { lenguaje: targetLang.toUpperCase() } },
-      { clave: 'paso.codigo.2', datos: { palabra } },
-    ],
-  };
+  if (puesto === 7 || puesto === 8) {
+    const nivelHueco = opts.nivelHueco || (puesto === 7 ? 'indice' : 'linea');
+    const tr = TRADUCCIONES[lang];
+    const h = tr.huecos[nivelHueco];
+    const tablaEsperada = contar(palabra, { fin: true });
+    return {
+      puesto,
+      tipo: 'codigo_hueco',
+      palabra,
+      idioma,
+      lenguaje: lang,
+      datos: {
+        lenguaje: lang,
+        hueco: nivelHueco,
+        opciones: h.opciones.slice(),
+        explicaciones: { ...h.explicaciones },
+        comentarioClave: tr.comentarioClave,
+        tablaEsperada,
+      },
+      respuesta: h.correcta,
+      pasos: [
+        { clave: `reto.${puesto}.comparar`, datos: { lenguaje: tr.nombre } },
+        { clave: `reto.${puesto}.verificar`, datos: { palabra } },
+      ],
+    };
+  }
+
+  throw new RangeError(`Puesto inválido: ${puesto} (esperado 1..8)`);
 }
 
-export function parecido(retoActual, rng, idioma = 'es') {
-  const lang = idioma === 'en' ? 'en' : 'es';
-  const excl = retoActual.palabra || 'banana';
-  const minLen = retoActual.puesto <= 5 ? 4 : 5;
-  const maxLen = retoActual.puesto <= 5 ? 6 : 8;
-  const nuevaPalabra = elegirPalabra(rng, lang, { minLen, maxLen, excluir: excl, letraRepetida: true });
-  return reto(retoActual.puesto, rng, lang, retoActual.lenguaje || 'go', { palabraForzada: nuevaPalabra });
+/**
+ * Genera el reto del puesto 1..8.
+ * El puesto 1 de la primera visita siempre es «banana» (y los puestos 1–5 siguen su arco).
+ * @param {number} puesto
+ * @param {object} rng
+ * @param {'es' | 'en'} [idioma]
+ * @param {'go' | 'rust' | 'cpp'} [lenguaje]
+ * @param {{ nivelHueco?: 'indice' | 'linea' | 'orden' }} [opts]
+ */
+export function reto(puesto, rng, idioma = 'es', lenguaje = 'go', opts = {}) {
+  const p = Math.max(1, Math.min(8, Number(puesto) || 1));
+  let palabra;
+  if (p <= 5) {
+    palabra = 'banana';
+  } else if (p === 6) {
+    palabra = idioma === 'en' ? 'mama' : 'casa';
+  } else if (p === 7) {
+    palabra = elegirPalabra(rng, idioma, { minLen: 5, maxLen: 7, excluir: 'banana' });
+  } else {
+    palabra = elegirPalabra(rng, idioma, { minLen: 6, maxLen: 9, excluir: 'banana' });
+  }
+  return construirReto(p, palabra, rng, idioma, lenguaje, opts);
 }
 
+/**
+ * Genera un reto parecido en el mismo puesto con otra palabra (sin repetir la anterior).
+ * @param {object} retoAnterior
+ * @param {object} rng
+ */
+export function parecido(retoAnterior, rng) {
+  const { puesto, palabra, idioma, lenguaje } = retoAnterior;
+  let nueva;
+  if (puesto === 1 || puesto === 2 || puesto === 4) {
+    nueva = elegirPalabra(rng, idioma, {
+      minLen: 4,
+      maxLen: 7,
+      excluir: palabra,
+      filtro: (w) => Boolean(letraRepetidaAlFinal(w)),
+    });
+  } else if (puesto === 3 || puesto === 5) {
+    // Palabras donde la última letra reaparece antes para que sin FIN no pare
+    nueva = elegirPalabra(rng, idioma, {
+      minLen: 4,
+      maxLen: 7,
+      excluir: palabra,
+      filtro: (w) => Boolean(letraRepetidaAlFinal(w)),
+    });
+  } else if (puesto === 6) {
+    nueva = elegirPalabra(rng, idioma, { minLen: 4, maxLen: 5, excluir: palabra });
+  } else if (puesto === 7) {
+    nueva = elegirPalabra(rng, idioma, { minLen: 5, maxLen: 7, excluir: palabra });
+  } else {
+    const siguienteHueco = retoAnterior.datos?.hueco === 'linea' ? 'orden' : 'linea';
+    nueva = elegirPalabra(rng, idioma, { minLen: 6, maxLen: 9, excluir: palabra });
+    return construirReto(puesto, nueva, rng, idioma, lenguaje, { nivelHueco: siguienteHueco });
+  }
+  return construirReto(puesto, nueva, rng, idioma, lenguaje);
+}
+
+/**
+ * Comprueba la respuesta de un reto y señala dónde está el par o dato que falta.
+ * @param {object} r
+ * @param {any} respuesta
+ * @returns {{ ok: boolean, donde: object | null }}
+ */
 export function comprobar(r, respuesta) {
-  if (!r) return { ok: false, donde: null };
+  if (!r) return { ok: false, donde: { motivo: 'reto-invalido' } };
 
-  if (r.tipo === 'tocar-letra') {
-    const elegidos = Array.isArray(respuesta) ? [...new Set(respuesta)].sort((a, b) => a - b) : [];
-    const esp = r.respuesta;
-    for (const idx of esp) {
-      if (!elegidos.includes(idx)) return { ok: false, donde: { tipo: 'falta-indice', indice: idx } };
+  if (r.tipo === 'tocar') {
+    if (!Array.isArray(respuesta)) return { ok: false, donde: { falta: r.respuesta, sobra: [] } };
+    const limpia = Array.from(new Set(respuesta.map(Number))).sort((a, b) => a - b);
+    const falta = r.respuesta.filter((i) => !limpia.includes(i));
+    const sobra = limpia.filter((i) => !r.respuesta.includes(i));
+    if (falta.length === 0 && sobra.length === 0) return { ok: true, donde: null };
+    return { ok: false, donde: { falta, sobra } };
+  }
+
+  if (r.tipo === 'siguientes') {
+    if (!Array.isArray(respuesta)) {
+      return { ok: false, donde: { i: 0, de: r.datos.objetivo, esperado: r.respuesta[0], recibido: null } };
     }
-    for (const idx of elegidos) {
-      if (!esp.includes(idx)) return { ok: false, donde: { tipo: 'sobra-indice', indice: idx } };
+    for (let k = 0; k < r.respuesta.length; k++) {
+      const rec = k < respuesta.length ? (respuesta[k] === '' ? null : respuesta[k]) : undefined;
+      if (rec !== r.respuesta[k]) {
+        return {
+          ok: false,
+          donde: { i: k, pos: r.datos.posiciones[k], de: r.datos.objetivo, esperado: r.respuesta[k], recibido: rec ?? null },
+        };
+      }
+    }
+    if (respuesta.length !== r.respuesta.length) {
+      return { ok: false, donde: { i: r.respuesta.length, de: r.datos.objetivo, esperado: null, recibido: respuesta[r.respuesta.length] } };
     }
     return { ok: true, donde: null };
   }
 
-  if (r.tipo === 'que-sigue') {
-    const arr = Array.isArray(respuesta) ? respuesta : [];
-    for (let i = 0; i < r.respuesta.length; i++) {
-      const esperado = r.respuesta[i];
-      const dado = arr[i] === '' || arr[i] === undefined ? null : arr[i];
-      if (dado !== esperado) {
-        return { ok: false, donde: { tipo: 'posicion', slot: i, indice: r.indices[i], esperado } };
+  if (r.tipo === 'por_que_no_para' || r.tipo === 'sortear_fin') {
+    if (respuesta === r.respuesta) return { ok: true, donde: null };
+    return { ok: false, donde: { esperado: r.respuesta, recibido: respuesta ?? null } };
+  }
+
+  if (r.tipo === 'fila_fin') {
+    if (!respuesta || typeof respuesta !== 'object') {
+      const [a, esperado] = Object.entries(r.respuesta)[0];
+      return { ok: false, donde: { de: r.datos.letra, a, esperado, recibido: 0 } };
+    }
+    for (const [a, esperado] of Object.entries(r.respuesta)) {
+      const recibido = Number(respuesta[a] || 0);
+      if (recibido !== esperado) {
+        return { ok: false, donde: { de: r.datos.letra, a, esperado, recibido } };
+      }
+    }
+    for (const [a, val] of Object.entries(respuesta)) {
+      if (Number(val) > 0 && !Object.prototype.hasOwnProperty.call(r.respuesta, a)) {
+        return { ok: false, donde: { de: r.datos.letra, a, esperado: 0, recibido: Number(val) } };
       }
     }
     return { ok: true, donde: null };
   }
 
-  if (r.tipo === 'sin-fin' || r.tipo === 'sortear-con-fin') {
-    const ok = respuesta === r.respuesta;
-    return { ok, donde: ok ? null : { tipo: 'opcion', elegida: respuesta } };
-  }
-
-  if (r.tipo === 'fichas-letra') {
-    const dado = respuesta && typeof respuesta === 'object' ? respuesta : {};
-    const esp = r.respuesta;
-    for (const [k, v] of Object.entries(esp)) {
-      if (Number(dado[k] || 0) !== v) {
-        return { ok: false, donde: { tipo: 'par', de: r.letra, a: k, esperado: v, dado: Number(dado[k] || 0) } };
-      }
+  if (r.tipo === 'tabla_completa') {
+    if (!respuesta || typeof respuesta !== 'object') {
+      const [de, fila] = Object.entries(r.respuesta)[0];
+      const [a, esperado] = Object.entries(fila)[0];
+      return { ok: false, donde: { de, a, esperado, recibido: 0 } };
     }
-    for (const [k, v] of Object.entries(dado)) {
-      if (Number(v) > 0 && !Object.prototype.hasOwnProperty.call(esp, k)) {
-        return { ok: false, donde: { tipo: 'par-extra', de: r.letra, a: k } };
-      }
-    }
-    return { ok: true, donde: null };
-  }
-
-  if (r.tipo === 'tabla-completa') {
-    const dado = respuesta && typeof respuesta === 'object' ? respuesta : {};
     for (const [de, filaEsp] of Object.entries(r.respuesta)) {
-      const filaDada = dado[de] || {};
-      for (const [a, n] of Object.entries(filaEsp)) {
-        if (Number(filaDada[a] || 0) !== n) {
-          return { ok: false, donde: { tipo: 'par', de, a, esperado: n, dado: Number(filaDada[a] || 0) } };
+      const filaRec = respuesta[de] || {};
+      for (const [a, esperado] of Object.entries(filaEsp)) {
+        const recibido = Number(filaRec[a] || 0);
+        if (recibido !== esperado) {
+          return { ok: false, donde: { de, a, esperado, recibido } };
         }
       }
-      for (const [a, n] of Object.entries(filaDada)) {
-        if (Number(n) > 0 && !Object.prototype.hasOwnProperty.call(filaEsp, a)) {
-          return { ok: false, donde: { tipo: 'par-extra', de, a } };
+    }
+    for (const [de, filaRec] of Object.entries(respuesta)) {
+      if (!filaRec || typeof filaRec !== 'object') continue;
+      const filaEsp = r.respuesta[de] || {};
+      for (const [a, val] of Object.entries(filaRec)) {
+        if (Number(val) > 0 && !Object.prototype.hasOwnProperty.call(filaEsp, a)) {
+          return { ok: false, donde: { de, a, esperado: 0, recibido: Number(val) } };
         }
       }
     }
     return { ok: true, donde: null };
   }
 
-  if (r.tipo === 'codigo-indice' || r.tipo === 'codigo-linea') {
-    const ok = respuesta === r.respuesta;
-    return { ok, donde: ok ? null : { tipo: 'hueco', huecoId: r.huecoId, elegida: respuesta } };
+  if (r.tipo === 'codigo_hueco') {
+    if (respuesta === r.respuesta) return { ok: true, donde: null };
+    const explicacion = (r.datos.explicaciones && r.datos.explicaciones[respuesta]) || 'trad.err.generico';
+    return { ok: false, donde: { hueco: r.datos.hueco, recibido: respuesta ?? null, explicacion } };
   }
 
-  return { ok: false, donde: null };
+  return { ok: false, donde: { motivo: 'tipo-desconocido' } };
 }
-
-export { FIN };

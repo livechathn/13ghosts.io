@@ -1,322 +1,341 @@
 /**
- * Programas equivalentes en Python, Go, Rust y C++ que cuentan pares con FIN
- * en orden de primera aparición. ≤ 25 líneas, legibles e idiomáticos.
- * Cada línea usa `{ partes: [{ txt, enlace?, hueco? }] }` para iluminar
- * operaciones equivalentes entre lenguajes.
+ * Un mismo programa de conteo de pares con FIN en Python, Go, Rust y C++.
+ * Cada lenguaje tiene <= 25 líneas, es compilable/ejecutable y expone huecos
+ * en tres niveles (indice, linea, orden) con enlaces compartidos entre los cuatro.
+ * Módulo puro ESM sin DOM.
  */
 
-export const LENGUAJES_DESTINO = ['go', 'rust', 'cpp'];
+export const LENGUAJES = ['python', 'go', 'rust', 'cpp'];
 
-export const NOTA_LENGUAJE = {
-  go: 'nota.go.slices',
-  rust: 'nota.rust.propiedad',
-  cpp: 'nota.cpp.vector',
-};
-
-export const PYTHON_BASE = [
-  { partes: [{ txt: 'def contar(palabra):', enlace: 'fn' }] },
-  { partes: [{ txt: '    letras = list(palabra) + ["FIN"]', enlace: 'fin' }] },
-  { partes: [{ txt: '    tabla = {}', enlace: 'tabla' }] },
-  { partes: [{ txt: '    for i in range(len(letras) - 1):', enlace: 'bucle' }] },
-  { partes: [{ txt: '        de, a = letras[i], letras[i + 1]', enlace: 'par' }] },
-  { partes: [{ txt: '        if de not in tabla:', enlace: 'init' }] },
-  { partes: [{ txt: '            tabla[de] = {}', enlace: 'init' }] },
-  { partes: [{ txt: '        tabla[de][a] = tabla[de].get(a, 0) + 1', enlace: 'sumar' }] },
-  { partes: [{ txt: '    return tabla', enlace: 'ret' }] },
-];
-
-const PLANTILLAS = {
-  go: {
-    indice: {
-      lineas: [
-        { partes: [{ txt: 'func contar(palabra string) []Fila {', enlace: 'fn' }] },
-        { partes: [{ txt: '    letras := append(strings.Split(palabra, ""), "FIN")', enlace: 'fin' }] },
-        { partes: [{ txt: '    tabla := []Fila{}', enlace: 'tabla' }] },
-        { partes: [{ txt: '    for i := 0; i < len(letras)-1; i++ {', enlace: 'bucle' }] },
-        {
-          partes: [
-            { txt: '        de, a := letras[i], letras[', enlace: 'par' },
-            { hueco: 'go-idx', enlace: 'par' },
-            { txt: ']', enlace: 'par' },
-          ],
-        },
-        { partes: [{ txt: '        tabla = sumarPar(tabla, de, a)', enlace: 'sumar' }] },
-        { partes: [{ txt: '    }', enlace: 'bucle' }] },
-        { partes: [{ txt: '    return tabla', enlace: 'ret' }] },
-        { partes: [{ txt: '}', enlace: 'fn' }] },
-      ],
-      hueco: {
-        id: 'go-idx',
+export const TRADUCCIONES = {
+  python: {
+    id: 'python',
+    nombre: 'Python',
+    extension: 'py',
+    comentarioClave: null,
+    huecos: {
+      indice: {
+        nivel: 'indice',
         correcta: 'i + 1',
-        opciones: ['i + 1', 'i', 'i - 1', 'len(letras)'],
-        explicacion: {
-          i: 'err.idx.mismo',
-          'i - 1': 'err.idx.anterior',
-          'len(letras)': 'err.idx.fuera',
+        opciones: ['i + 1', 'i', 'i - 1', 'i + 2'],
+        explicaciones: {
+          'i': 'trad.err.indice.mismo',
+          'i - 1': 'trad.err.indice.anterior',
+          'i + 2': 'trad.err.indice.salto',
         },
       },
-    },
-    linea: {
-      lineas: [
-        { partes: [{ txt: 'func contar(palabra string) []Fila {', enlace: 'fn' }] },
-        { partes: [{ txt: '    letras := append(strings.Split(palabra, ""), "FIN")', enlace: 'fin' }] },
-        { partes: [{ txt: '    tabla := []Fila{}', enlace: 'tabla' }] },
-        { partes: [{ txt: '    for i := 0; i < len(letras)-1; i++ {', enlace: 'bucle' }] },
-        { partes: [{ txt: '        de, a := letras[i], letras[i+1]', enlace: 'par' }] },
-        { partes: [{ txt: '        ', enlace: 'sumar' }, { hueco: 'go-lin', enlace: 'sumar' }] },
-        { partes: [{ txt: '    }', enlace: 'bucle' }] },
-        { partes: [{ txt: '    return tabla', enlace: 'ret' }] },
-        { partes: [{ txt: '}', enlace: 'fn' }] },
-      ],
-      hueco: {
-        id: 'go-lin',
-        correcta: 'tabla = sumarPar(tabla, de, a)',
+      linea: {
+        nivel: 'linea',
+        correcta: 'tabla[de][sig] = tabla[de].get(sig, 0) + 1',
         opciones: [
-          'tabla = sumarPar(tabla, de, a)',
-          'tabla = sumarPar(tabla, a, de)',
-          'tabla = sumarPar(tabla, de, de)',
-          'return tabla',
+          'tabla[de][sig] = tabla[de].get(sig, 0) + 1',
+          'tabla[de][sig] = 1',
+          'tabla[sig][de] = tabla[sig].get(de, 0) + 1',
+          'tabla[de][sig] = tabla[de].get(sig, 1) + 1',
         ],
-        explicacion: {
-          'tabla = sumarPar(tabla, a, de)': 'err.lin.invertido',
-          'tabla = sumarPar(tabla, de, de)': 'err.lin.repetido',
-          'return tabla': 'err.lin.corte',
+        explicaciones: {
+          'tabla[de][sig] = 1': 'trad.err.linea.sobrescribe',
+          'tabla[sig][de] = tabla[sig].get(de, 0) + 1': 'trad.err.linea.invertido',
+          'tabla[de][sig] = tabla[de].get(sig, 1) + 1': 'trad.err.linea.baseUno',
+        },
+      },
+      orden: {
+        nivel: 'orden',
+        correcta: 'for i in range(len(letras) - 1):',
+        opciones: [
+          'for i in range(len(letras) - 1):',
+          'for i in range(len(letras)):',
+          'for i in range(1, len(letras) - 1):',
+          'for i in range(len(letras) - 2):',
+        ],
+        explicaciones: {
+          'for i in range(len(letras)):': 'trad.err.orden.desborde',
+          'for i in range(1, len(letras) - 1):': 'trad.err.orden.saltaInicio',
+          'for i in range(len(letras) - 2):': 'trad.err.orden.sinFin',
         },
       },
     },
-    orden: {
-      lineas: [
-        { partes: [{ txt: 'func contar(palabra string) []Fila {', enlace: 'fn' }] },
-        { partes: [{ txt: '    letras := append(strings.Split(palabra, ""), "FIN")', enlace: 'fin' }] },
-        { partes: [{ txt: '    tabla := []Fila{}', enlace: 'tabla' }] },
-        { partes: [{ txt: '    ', enlace: 'bucle' }, { hueco: 'go-ord', enlace: 'bucle' }] },
-        { partes: [{ txt: '        de, a := letras[i], letras[i+1]', enlace: 'par' }] },
-        { partes: [{ txt: '        tabla = sumarPar(tabla, de, a)', enlace: 'sumar' }] },
-        { partes: [{ txt: '    }', enlace: 'bucle' }] },
-        { partes: [{ txt: '    return tabla', enlace: 'ret' }] },
-        { partes: [{ txt: '}', enlace: 'fn' }] },
-      ],
-      hueco: {
-        id: 'go-ord',
+    lineas: [
+      { partes: [{ txt: 'import sys' }] },
+      { partes: [{ txt: '' }] },
+      { partes: [{ txt: 'def contar(palabra):' }] },
+      { partes: [{ txt: '    letras = list(palabra) + ["FIN"]', enlace: 'preparar' }] },
+      { partes: [{ txt: '    tabla = {}', enlace: 'tabla' }] },
+      { partes: [{ txt: '    ' }, { txt: 'for i in range(len(letras) - 1):', enlace: 'bucle', hueco: 'orden' }] },
+      { partes: [{ txt: '        de = letras[i]', enlace: 'actual' }] },
+      { partes: [{ txt: '        sig = letras[', enlace: 'siguiente' }, { txt: 'i + 1', enlace: 'siguiente', hueco: 'indice' }, { txt: ']', enlace: 'siguiente' }] },
+      { partes: [{ txt: '        if de not in tabla:', enlace: 'nueva_fila' }] },
+      { partes: [{ txt: '            tabla[de] = {}', enlace: 'nueva_fila' }] },
+      { partes: [{ txt: '        ' }, { txt: 'tabla[de][sig] = tabla[de].get(sig, 0) + 1', enlace: 'sumar', hueco: 'linea' }] },
+      { partes: [{ txt: '    return tabla' }] },
+      { partes: [{ txt: '' }] },
+      { partes: [{ txt: 't = contar(sys.argv[1])' }] },
+      { partes: [{ txt: 'for de, fila in t.items():', enlace: 'imprimir' }] },
+      { partes: [{ txt: '    pares = " ".join(f"{k}={v}" for k, v in fila.items())', enlace: 'imprimir' }] },
+      { partes: [{ txt: '    print(f"{de}: {pares}")', enlace: 'imprimir' }] },
+    ],
+  },
+
+  go: {
+    id: 'go',
+    nombre: 'Go',
+    extension: 'go',
+    comentarioClave: 'trad.nota.go.slices',
+    huecos: {
+      indice: {
+        nivel: 'indice',
+        correcta: 'i+1',
+        opciones: ['i+1', 'i', 'i-1', 'i+2'],
+        explicaciones: {
+          'i': 'trad.err.indice.mismo',
+          'i-1': 'trad.err.indice.anterior',
+          'i+2': 'trad.err.indice.salto',
+        },
+      },
+      linea: {
+        nivel: 'linea',
+        correcta: 'tabla[de][sig]++',
+        opciones: [
+          'tabla[de][sig]++',
+          'tabla[de][sig] = 1',
+          'tabla[de][sig] += 2',
+          'tabla[sig][de]++',
+        ],
+        explicaciones: {
+          'tabla[de][sig] = 1': 'trad.err.linea.sobrescribe',
+          'tabla[de][sig] += 2': 'trad.err.linea.doble',
+          'tabla[sig][de]++': 'trad.err.linea.invertido',
+        },
+      },
+      orden: {
+        nivel: 'orden',
         correcta: 'for i := 0; i < len(letras)-1; i++ {',
         opciones: [
           'for i := 0; i < len(letras)-1; i++ {',
           'for i := 0; i < len(letras); i++ {',
           'for i := 1; i < len(letras)-1; i++ {',
+          'for i := 0; i < len(letras)-2; i++ {',
         ],
-        explicacion: {
-          'for i := 0; i < len(letras); i++ {': 'err.ord.fuera',
-          'for i := 1; i < len(letras)-1; i++ {': 'err.ord.faltaPrimera',
+        explicaciones: {
+          'for i := 0; i < len(letras); i++ {': 'trad.err.orden.desborde',
+          'for i := 1; i < len(letras)-1; i++ {': 'trad.err.orden.saltaInicio',
+          'for i := 0; i < len(letras)-2; i++ {': 'trad.err.orden.sinFin',
         },
       },
     },
+    lineas: [
+      { partes: [{ txt: 'package main' }] },
+      { partes: [{ txt: 'import ("fmt"; "os"; "strings")' }] },
+      { partes: [{ txt: 'func main() {' }] },
+      { partes: [{ txt: '    letras := append(strings.Split(os.Args[1], ""), "FIN")', enlace: 'preparar' }] },
+      { partes: [{ txt: '    orden := []string{}', enlace: 'tabla' }] },
+      { partes: [{ txt: '    tabla := map[string]map[string]int{}', enlace: 'tabla' }] },
+      { partes: [{ txt: '    subOrden := map[string][]string{}', enlace: 'tabla' }] },
+      { partes: [{ txt: '    ' }, { txt: 'for i := 0; i < len(letras)-1; i++ {', enlace: 'bucle', hueco: 'orden' }] },
+      { partes: [{ txt: '        de := letras[i]', enlace: 'actual' }] },
+      { partes: [{ txt: '        sig := letras[', enlace: 'siguiente' }, { txt: 'i+1', enlace: 'siguiente', hueco: 'indice' }, { txt: ']', enlace: 'siguiente' }] },
+      { partes: [{ txt: '        if tabla[de] == nil {', enlace: 'nueva_fila' }] },
+      { partes: [{ txt: '            orden = append(orden, de)', enlace: 'nueva_fila' }] },
+      { partes: [{ txt: '            tabla[de] = map[string]int{}', enlace: 'nueva_fila' }] },
+      { partes: [{ txt: '        }' }] },
+      { partes: [{ txt: '        if tabla[de][sig] == 0 { subOrden[de] = append(subOrden[de], sig) }' }] },
+      { partes: [{ txt: '        ' }, { txt: 'tabla[de][sig]++', enlace: 'sumar', hueco: 'linea' }] },
+      { partes: [{ txt: '    }' }] },
+      { partes: [{ txt: '    for _, de := range orden {', enlace: 'imprimir' }] },
+      { partes: [{ txt: '        var ps []string', enlace: 'imprimir' }] },
+      { partes: [{ txt: '        for _, k := range subOrden[de] {', enlace: 'imprimir' }] },
+      { partes: [{ txt: '            ps = append(ps, fmt.Sprintf("%s=%d", k, tabla[de][k]))', enlace: 'imprimir' }] },
+      { partes: [{ txt: '        }' }] },
+      { partes: [{ txt: '        fmt.Printf("%s: %s\\n", de, strings.Join(ps, " "))', enlace: 'imprimir' }] },
+      { partes: [{ txt: '    }' }] },
+      { partes: [{ txt: '}' }] },
+    ],
   },
+
   rust: {
-    indice: {
-      lineas: [
-        { partes: [{ txt: 'fn contar(palabra: &str) -> Vec<Fila> {', enlace: 'fn' }] },
-        { partes: [{ txt: '    let mut letras: Vec<String> = palabra.chars().map(|c| c.to_string()).collect();', enlace: 'fin' }] },
-        { partes: [{ txt: '    letras.push("FIN".to_string());', enlace: 'fin' }] },
-        { partes: [{ txt: '    let mut tabla: Vec<Fila> = Vec::new();', enlace: 'tabla' }] },
-        { partes: [{ txt: '    for i in 0..letras.len() - 1 {', enlace: 'bucle' }] },
-        {
-          partes: [
-            { txt: '        let (de, a) = (&letras[i], &letras[', enlace: 'par' },
-            { hueco: 'rs-idx', enlace: 'par' },
-            { txt: ']);', enlace: 'par' },
-          ],
-        },
-        { partes: [{ txt: '        sumar_par(&mut tabla, de, a);', enlace: 'sumar' }] },
-        { partes: [{ txt: '    }', enlace: 'bucle' }] },
-        { partes: [{ txt: '    tabla', enlace: 'ret' }] },
-        { partes: [{ txt: '}', enlace: 'fn' }] },
-      ],
-      hueco: {
-        id: 'rs-idx',
+    id: 'rust',
+    nombre: 'Rust',
+    extension: 'rs',
+    comentarioClave: 'trad.nota.rust.propiedad',
+    huecos: {
+      indice: {
+        nivel: 'indice',
         correcta: 'i + 1',
-        opciones: ['i + 1', 'i', 'i - 1', 'letras.len()'],
-        explicacion: {
-          i: 'err.idx.mismo',
-          'i - 1': 'err.idx.anterior',
-          'letras.len()': 'err.idx.fuera',
+        opciones: ['i + 1', 'i', 'i - 1', 'i + 2'],
+        explicaciones: {
+          'i': 'trad.err.indice.mismo',
+          'i - 1': 'trad.err.indice.anterior',
+          'i + 2': 'trad.err.indice.salto',
         },
       },
-    },
-    linea: {
-      lineas: [
-        { partes: [{ txt: 'fn contar(palabra: &str) -> Vec<Fila> {', enlace: 'fn' }] },
-        { partes: [{ txt: '    let mut letras: Vec<String> = palabra.chars().map(|c| c.to_string()).collect();', enlace: 'fin' }] },
-        { partes: [{ txt: '    letras.push("FIN".to_string());', enlace: 'fin' }] },
-        { partes: [{ txt: '    let mut tabla: Vec<Fila> = Vec::new();', enlace: 'tabla' }] },
-        { partes: [{ txt: '    for i in 0..letras.len() - 1 {', enlace: 'bucle' }] },
-        { partes: [{ txt: '        let (de, a) = (&letras[i], &letras[i + 1]);', enlace: 'par' }] },
-        { partes: [{ txt: '        ', enlace: 'sumar' }, { hueco: 'rs-lin', enlace: 'sumar' }] },
-        { partes: [{ txt: '    }', enlace: 'bucle' }] },
-        { partes: [{ txt: '    tabla', enlace: 'ret' }] },
-        { partes: [{ txt: '}', enlace: 'fn' }] },
-      ],
-      hueco: {
-        id: 'rs-lin',
-        correcta: 'sumar_par(&mut tabla, de, a);',
-        opciones: [
-          'sumar_par(&mut tabla, de, a);',
-          'sumar_par(&mut tabla, a, de);',
-          'sumar_par(&mut tabla, de, de);',
-          'return tabla;',
-        ],
-        explicacion: {
-          'sumar_par(&mut tabla, a, de);': 'err.lin.invertido',
-          'sumar_par(&mut tabla, de, de);': 'err.lin.repetido',
-          'return tabla;': 'err.lin.corte',
+      linea: {
+        nivel: 'linea',
+        correcta: '*n += 1;',
+        opciones: ['*n += 1;', '*n = 1;', '*n += 2;', 'n += 1;'],
+        explicaciones: {
+          '*n = 1;': 'trad.err.linea.sobrescribe',
+          '*n += 2;': 'trad.err.linea.doble',
+          'n += 1;': 'trad.err.linea.rustDesref',
         },
       },
-    },
-    orden: {
-      lineas: [
-        { partes: [{ txt: 'fn contar(palabra: &str) -> Vec<Fila> {', enlace: 'fn' }] },
-        { partes: [{ txt: '    let mut letras: Vec<String> = palabra.chars().map(|c| c.to_string()).collect();', enlace: 'fin' }] },
-        { partes: [{ txt: '    letras.push("FIN".to_string());', enlace: 'fin' }] },
-        { partes: [{ txt: '    let mut tabla: Vec<Fila> = Vec::new();', enlace: 'tabla' }] },
-        { partes: [{ txt: '    ', enlace: 'bucle' }, { hueco: 'rs-ord', enlace: 'bucle' }] },
-        { partes: [{ txt: '        let (de, a) = (&letras[i], &letras[i + 1]);', enlace: 'par' }] },
-        { partes: [{ txt: '        sumar_par(&mut tabla, de, a);', enlace: 'sumar' }] },
-        { partes: [{ txt: '    }', enlace: 'bucle' }] },
-        { partes: [{ txt: '    tabla', enlace: 'ret' }] },
-        { partes: [{ txt: '}', enlace: 'fn' }] },
-      ],
-      hueco: {
-        id: 'rs-ord',
+      orden: {
+        nivel: 'orden',
         correcta: 'for i in 0..letras.len() - 1 {',
         opciones: [
           'for i in 0..letras.len() - 1 {',
           'for i in 0..letras.len() {',
           'for i in 1..letras.len() - 1 {',
+          'for i in 0..letras.len() - 2 {',
         ],
-        explicacion: {
-          'for i in 0..letras.len() {': 'err.ord.fuera',
-          'for i in 1..letras.len() - 1 {': 'err.ord.faltaPrimera',
+        explicaciones: {
+          'for i in 0..letras.len() {': 'trad.err.orden.desborde',
+          'for i in 1..letras.len() - 1 {': 'trad.err.orden.saltaInicio',
+          'for i in 0..letras.len() - 2 {': 'trad.err.orden.sinFin',
         },
       },
     },
+    lineas: [
+      { partes: [{ txt: 'use std::env;' }] },
+      { partes: [{ txt: 'fn main() {' }] },
+      { partes: [{ txt: '    let palabra = env::args().nth(1).unwrap();' }] },
+      { partes: [{ txt: '    let mut letras: Vec<String> = palabra.chars().map(|c| c.to_string()).collect();', enlace: 'preparar' }] },
+      { partes: [{ txt: '    letras.push("FIN".to_string());', enlace: 'preparar' }] },
+      { partes: [{ txt: '    let mut tabla: Vec<(String, Vec<(String, usize)>)> = Vec::new();', enlace: 'tabla' }] },
+      { partes: [{ txt: '    ' }, { txt: 'for i in 0..letras.len() - 1 {', enlace: 'bucle', hueco: 'orden' }] },
+      { partes: [{ txt: '        let de = &letras[i];', enlace: 'actual' }] },
+      { partes: [{ txt: '        let sig = &letras[', enlace: 'siguiente' }, { txt: 'i + 1', enlace: 'siguiente', hueco: 'indice' }, { txt: '];', enlace: 'siguiente' }] },
+      { partes: [{ txt: '        let fila = match tabla.iter_mut().find(|(k, _)| k == de) {', enlace: 'nueva_fila' }] },
+      { partes: [{ txt: '            Some((_, f)) => f,', enlace: 'nueva_fila' }] },
+      { partes: [{ txt: '            None => { tabla.push((de.clone(), Vec::new())); &mut tabla.last_mut().unwrap().1 }', enlace: 'nueva_fila' }] },
+      { partes: [{ txt: '        };' }] },
+      { partes: [{ txt: '        if let Some((_, n)) = fila.iter_mut().find(|(k, _)| k == sig) {' }] },
+      { partes: [{ txt: '            ' }, { txt: '*n += 1;', enlace: 'sumar', hueco: 'linea' }] },
+      { partes: [{ txt: '        } else {' }] },
+      { partes: [{ txt: '            fila.push((sig.clone(), 1));' }] },
+      { partes: [{ txt: '        }' }] },
+      { partes: [{ txt: '    }' }] },
+      { partes: [{ txt: '    for (de, fila) in &tabla {', enlace: 'imprimir' }] },
+      { partes: [{ txt: '        let ps: Vec<String> = fila.iter().map(|(k, v)| format!("{k}={v}")).collect();', enlace: 'imprimir' }] },
+      { partes: [{ txt: '        println!("{de}: {}", ps.join(" "));', enlace: 'imprimir' }] },
+      { partes: [{ txt: '    }' }] },
+      { partes: [{ txt: '}' }] },
+    ],
   },
+
   cpp: {
-    indice: {
-      lineas: [
-        { partes: [{ txt: 'std::vector<Fila> contar(const std::string& palabra) {', enlace: 'fn' }] },
-        { partes: [{ txt: '    std::vector<std::string> letras;', enlace: 'fin' }] },
-        { partes: [{ txt: '    for (char c : palabra) letras.push_back(std::string(1, c));', enlace: 'fin' }] },
-        { partes: [{ txt: '    letras.push_back("FIN");', enlace: 'fin' }] },
-        { partes: [{ txt: '    std::vector<Fila> tabla;', enlace: 'tabla' }] },
-        { partes: [{ txt: '    for (size_t i = 0; i + 1 < letras.size(); ++i) {', enlace: 'bucle' }] },
-        {
-          partes: [
-            { txt: '        sumar_par(tabla, letras[i], letras[', enlace: 'par' },
-            { hueco: 'cpp-idx', enlace: 'par' },
-            { txt: ']);', enlace: 'par' },
-          ],
-        },
-        { partes: [{ txt: '    }', enlace: 'bucle' }] },
-        { partes: [{ txt: '    return tabla;', enlace: 'ret' }] },
-        { partes: [{ txt: '}', enlace: 'fn' }] },
-      ],
-      hueco: {
-        id: 'cpp-idx',
+    id: 'cpp',
+    nombre: 'C++',
+    extension: 'cpp',
+    comentarioClave: 'trad.nota.cpp.vector',
+    huecos: {
+      indice: {
+        nivel: 'indice',
         correcta: 'i + 1',
-        opciones: ['i + 1', 'i', 'i - 1', 'letras.size()'],
-        explicacion: {
-          i: 'err.idx.mismo',
-          'i - 1': 'err.idx.anterior',
-          'letras.size()': 'err.idx.fuera',
+        opciones: ['i + 1', 'i', 'i - 1', 'i + 2'],
+        explicaciones: {
+          'i': 'trad.err.indice.mismo',
+          'i - 1': 'trad.err.indice.anterior',
+          'i + 2': 'trad.err.indice.salto',
         },
       },
-    },
-    linea: {
-      lineas: [
-        { partes: [{ txt: 'std::vector<Fila> contar(const std::string& palabra) {', enlace: 'fn' }] },
-        { partes: [{ txt: '    std::vector<std::string> letras;', enlace: 'fin' }] },
-        { partes: [{ txt: '    for (char c : palabra) letras.push_back(std::string(1, c));', enlace: 'fin' }] },
-        { partes: [{ txt: '    letras.push_back("FIN");', enlace: 'fin' }] },
-        { partes: [{ txt: '    std::vector<Fila> tabla;', enlace: 'tabla' }] },
-        { partes: [{ txt: '    for (size_t i = 0; i + 1 < letras.size(); ++i) {', enlace: 'bucle' }] },
-        { partes: [{ txt: '        ', enlace: 'sumar' }, { hueco: 'cpp-lin', enlace: 'sumar' }] },
-        { partes: [{ txt: '    }', enlace: 'bucle' }] },
-        { partes: [{ txt: '    return tabla;', enlace: 'ret' }] },
-        { partes: [{ txt: '}', enlace: 'fn' }] },
-      ],
-      hueco: {
-        id: 'cpp-lin',
-        correcta: 'sumar_par(tabla, letras[i], letras[i + 1]);',
+      linea: {
+        nivel: 'linea',
+        correcta: 'else fila[j].second++;',
         opciones: [
-          'sumar_par(tabla, letras[i], letras[i + 1]);',
-          'sumar_par(tabla, letras[i + 1], letras[i]);',
-          'sumar_par(tabla, letras[i], letras[i]);',
-          'return tabla;',
+          'else fila[j].second++;',
+          'else fila[j].second = 1;',
+          'else fila[j].second += 2;',
+          'else fila[j].first++;',
         ],
-        explicacion: {
-          'sumar_par(tabla, letras[i + 1], letras[i]);': 'err.lin.invertido',
-          'sumar_par(tabla, letras[i], letras[i]);': 'err.lin.repetido',
-          'return tabla;': 'err.lin.corte',
+        explicaciones: {
+          'else fila[j].second = 1;': 'trad.err.linea.sobrescribe',
+          'else fila[j].second += 2;': 'trad.err.linea.doble',
+          'else fila[j].first++;': 'trad.err.linea.cppTipo',
         },
       },
-    },
-    orden: {
-      lineas: [
-        { partes: [{ txt: 'std::vector<Fila> contar(const std::string& palabra) {', enlace: 'fn' }] },
-        { partes: [{ txt: '    std::vector<std::string> letras;', enlace: 'fin' }] },
-        { partes: [{ txt: '    for (char c : palabra) letras.push_back(std::string(1, c));', enlace: 'fin' }] },
-        { partes: [{ txt: '    letras.push_back("FIN");', enlace: 'fin' }] },
-        { partes: [{ txt: '    std::vector<Fila> tabla;', enlace: 'tabla' }] },
-        { partes: [{ txt: '    ', enlace: 'bucle' }, { hueco: 'cpp-ord', enlace: 'bucle' }] },
-        { partes: [{ txt: '        sumar_par(tabla, letras[i], letras[i + 1]);', enlace: 'sumar' }] },
-        { partes: [{ txt: '    }', enlace: 'bucle' }] },
-        { partes: [{ txt: '    return tabla;', enlace: 'ret' }] },
-        { partes: [{ txt: '}', enlace: 'fn' }] },
-      ],
-      hueco: {
-        id: 'cpp-ord',
-        correcta: 'for (size_t i = 0; i + 1 < letras.size(); ++i) {',
+      orden: {
+        nivel: 'orden',
+        correcta: 'for (size_t i = 0; i + 1 < letras.size(); i++) {',
         opciones: [
-          'for (size_t i = 0; i + 1 < letras.size(); ++i) {',
-          'for (size_t i = 0; i < letras.size(); ++i) {',
-          'for (size_t i = 1; i + 1 < letras.size(); ++i) {',
+          'for (size_t i = 0; i + 1 < letras.size(); i++) {',
+          'for (size_t i = 0; i < letras.size(); i++) {',
+          'for (size_t i = 1; i + 1 < letras.size(); i++) {',
+          'for (size_t i = 0; i + 2 < letras.size(); i++) {',
         ],
-        explicacion: {
-          'for (size_t i = 0; i < letras.size(); ++i) {': 'err.ord.fuera',
-          'for (size_t i = 1; i + 1 < letras.size(); ++i) {': 'err.ord.faltaPrimera',
+        explicaciones: {
+          'for (size_t i = 0; i < letras.size(); i++) {': 'trad.err.orden.desborde',
+          'for (size_t i = 1; i + 1 < letras.size(); i++) {': 'trad.err.orden.saltaInicio',
+          'for (size_t i = 0; i + 2 < letras.size(); i++) {': 'trad.err.orden.sinFin',
         },
       },
     },
+    lineas: [
+      { partes: [{ txt: '#include <iostream>' }] },
+      { partes: [{ txt: '#include <string>' }] },
+      { partes: [{ txt: '#include <vector>' }] },
+      { partes: [{ txt: 'using namespace std;' }] },
+      { partes: [{ txt: 'int main(int argc, char** argv) {' }] },
+      { partes: [{ txt: '    vector<string> letras;', enlace: 'preparar' }] },
+      { partes: [{ txt: '    for (char c : string(argv[1])) letras.push_back(string(1, c));', enlace: 'preparar' }] },
+      { partes: [{ txt: '    letras.push_back("FIN");', enlace: 'preparar' }] },
+      { partes: [{ txt: '    vector<pair<string, vector<pair<string, int>>>> tabla;', enlace: 'tabla' }] },
+      { partes: [{ txt: '    ' }, { txt: 'for (size_t i = 0; i + 1 < letras.size(); i++) {', enlace: 'bucle', hueco: 'orden' }] },
+      { partes: [{ txt: '        string de = letras.at(i);', enlace: 'actual' }] },
+      { partes: [{ txt: '        string sig = letras.at(', enlace: 'siguiente' }, { txt: 'i + 1', enlace: 'siguiente', hueco: 'indice' }, { txt: ');', enlace: 'siguiente' }] },
+      { partes: [{ txt: '        size_t f = 0;', enlace: 'nueva_fila' }] },
+      { partes: [{ txt: '        while (f < tabla.size() && tabla[f].first != de) f++;', enlace: 'nueva_fila' }] },
+      { partes: [{ txt: '        if (f == tabla.size()) tabla.push_back({de, {}});', enlace: 'nueva_fila' }] },
+      { partes: [{ txt: '        auto& fila = tabla[f].second;' }] },
+      { partes: [{ txt: '        size_t j = 0;' }] },
+      { partes: [{ txt: '        while (j < fila.size() && fila[j].first != sig) j++;' }] },
+      { partes: [{ txt: '        if (j == fila.size()) fila.push_back({sig, 1});' }] },
+      { partes: [{ txt: '        ' }, { txt: 'else fila[j].second++;', enlace: 'sumar', hueco: 'linea' }] },
+      { partes: [{ txt: '    }' }] },
+      { partes: [{ txt: '    for (auto& [de, fila] : tabla) {', enlace: 'imprimir' }] },
+      { partes: [{ txt: '        cout << de << ":"; for (auto& [k, v] : fila) cout << " " << k << "=" << v; cout << "\\n";', enlace: 'imprimir' }] },
+      { partes: [{ txt: '    }' }] },
+      { partes: [{ txt: '}' }] },
+    ],
   },
 };
 
-export function nivelPorPuesto(puesto) {
-  if (puesto === 7) return 'indice';
-  if (puesto === 8) return 'linea';
-  return 'orden';
-}
+/**
+ * Arma el texto completo del programa para un lenguaje, sustituyendo los huecos indicados.
+ * @param {'python' | 'go' | 'rust' | 'cpp'} lenguaje
+ * @param {Record<string, string>} [elecciones]
+ * @returns {string}
+ */
+export function armar(lenguaje, elecciones = {}) {
+  const tr = TRADUCCIONES[lenguaje];
+  if (!tr) throw new Error(`Lenguaje desconocido: ${lenguaje}`);
 
-export function plantillaCodigo(lenguaje, nivel = 'indice') {
-  const lang = PLANTILLAS[lenguaje] ? lenguaje : 'go';
-  const pack = PLANTILLAS[lang][nivel] || PLANTILLAS[lang].indice;
-  return pack;
-}
-
-export function huecoPrincipal(lenguaje, nivel = 'indice') {
-  return plantillaCodigo(lenguaje, nivel).hueco;
-}
-
-export function armar(lenguaje, elecciones = {}, nivel = 'indice') {
-  const pack = plantillaCodigo(lenguaje, nivel);
-  return pack.lineas
+  return tr.lineas
     .map((linea) =>
       linea.partes
         .map((p) => {
-          if (p.hueco) {
-            return elecciones[p.hueco] ?? pack.hueco.correcta;
+          if (p.hueco && Object.prototype.hasOwnProperty.call(elecciones, p.hueco)) {
+            return elecciones[p.hueco];
           }
-          return p.txt || '';
+          return p.txt;
         })
         .join(''),
     )
-    .join('\n');
+    .join('\n') + '\n';
+}
+
+/**
+ * Formatea una tabla de contar() en el mismo formato que imprimen los cuatro programas.
+ * @param {Record<string, Record<string, number>>} tabla
+ * @param {string} [finChar]
+ * @returns {string}
+ */
+export function formatearTabla(tabla, finChar = '\u0003') {
+  const filas = [];
+  for (const [de, fila] of Object.entries(tabla)) {
+    const pares = Object.entries(fila)
+      .map(([k, v]) => `${k === finChar ? 'FIN' : k}=${v}`)
+      .join(' ');
+    filas.push(`${de}: ${pares}`);
+  }
+  return filas.join('\n') + '\n';
 }
