@@ -150,9 +150,16 @@ test('redirecciones del dojo usan location.replace (nunca assign) y Math/Code so
     assert.match(h, /property="og:image"\s+content="https:\/\/13ghosts\.io\/assets\/og\//, `Falta og:image en ${p}`);
   }
 
-  // /dojo/code/ sigue sin enlazar desde /dojo/ (única excepción)
+  // /dojo/ enlaza a Math, sus ocho puertas y Code (02 · CODE -> ./code/)
   const hub = fs.readFileSync(path.resolve('docs/dojo/index.html'), 'utf8');
-  assert.equal(/\.\/code\/|\/dojo\/code\//i.test(hub), false, '/dojo/ no debe enlazar a /dojo/code/ todavía');
+  assert.match(hub, /href="\.\/math\/"/, '/dojo/ debe enlazar a ./math/');
+  assert.match(hub, /href="\.\/code\/"/, '/dojo/ debe enlazar a ./code/');
+  for (const slug of ['addition', 'subtraction', 'multiplication', 'direct-division', 'divide-by-9', 'adjust-groups', 'squares', 'day-of-week']) {
+    assert.match(hub, new RegExp(`href="\\.\\/math\\/${slug}\\/"`), `/dojo/ debe enlazar a la puerta ${slug}`);
+  }
+  assert.match(hub, /Tu primer LLM/, '/dojo/ debe incluir el título ES de Code');
+  assert.match(hub, /Your first LLM/, '/dojo/ debe incluir el título EN de Code');
+  assert.equal(/próximamente|coming soon/i.test(hub), false, '/dojo/ no debe anunciar dojos que aún no existen');
 });
 
 test('historial simulado (Math y Code): entrar y salir 5 veces deja Atrás a 1 paso de /dojo/, y Adelante nunca desincroniza', () => {

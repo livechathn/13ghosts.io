@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#07050a">
-  <meta name="description" content="Dojo de práctica interactiva en 13ghosts. Empieza por Cálculo mental, a tu ritmo o con reloj.">
+  <meta name="description" content="Dojos de práctica interactiva en 13ghosts: Cálculo mental (ocho puertas) y Código (Tu primer LLM en Go, Rust o C++).">
   <title>Dojo · 13ghosts</title>
   <link rel="canonical" href="https://13ghosts.io/dojo/">
   <link rel="icon" href="../assets/favicon.svg">
   <meta property="og:title" content="Dojo · 13ghosts">
-  <meta property="og:description" content="Empieza con 7 + 3 + 5 y elige entre ocho puertas. Practica a tu ritmo o juega con reloj.">
+  <meta property="og:description" content="Cálculo mental con ocho puertas y Dojo Code para escribir tu primer LLM en Go, Rust o C++.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://13ghosts.io/dojo/">
   <meta property="og:site_name" content="13ghosts">
@@ -24,11 +24,15 @@
   <style>
     :root {
       --void: #07050a;
-      --surface: rgba(16, 10, 18, 0.84);
+      --surface: rgba(16, 10, 18, 0.86);
       --border: rgba(244, 59, 54, 0.28);
       --border-strong: rgba(244, 59, 54, 0.62);
+      --border-code: rgba(60, 200, 120, 0.3);
+      --border-code-strong: rgba(125, 255, 207, 0.68);
       --red: #f43b36;
       --red-deep: #bd1233;
+      --emerald: #3cc878;
+      --emerald-deep: #178a4e;
       --jade: #7dffcf;
       --text: #fff8f6;
       --muted: #c2b2bc;
@@ -45,6 +49,7 @@
       background: var(--void);
       color: var(--text);
       font-family: var(--sans);
+      overflow-x: clip;
       -webkit-font-smoothing: antialiased;
     }
 
@@ -66,7 +71,7 @@
       grid-template-columns: minmax(0, 1fr);
       padding: 0 clamp(16px, 4vw, 40px);
       padding-bottom: env(safe-area-inset-bottom, 0px);
-      max-width: 1080px;
+      max-width: 1120px;
       margin: 0 auto;
     }
 
@@ -75,7 +80,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 20px 0;
+      padding: 18px 0;
       border-bottom: 1px solid rgba(255, 248, 246, 0.08);
     }
 
@@ -89,6 +94,7 @@
       font: 700 13px/1 var(--mono);
       letter-spacing: 0.16em;
       text-transform: uppercase;
+      white-space: nowrap;
     }
 
     .hub-brand span {
@@ -98,7 +104,7 @@
     .hub-nav {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
 
     .hub-link {
@@ -114,6 +120,7 @@
       text-transform: uppercase;
       padding: 8px 10px;
       border-radius: 6px;
+      white-space: nowrap;
       transition: color 0.15s ease;
     }
 
@@ -125,7 +132,8 @@
 
     .hub-link:focus-visible,
     .btn-lang:focus-visible,
-    .dojo-card:focus-visible {
+    .dojo-cta:focus-visible,
+    .gate-chip:focus-visible {
       outline: 2px solid var(--jade);
       outline-offset: 3px;
     }
@@ -153,12 +161,12 @@
       display: flex;
       flex-direction: column;
       justify-content: center;
-      padding: clamp(32px, 6vh, 68px) 0;
+      padding: clamp(28px, 5vh, 56px) 0;
       min-width: 0;
     }
 
     .hub-eyebrow {
-      margin: 0 0 12px;
+      margin: 0 0 10px;
       font: 600 12px/1.4 var(--mono);
       letter-spacing: 0.18em;
       text-transform: uppercase;
@@ -166,26 +174,26 @@
     }
 
     .hub-title {
-      margin: 0 0 14px;
-      font-size: clamp(34px, 6vw, 58px);
-      line-height: 1.04;
+      margin: 0 0 12px;
+      font-size: clamp(32px, 5.5vw, 54px);
+      line-height: 1.05;
       letter-spacing: -0.03em;
       font-weight: 700;
     }
 
     .hub-sub {
-      margin: 0 0 clamp(28px, 5vh, 44px);
-      max-width: 52ch;
-      font-size: clamp(16px, 2vw, 19px);
+      margin: 0 0 clamp(24px, 4.5vh, 40px);
+      max-width: 54ch;
+      font-size: clamp(15px, 1.9vw, 18px);
       line-height: 1.55;
       color: var(--muted);
     }
 
     .dojo-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-      gap: 20px;
-      max-width: 680px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      align-items: stretch;
     }
 
     .dojo-card {
@@ -193,20 +201,29 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
-      padding: clamp(22px, 4vw, 32px);
+      padding: clamp(20px, 3vw, 30px);
       border-radius: 16px;
       background: linear-gradient(155deg, rgba(28, 12, 22, 0.92), var(--surface));
       border: 1px solid var(--border);
-      text-decoration: none;
       color: var(--text);
+      min-width: 0;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 248, 246, 0.06);
-      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
     }
 
     .dojo-card:hover {
-      transform: translateY(-2px);
       border-color: var(--border-strong);
-      box-shadow: 0 24px 60px rgba(189, 18, 51, 0.24), inset 0 1px 0 rgba(255, 248, 246, 0.12);
+      box-shadow: 0 24px 60px rgba(189, 18, 51, 0.2), inset 0 1px 0 rgba(255, 248, 246, 0.1);
+    }
+
+    .dojo-card-code {
+      background: linear-gradient(155deg, rgba(10, 24, 20, 0.92), rgba(10, 14, 18, 0.9));
+      border-color: var(--border-code);
+    }
+
+    .dojo-card-code:hover {
+      border-color: var(--border-code-strong);
+      box-shadow: 0 24px 60px rgba(60, 200, 120, 0.18), inset 0 1px 0 rgba(125, 255, 207, 0.12);
     }
 
     .dojo-card-top {
@@ -224,6 +241,10 @@
       color: var(--red);
     }
 
+    .dojo-card-code .dojo-kicker {
+      color: var(--emerald);
+    }
+
     .dojo-progress {
       font: 600 12px/1 var(--mono);
       color: var(--jade);
@@ -235,35 +256,87 @@
 
     .dojo-card h2 {
       margin: 0;
-      font-size: clamp(24px, 3.6vw, 32px);
+      font-size: clamp(24px, 3vw, 32px);
       line-height: 1.15;
       letter-spacing: -0.02em;
     }
 
     .dojo-card p {
       margin: 0;
-      font-size: 16px;
+      font-size: 15.5px;
       line-height: 1.55;
       color: var(--muted);
     }
 
+    .gate-list {
+      list-style: none;
+      margin: 4px 0 6px;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .gate-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: rgba(255, 248, 246, 0.04);
+      border: 1px solid rgba(244, 59, 54, 0.22);
+      color: var(--text);
+      text-decoration: none;
+      font: 600 13px/1.25 var(--mono);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .gate-chip:hover {
+      border-color: var(--red);
+      background: rgba(244, 59, 54, 0.14);
+    }
+
+    .gate-num {
+      color: var(--red);
+      font-size: 11px;
+      flex: none;
+    }
+
+    .gate-label {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
     .dojo-cta {
-      margin-top: 8px;
+      margin-top: auto;
+      padding-top: 6px;
       align-self: flex-start;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 8px;
+      min-height: 44px;
       padding: 12px 20px;
       border-radius: 10px;
       background: var(--red-deep);
       color: var(--text);
+      text-decoration: none;
       font: 700 15px/1 var(--sans);
       letter-spacing: 0.02em;
       transition: background 0.15s ease;
     }
 
-    .dojo-card:hover .dojo-cta {
+    .dojo-cta:hover {
       background: var(--red);
+    }
+
+    .dojo-cta-code {
+      background: var(--emerald-deep);
+    }
+
+    .dojo-cta-code:hover {
+      background: #1ea65f;
     }
 
     .hub-footer {
@@ -279,6 +352,9 @@
     }
 
     .hub-footer a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
       color: var(--muted);
       text-decoration: none;
     }
@@ -288,9 +364,30 @@
       color: var(--text);
     }
 
+    @media (max-width: 820px) {
+      .dojo-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .hub-header {
+        padding: 12px 0;
+      }
+      .hub-brand {
+        font-size: 12px;
+        letter-spacing: 0.12em;
+      }
+      .gate-chip {
+        padding: 8px 9px;
+        font-size: 12px;
+        gap: 6px;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      .dojo-card { transition: none; }
-      .dojo-card:hover { transform: none; }
+      .dojo-card, .gate-chip, .dojo-cta { transition: none; }
     }
   </style>
 </head>
@@ -312,15 +409,34 @@
       <p id="hub-sub" class="hub-sub">Práctica directa, sin registros ni distracciones. Elige un dojo para empezar.</p>
 
       <section class="dojo-grid" aria-label="Dojos">
-        <a class="dojo-card" href="./math/">
+        <article class="dojo-card">
           <div class="dojo-card-top">
             <span id="math-kicker" class="dojo-kicker">01 · MATH</span>
             <span id="math-progress" class="dojo-progress" hidden></span>
           </div>
           <h2 id="math-title">Cálculo mental</h2>
-          <p id="math-desc">Ocho puertas para calcular de cabeza: suma, resta, multiplicación, división, cuadrados y calendario. A tu ritmo o con reloj.</p>
-          <span id="math-cta" class="dojo-cta">Entrar al Dojo →</span>
-        </a>
+          <p id="math-desc">Ocho puertas para calcular de cabeza, a tu ritmo o con reloj.</p>
+          <ul id="math-gates" class="gate-list" aria-label="Puertas de cálculo mental">
+            <li><a class="gate-chip" data-gate="addition" href="./math/addition/"><span class="gate-num">01</span><span class="gate-label">Suma</span></a></li>
+            <li><a class="gate-chip" data-gate="subtraction" href="./math/subtraction/"><span class="gate-num">02</span><span class="gate-label">Resta</span></a></li>
+            <li><a class="gate-chip" data-gate="multiplication" href="./math/multiplication/"><span class="gate-num">03</span><span class="gate-label">Multiplicación</span></a></li>
+            <li><a class="gate-chip" data-gate="direct-division" href="./math/direct-division/"><span class="gate-num">04</span><span class="gate-label">División directa</span></a></li>
+            <li><a class="gate-chip" data-gate="divide-by-9" href="./math/divide-by-9/"><span class="gate-num">05</span><span class="gate-label">Entre 9</span></a></li>
+            <li><a class="gate-chip" data-gate="adjust-groups" href="./math/adjust-groups/"><span class="gate-num">06</span><span class="gate-label">Ajustar los grupos</span></a></li>
+            <li><a class="gate-chip" data-gate="squares" href="./math/squares/"><span class="gate-num">07</span><span class="gate-label">Cuadrados</span></a></li>
+            <li><a class="gate-chip" data-gate="day-of-week" href="./math/day-of-week/"><span class="gate-num">08</span><span class="gate-label">Día de la semana</span></a></li>
+          </ul>
+          <a id="math-cta" class="dojo-cta" href="./math/">Entrar al Dojo →</a>
+        </article>
+
+        <article class="dojo-card dojo-card-code">
+          <div class="dojo-card-top">
+            <span id="code-kicker" class="dojo-kicker">02 · CODE</span>
+          </div>
+          <h2 id="code-title">Tu primer LLM</h2>
+          <p id="code-desc">Escribe en Go, Rust o C++ las siete operaciones de un transformer y entrénalo en tu navegador.</p>
+          <a id="code-cta" class="dojo-cta dojo-cta-code" href="./code/">Entrar al Dojo →</a>
+        </article>
       </section>
     </main>
 
@@ -340,8 +456,23 @@
           sub: 'Práctica directa, sin registros ni distracciones. Elige un dojo para empezar.',
           mathKicker: '01 · MATEMÁTICAS',
           mathTitle: 'Cálculo mental',
-          mathDesc: 'Ocho puertas para calcular de cabeza: suma, resta, multiplicación, división, cuadrados y calendario. A tu ritmo o con reloj.',
+          mathDesc: 'Ocho puertas para calcular de cabeza, a tu ritmo o con reloj.',
+          mathGatesAria: 'Puertas de cálculo mental',
           mathCta: 'Entrar al Dojo →',
+          codeKicker: '02 · CÓDIGO',
+          codeTitle: 'Tu primer LLM',
+          codeDesc: 'Escribe en Go, Rust o C++ las siete operaciones de un transformer y entrénalo en tu navegador.',
+          codeCta: 'Entrar al Dojo →',
+          gates: {
+            'addition': 'Suma',
+            'subtraction': 'Resta',
+            'multiplication': 'Multiplicación',
+            'direct-division': 'División directa',
+            'divide-by-9': 'Entre 9',
+            'adjust-groups': 'Ajustar los grupos',
+            'squares': 'Cuadrados',
+            'day-of-week': 'Día de la semana'
+          },
           progress: function (n) { return n + ' / 8 puertas'; },
           footerBack: '← Volver a Academy',
           langBtn: 'ES',
@@ -354,8 +485,23 @@
           sub: 'Direct practice with no sign-up and no clutter. Pick a dojo to begin.',
           mathKicker: '01 · MATH',
           mathTitle: 'Mental math',
-          mathDesc: 'Eight gates to calculate in your head: addition, subtraction, multiplication, division, squares, and calendar. At your own pace or on the clock.',
+          mathDesc: 'Eight gates to calculate in your head, at your own pace or on the clock.',
+          mathGatesAria: 'Mental math gates',
           mathCta: 'Enter the Dojo →',
+          codeKicker: '02 · CODE',
+          codeTitle: 'Your first LLM',
+          codeDesc: 'Write the seven operations of a transformer in Go, Rust or C++ and train it in your browser.',
+          codeCta: 'Enter the Dojo →',
+          gates: {
+            'addition': 'Addition',
+            'subtraction': 'Subtraction',
+            'multiplication': 'Multiplication',
+            'direct-division': 'Sharing equally',
+            'divide-by-9': 'Dividing by 9',
+            'adjust-groups': 'Adjusting group sizes',
+            'squares': 'Squares',
+            'day-of-week': 'Day of the week'
+          },
           progress: function (n) { return n + ' / 8 gates'; },
           footerBack: '← Back to Academy',
           langBtn: 'EN',
@@ -400,7 +546,23 @@
         document.getElementById('math-title').textContent = t.mathTitle;
         document.getElementById('math-desc').textContent = t.mathDesc;
         document.getElementById('math-cta').textContent = t.mathCta;
+        document.getElementById('code-kicker').textContent = t.codeKicker;
+        document.getElementById('code-title').textContent = t.codeTitle;
+        document.getElementById('code-desc').textContent = t.codeDesc;
+        document.getElementById('code-cta').textContent = t.codeCta;
         document.getElementById('footer-academy').textContent = t.footerBack;
+
+        var gatesList = document.getElementById('math-gates');
+        if (gatesList) {
+          gatesList.setAttribute('aria-label', t.mathGatesAria);
+          var chips = gatesList.querySelectorAll('[data-gate]');
+          for (var i = 0; i < chips.length; i++) {
+            var slug = chips[i].getAttribute('data-gate');
+            var labelEl = chips[i].querySelector('.gate-label');
+            if (labelEl && t.gates[slug]) labelEl.textContent = t.gates[slug];
+          }
+        }
+
         var btn = document.getElementById('btn-idioma');
         btn.textContent = t.langBtn;
         btn.setAttribute('aria-label', t.langAria);
@@ -426,7 +588,7 @@
       if (!canvas || !canvas.getContext) return;
       var ctx = canvas.getContext('2d');
       var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      var glyphs = '0123456789+-×÷=';
+      var glyphs = '0123456789+-×÷=λ{}';
       var particles = [];
       var w = 0, h = 0, raf = 0;
 
@@ -448,7 +610,7 @@
               ch: glyphs[i % glyphs.length],
               size: 11 + Math.random() * 7,
               alpha: 0.06 + Math.random() * 0.16,
-              jade: i % 7 === 0
+              jade: i % 3 === 0
             });
           }
         }
@@ -456,11 +618,18 @@
 
       function draw() {
         ctx.clearRect(0, 0, w, h);
-        var grad = ctx.createRadialGradient(w * 0.72, h * 0.26, 20, w * 0.72, h * 0.26, Math.max(w, h) * 0.7);
-        grad.addColorStop(0, 'rgba(189, 18, 51, 0.18)');
-        grad.addColorStop(0.55, 'rgba(244, 59, 54, 0.04)');
+        var grad = ctx.createRadialGradient(w * 0.28, h * 0.26, 20, w * 0.28, h * 0.26, Math.max(w, h) * 0.6);
+        grad.addColorStop(0, 'rgba(189, 18, 51, 0.16)');
+        grad.addColorStop(0.55, 'rgba(244, 59, 54, 0.03)');
         grad.addColorStop(1, 'rgba(7, 5, 10, 0)');
         ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        var gradCode = ctx.createRadialGradient(w * 0.78, h * 0.34, 20, w * 0.78, h * 0.34, Math.max(w, h) * 0.55);
+        gradCode.addColorStop(0, 'rgba(60, 200, 120, 0.14)');
+        gradCode.addColorStop(0.55, 'rgba(125, 255, 207, 0.03)');
+        gradCode.addColorStop(1, 'rgba(7, 5, 10, 0)');
+        ctx.fillStyle = gradCode;
         ctx.fillRect(0, 0, w, h);
 
         ctx.textAlign = 'center';
@@ -473,7 +642,7 @@
           }
           ctx.font = '600 ' + p.size + 'px ui-monospace, Menlo, monospace';
           ctx.fillStyle = p.jade
-            ? 'rgba(125, 255, 207,' + (p.alpha * 0.75) + ')'
+            ? 'rgba(125, 255, 207,' + (p.alpha * 0.85) + ')'
             : 'rgba(244, 59, 54,' + p.alpha + ')';
           ctx.fillText(p.ch, p.x, p.y);
         }
