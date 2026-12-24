@@ -152,9 +152,8 @@ figure { margin: 24px 0 0; }
   .codigo { padding: 12px; font-size: 12.5px; }
 }
 @media (max-width: 560px) {
-  .hud { gap: 8px; }
+  .hud { flex-wrap: wrap; gap: 8px; }
   .hud-der { display: contents; }
-  .hud .volver { order: 1; }
   .hud #idioma { order: 2; margin-left: auto; }
   .hud .segmento { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .hud .segmento button { min-width: 0; padding: 0 4px; font-size: 12px; }

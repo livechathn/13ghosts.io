@@ -51,6 +51,7 @@ const FUNCIONES = {
   java: { 'Math.sqrt': F1.sqrt, 'Math.exp': F1.exp, 'Math.log': F1.ln, 'Math.pow': F2.pow },
 };
 /** Sobrecargas numéricas de java.lang.Math: devuelven int si todos los argumentos son int. */
+const aIntJava = (x) => (Number.isNaN(x) ? 0 : Math.max(-(2 ** 31), Math.min(2 ** 31 - 1, Math.trunc(x))));
 const JAVA_NUM = { 'Math.abs': F1.abs, 'Math.max': F2.max, 'Math.min': F2.min };
 /** Donde los demás dan inf o NaN, Python se detiene con una excepción. */
 const PY = {
@@ -112,6 +113,11 @@ export function compilar(src, lang, vars, espera) {
   if (!src.trim()) falla('vacio', {}, 0);
   if (src.length > 200) falla('larga', {}, 0);
   const t = lexico(src, lang === 'python' ? LEX_PY : LEX);
+  // En Go, C++ y Java, -- y ++ son otro operador; en Rust y Python, dos signos seguidos.
+  if (lang !== 'rust' && lang !== 'python') {
+    const k = t.findIndex((x, n) => n && (x.v === '-' || x.v === '+') && t[n - 1].v === x.v && t[n - 1].pos === x.pos - 1);
+    if (k > 0) falla('inesperado', { s: t[k].v + t[k].v }, t[k - 1].pos);
+  }
   let i = 0;
   const enPy = lang === 'python';
   const flojo = enPy || lang === 'cpp'; // convierte entre números sin pedirlo
@@ -178,11 +184,11 @@ export function compilar(src, lang, vars, espera) {
         if (lang === 'rust' && tipo === 'int') return { t: tipo, f: (v) => { const r = f(v) - g(v); return r < 0 ? falla('desborde', {}, pos) : r; } };
         return { t: tipo, f: (v) => f(v) - g(v) };
       case '/':
-        if (esInt(tipo)) return { t: tipo, f: (v) => { const d = g(v); return d === 0 ? falla('cero', {}, pos) : Math.trunc(f(v) / d); } };
+        if (esInt(tipo)) return { t: tipo, f: (v) => { const d = g(v); return d === 0 ? falla(lang === 'java' ? 'ceroJava' : 'cero', {}, pos) : Math.trunc(f(v) / d); } };
         return { t: tipo, f: (v) => f(v) / g(v) };
       default:
         if (!esInt(tipo) && lang !== 'rust' && lang !== 'java') falla('mezcla', { op, a: N(a.t), b: N(b.t) }, pos);
-        return { t: tipo, f: (v) => { const d = g(v); return d === 0 && esInt(tipo) ? falla('cero', {}, pos) : f(v) % d; } };
+        return { t: tipo, f: (v) => { const d = g(v); return d === 0 && esInt(tipo) ? falla(lang === 'java' ? 'ceroJava' : 'cero', {}, pos) : f(v) % d; } };
     }
   }
 
@@ -252,7 +258,7 @@ export function compilar(src, lang, vars, espera) {
     if (!esNum(e.t) && !(flojo && e.t === 'bool')) falla('conversion', { a: N(a), de: N(e.t) }, pos);
     const f = e.f;
     if (a !== 'int' || esInt(e.t)) return { t: a, f: (v) => Number(f(v)) };
-    return { t: 'int', f: (v) => (lang === 'rust' ? Math.max(0, Math.trunc(f(v))) : Math.trunc(f(v))) };
+    return { t: 'int', f: (v) => (lang === 'rust' ? Math.max(0, Math.trunc(f(v))) : lang === 'java' ? aIntJava(f(v)) : Math.trunc(f(v))) };
   }
 
   function conAs() {
@@ -323,7 +329,7 @@ export function compilar(src, lang, vars, espera) {
         if (!esInt(k.t)) falla('indiceTipo', { a: N(k.t) }, pos);
         const f = e.f;
         const g = k.f;
-        e = { t: 'float', f: (v) => { const a = f(v); let n = g(v); if (enPy && !Number.isInteger(n)) falla('indiceTipo', { a: 'float' }, pos); if (enPy && n < 0 && n >= -a.length) n += a.length; return n >= 0 && n < a.length ? a[n] : falla('rango', { i: n, n: a.length }, pos); } };
+        e = { t: 'float', f: (v) => { const a = f(v); let n = g(v); if (enPy && !Number.isInteger(n)) falla('indiceTipo', { a: 'float' }, pos); if (enPy && n < 0 && n >= -a.length) n += a.length; return n >= 0 && n < a.length ? a[n] : falla(lang === 'java' ? 'rangoJava' : enPy ? 'rangoPy' : 'rango', { i: n, n: a.length }, pos); } };
       } else if (come('.')) {
         const m = t[i++];
         if (lang !== 'rust' || m.k !== 'id') falla('metodo', { f: m.v || '.', a: N(e.t) }, pos);

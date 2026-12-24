@@ -11,7 +11,7 @@ const py = (s, t = 'float') => compilar(s, 'python', vars, t)(env);
 test('Python conserva sus propias reglas', () => {
   for (const [s, v] of [['7 / 2', 3.5], ['-7 // 2', -4], ['-7 % 3', 2], ['4 // 0.4', 9], ['-2 ** 2', -4], ['2 ** -1', 0.5], ['p[-1]', 0.3], ['i < j <= n', 0], ['not i > j', 1], ['(i < j) == 1', 1],
     ['1.0 if j == n else 0.5', 0.5], ['(j > i) + x', -0.25], ['top + total', 6.25], ['max(i, j) - abs(-n)', 1]]) assert.ok(Math.abs(py(s) - v) < 1e-12, `${s} = ${py(s)}`);
-  for (const [s, c, t] of [['i / 2', 'resultado', 'int'], ['p[i / 2]', 'indiceTipo'], ['p[i ** -1]', 'indiceTipo'], ['1 / 0', 'ceroPy'], ['math.exp(1000)', 'exceso'], ['math.log(0)', 'dominio'], ['i && j', 'simbolo'], ['p[9]', 'rango'],
+  for (const [s, c, t] of [['i / 2', 'resultado', 'int'], ['p[i / 2]', 'indiceTipo'], ['p[i ** -1]', 'indiceTipo'], ['1 / 0', 'ceroPy'], ['math.exp(1000)', 'exceso'], ['math.log(0)', 'dominio'], ['i && j', 'simbolo'], ['p[9]', 'rangoPy'],
     ['np.exp(x)', 'desconocida'], ['max', 'desconocida'], ['x if j', 'falta']]) assert.throws(() => py(s, t), (e) => e.clave === c, s);
 });
 

@@ -33,8 +33,8 @@ test('Java: tipos, divisiones, módulo, Math, casts y boolean estricto', () => {
   assert.equal(compilar('1.0 / 2 * d', 'java', { d: 'float' }, 'float')({ d: 4 }), 2);
   assert.equal(compilar('(double) 1 / 2 * d', 'java', { d: 'float' }, 'float')({ d: 4 }), 2);
   assert.equal(compilar('-7 / 2', 'java', {}, 'int')({}), -3);
-  assert.throws(() => compilar('1 / 0', 'java', {}, 'int')({}), (e) => e.clave === 'cero');
-  assert.throws(() => compilar('1 % 0', 'java', {}, 'int')({}), (e) => e.clave === 'cero');
+  assert.throws(() => compilar('1 / 0', 'java', {}, 'int')({}), (e) => e.clave === 'ceroJava');
+  assert.throws(() => compilar('1 % 0', 'java', {}, 'int')({}), (e) => e.clave === 'ceroJava');
   assert.equal(compilar('1.0 / 0.0', 'java', {}, 'float')({}), Infinity);
   assert.equal(compilar('5.5 % 2.0', 'java', {}, 'float')({}), 1.5);
   assert.ok(Number.isNaN(compilar('1.0 % 0.0', 'java', {}, 'float')({})));
@@ -63,7 +63,7 @@ test('Java: tipos, divisiones, módulo, Math, casts y boolean estricto', () => {
 
   // Índices y errores de rango
   assert.equal(clave('delta', 'p[t] - t'), 'indiceTipo');
-  assert.equal(clave('paso', 'w[i + 9]'), 'rango');
+  assert.equal(clave('paso', 'w[i + 9]'), 'rangoJava');
   assert.equal(clave('escala', 'dot / sqrt(d)'), 'funcion');
   assert.equal(clave('escala', 'dot / d'), 'entreD');
   assert.equal(clave('oculta', 'j >= i'), 'diagonal');
@@ -92,4 +92,13 @@ test('Java: el archivo descargable compila y produce la misma salida', (t) => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('Java: (int) satura, NaN da 0 y -- no son dos signos', () => {
+  const v = (s) => compilar(s, 'java', { x: 'float', i: 'int' }, 'int')({ x: 0, i: 2 });
+  assert.equal(v('(int) (x / x)'), 0);
+  assert.equal(v('(int) (1 / x)'), 2 ** 31 - 1);
+  assert.equal(v('i - -2'), 4);
+  for (const l of ['java', 'go', 'cpp']) assert.throws(() => compilar('i--2', l, { i: 'int' }, 'int'), (e) => e.clave === 'inesperado', l);
+  assert.equal(compilar('i--2', 'python', { i: 'int' }, 'int')({ i: 2 }), 4);
 });
