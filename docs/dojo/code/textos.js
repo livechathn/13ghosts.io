@@ -43,16 +43,16 @@ export const TEXTOS = {
     agregarFicha: 'Meter ficha {simbolo} en la bolsa de {letra}',
     bolsaDe: 'Bolsa de «{letra}»',
 
-    // Enunciados de una línea (reto 2 sin regalar la respuesta)
+    // Enunciados de una línea (reto 2 sin regalar la respuesta; reto 6 y códigos por hueco)
     enunciado: {
       1: 'Toca cada «{objetivo}» en el aire.',
       2: '¿Qué letra sigue a cada «{objetivo}»?',
       3: 'Deja escribir al modelo sin FIN. ¿Por qué no para?',
       4: 'Con FIN al final, mete en la bolsa lo que sigue a «{letra}».',
       5: 'Sortea fichas de la bolsa. ¿Qué ficha lo detiene?',
-      6: 'Llena la bolsa de cada letra de «{palabra}» con FIN.',
-      7: 'Completa el índice en {lang} comparando con Python.',
-      8: 'Completa la línea en {lang} para contar «{palabra}».',
+      6: 'Pon en cada bolsa lo que sigue a esa letra. Solo la última letra añade FIN.',
+      indice: 'Completa el índice en {lang} comparando con Python.',
+      linea: 'Completa la línea en {lang} para contar «{palabra}».',
       orden: 'Elige el bucle correcto en {lang} para «{palabra}».',
     },
 
@@ -61,11 +61,12 @@ export const TEXTOS = {
       1: 'Viste cada «{objetivo}» y su hilo.',
       2: 'La última no tiene letra siguiente.',
       3: 'Exacto: sin marca de fin repite sin parar.',
-      4: 'Bolsa lista: 2 de «n» y 1 de FIN.',
+      4: 'Bolsa de «{letra}» lista: {resumen}.',
       5: '¡Paró con FIN! Predecir es sortear lo contado.',
       6: 'Tabla completa de «{palabra}» lista.',
-      7: 'Índice correcto en {lang}.',
-      8: 'Tu programa en {lang} cuenta «{palabra}» bien.',
+      indice: 'Índice correcto en {lang}.',
+      linea: 'Tu programa en {lang} cuenta «{palabra}» bien.',
+      orden: 'Bucle correcto en {lang} para «{palabra}».',
     },
 
     opciones: {
@@ -92,11 +93,14 @@ export const TEXTOS = {
       'reto.2.mirar': 'Después de cada «{objetivo}» en «{palabra}», mira qué letra viene.',
       'reto.2.ultima': 'La última «{objetivo}» está al final: no tiene letra siguiente.',
       'reto.3.bucle': 'Sin marca de fin, repite lo contado: «{muestra}…».',
-      'reto.3.razon': 'Un modelo solo elige entre lo que vio; sin fin, no sabe parar.',
+      'reto.3.razon': 'En banana, sin FIN, la a lleva a n y la n vuelve a a.',
+      'reto.3.razonOtra': 'En «{palabra}», sin FIN, los pares repiten el ciclo sin ver un final.',
       'reto.4.agregarFin': 'Pon FIN al cierre de «{palabra}» para contar cuándo termina.',
       'reto.4.contarFila': 'Cuenta las {total} salidas de «{letra}», incluyendo FIN.',
       'reto.5.sorteo': 'Cada paso saca una ficha al azar de la bolsa de esa letra.',
-      'reto.5.parada': 'Cuando sale FIN, se detiene: «{muestra}».',
+      'reto.5.parada': 'Salió FIN y se detuvo: «{muestra}».',
+      'reto.5.tope': 'Cortamos tras 24 pasos sin que saliera FIN: «{muestra}…».',
+      'reto.5.sinTirada': 'Cuando sale FIN en el sorteo, el modelo se detiene.',
       'reto.6.pares': 'Recorre «{palabra}» par por par y llena cada bolsa.',
       'reto.6.ultimoFin': 'La última letra («{ultima}») siempre lleva una ficha FIN.',
       'reto.7.comparar': 'Compara la línea resaltada en Python con su pareja en {lenguaje}.',
@@ -106,7 +110,7 @@ export const TEXTOS = {
     },
 
     notas: {
-      'trad.nota.go.slices': 'Go: slices crecen con append; orden guarda el orden del map.',
+      'trad.nota.go.slices': 'Go: orden recuerda las letras y subOrden lo que sigue a cada una, en orden de aparición.',
       'trad.nota.rust.propiedad': 'Rust: &letras[i] presta sin copiar; .clone() copia al guardar.',
       'trad.nota.cpp.vector': 'C++: vector declara su tipo y .at() revisa límites.',
     },
@@ -180,9 +184,9 @@ export const TEXTOS = {
       3: 'Let the model write without END. Why won’t it stop?',
       4: 'With END at the end, drop what follows "{letra}" into the bag.',
       5: 'Draw tokens from the bag. Which token stops it?',
-      6: 'Fill the bag for each letter of "{palabra}" with END.',
-      7: 'Complete the index in {lang} by comparing with Python.',
-      8: 'Complete the line in {lang} to count "{palabra}".',
+      6: 'Put what follows each letter in its bag. Only the last letter adds END.',
+      indice: 'Complete the index in {lang} by comparing with Python.',
+      linea: 'Complete the line in {lang} to count "{palabra}".',
       orden: 'Pick the right loop in {lang} for "{palabra}".',
     },
 
@@ -190,11 +194,12 @@ export const TEXTOS = {
       1: 'Spotted every "{objetivo}" and its thread.',
       2: 'The last one has no next letter.',
       3: 'Right: without an end mark it loops forever.',
-      4: 'Bag ready: 2 of "n" and 1 of END.',
+      4: 'Bag for "{letra}" ready: {resumen}.',
       5: 'Stopped with END! Predicting is drawing from counts.',
       6: 'Full table for "{palabra}" ready.',
-      7: 'Correct index in {lang}.',
-      8: 'Your {lang} code counts "{palabra}" right.',
+      indice: 'Correct index in {lang}.',
+      linea: 'Your {lang} code counts "{palabra}" right.',
+      orden: 'Correct loop in {lang} for "{palabra}".',
     },
 
     opciones: {
@@ -220,11 +225,14 @@ export const TEXTOS = {
       'reto.2.mirar': 'After each "{objetivo}" in "{palabra}", look at the next letter.',
       'reto.2.ultima': 'The last "{objetivo}" is at the end: there is no next letter.',
       'reto.3.bucle': 'Without an end marker, it repeats what it counted: "{muestra}…".',
-      'reto.3.razon': 'A model only picks from what it saw; without an end it cannot stop.',
+      'reto.3.razon': 'In banana, without END, a leads to n and n leads back to a.',
+      'reto.3.razonOtra': 'In "{palabra}", without END, the pairs loop without seeing a stop marker.',
       'reto.4.agregarFin': 'Put END after "{palabra}" so the table counts when to stop.',
       'reto.4.contarFila': 'Count all {total} transitions from "{letra}", including END.',
       'reto.5.sorteo': 'Each step draws a random token from that letter’s bag.',
-      'reto.5.parada': 'When END is drawn, it stops: "{muestra}".',
+      'reto.5.parada': 'END came up and it stopped: "{muestra}".',
+      'reto.5.tope': 'Cut off after 24 steps without drawing END: "{muestra}…".',
+      'reto.5.sinTirada': 'When END is drawn, the model stops.',
       'reto.6.pares': 'Walk "{palabra}" pair by pair and fill each bag.',
       'reto.6.ultimoFin': 'The last letter ("{ultima}") always adds an END token.',
       'reto.7.comparar': 'Compare the highlighted Python line with its match in {lenguaje}.',
@@ -234,9 +242,9 @@ export const TEXTOS = {
     },
 
     notas: {
-      'trad.nota.go.slices': 'Go: slices grow with append; orden keeps map order.',
-      'trad.nota.rust.propiedad': 'Rust: &letras[i] borrows without copying; .clone() stores a copy.',
-      'trad.nota.cpp.vector': 'C++: vector declares exact types and .at() checks bounds.',
+      'trad.nota.go.slices': 'Go: orden tracks letters and subOrden what follows each, in order of appearance. (de = current, sig = next, tabla = counts)',
+      'trad.nota.rust.propiedad': 'Rust: &letras[i] borrows without copying; .clone() stores a copy. (de = current, sig = next, tabla = counts)',
+      'trad.nota.cpp.vector': 'C++: vector declares exact types and .at() checks bounds. (de = current, sig = next, tabla = counts)',
     },
 
     errCodigo: {
@@ -269,4 +277,27 @@ export function interpolar(tpl, datos = {}) {
   return String(tpl || '').replace(/\{([a-zA-Z0-9_]+)\}/g, (_, k) =>
     Object.prototype.hasOwnProperty.call(datos, k) ? String(datos[k]) : `{${k}}`,
   );
+}
+
+export function formatearPremioReto4(letra, fila, lang = 'es', finChar = '\u0003') {
+  const t = TEXTOS[lang] || TEXTOS.es;
+  const entradas = Object.entries(fila || {});
+  const partes = entradas.map(([sim, n]) => {
+    const etiq = sim === finChar ? t.finEtiqueta : (lang === 'en' ? `"${sim}"` : `«${sim}»`);
+    return lang === 'en' ? `${n} of ${etiq}` : `${n} de ${etiq}`;
+  });
+  const conj = lang === 'en' ? ' and ' : ' y ';
+  const resumen = partes.length > 1
+    ? `${partes.slice(0, -1).join(', ')}${conj}${partes[partes.length - 1]}`
+    : (partes[0] || '');
+  return interpolar(t.premio[4], { letra, resumen });
+}
+
+export function textoPasoReto5(genResultado, lang = 'es') {
+  const t = TEXTOS[lang] || TEXTOS.es;
+  if (!genResultado) return t.pasos['reto.5.sinTirada'];
+  if (genResultado.paro === 'fin') {
+    return interpolar(t.pasos['reto.5.parada'], { muestra: genResultado.texto });
+  }
+  return interpolar(t.pasos['reto.5.tope'], { muestra: genResultado.texto });
 }

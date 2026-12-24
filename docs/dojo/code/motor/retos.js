@@ -186,10 +186,6 @@ function construirReto(puesto, palabra, rng, idioma, lenguaje, opts = {}) {
 
   if (puesto === 5) {
     const tablaConFin = contar(palabra, { fin: true });
-    let muestra = generar(tablaConFin, palabra[0], rng, { tope: 24 });
-    for (let k = 0; k < 12 && muestra.paro !== 'fin'; k++) {
-      muestra = generar(tablaConFin, palabra[0], rng, { tope: 24 });
-    }
     return {
       puesto: 5,
       tipo: 'sortear_fin',
@@ -198,15 +194,13 @@ function construirReto(puesto, palabra, rng, idioma, lenguaje, opts = {}) {
       lenguaje: lang,
       datos: {
         tabla: tablaConFin,
-        muestra: muestra.texto,
-        paro: muestra.paro,
-        pasosModelo: muestra.pasos,
+        tope: 24,
         opciones: [FIN, palabra[0], palabra[1] || 'a'],
       },
       respuesta: FIN,
       pasos: [
         { clave: 'reto.5.sorteo', datos: { palabra } },
-        { clave: 'reto.5.parada', datos: { muestra: muestra.texto } },
+        { clave: 'reto.5.parada', datos: { palabra } },
       ],
     };
   }

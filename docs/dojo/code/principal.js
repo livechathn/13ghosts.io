@@ -13,7 +13,7 @@ import { FIN, generar, contar } from './motor/pares.js';
 import { reto, parecido, comprobar } from './motor/retos.js';
 import { TRADUCCIONES, formatearTabla, simular } from './motor/traducciones.js';
 import { leerAvance, registrarAvance, borrarAvance, tieneAvance, puestoParaReanudar } from './motor/avance.js';
-import { TEXTOS, interpolar } from './textos.js';
+import { TEXTOS, interpolar, formatearPremioReto4, textoPasoReto5 } from './textos.js';
 import { montarSimpleCode } from './arena/simple.js';
 
 const LENGUAJES_DESTINO = ['go', 'rust', 'cpp'];
@@ -111,7 +111,10 @@ function fmtSimboloError(s) {
 
 function fmtTablaLocalizada(tabla) {
   const txt = formatearTabla(tabla).trim().replace(/\n/g, ' · ');
-  return idioma === 'en' ? txt.replace(/\bFIN=/g, `${T().finEtiqueta}=`) : txt;
+  if (idioma === 'en' && /\bFIN=/.test(txt)) {
+    return `${txt} (FIN means END)`;
+  }
+  return txt;
 }
 
 function rangoVisibleCodigo(tr, esDestino, huecoActivo, enlaceObjetivo) {
@@ -156,8 +159,8 @@ function cancelarAnimaciones() {
 
 function textoEnunciado(r) {
   const t = T();
-  const clave = r.tipo === 'codigo_hueco' && r.datos?.hueco === 'orden' ? 'orden' : r.puesto;
-  const tpl = t.enunciado[clave] || t.enunciado[8];
+  const clave = r.tipo === 'codigo_hueco' ? (r.datos?.hueco || 'indice') : r.puesto;
+  const tpl = t.enunciado[clave] || t.enunciado.linea;
   return interpolar(tpl, {
     palabra: r.palabra,
     objetivo: r.datos?.objetivo || '',
@@ -583,10 +586,8 @@ function renderZonaTrabajo() {
         genResultado = generar(tablaSinFin, r.palabra[0], rng, { tope: r.datos.tope || 24 });
         animarEstela(genResultado, { esSinFin: true });
       } else {
-        genResultado = generar(r.datos.tabla, r.palabra[0], rng, { tope: 24 });
-        for (let k = 0; k < 12 && genResultado.paro !== 'fin'; k++) {
-          genResultado = generar(r.datos.tabla, r.palabra[0], rng, { tope: 24 });
-        }
+        // Un solo sorteo real por pulsación (sin descartar ni reintentar)
+        genResultado = generar(r.datos.tabla, r.palabra[0], rng, { tope: r.datos.tope || 24 });
         animarEstela(genResultado, { esSinFin: false });
       }
       renderZonaTrabajo();
@@ -925,8 +926,16 @@ function avanzarPasoError() {
   const pasos = retoActual.pasos || [];
   if (pasoErrorIdx < pasos.length) {
     const p = pasos[pasoErrorIdx];
-    const tpl = T().pasos[p.clave] || '';
-    const txt = interpolar(tpl, p.datos || {});
+    let txt = '';
+    if (p.clave === 'reto.5.parada') {
+      txt = textoPasoReto5(genResultado, idioma);
+    } else if (p.clave === 'reto.3.razon' && retoActual.palabra !== 'banana') {
+      txt = interpolar(T().pasos['reto.3.razonOtra'], { palabra: retoActual.palabra });
+    } else {
+      const tpl = T().pasos[p.clave] || '';
+      const datos = { ...(p.datos || {}), lenguaje: nombreLang(lenguajeDestino) };
+      txt = interpolar(tpl, datos);
+    }
     dom.errorTexto.textContent = txt;
     anunciar(txt);
     pasoErrorIdx += 1;
@@ -971,11 +980,17 @@ function manejarComprobar() {
   else sonido.tocarCorte(puesto);
   if (vista) vista.pulsar(puesto === 5 ? 'fin' : 'ok');
 
-  const msgPremio = interpolar(t.premio[puesto] || t.premio[8], {
-    objetivo: retoActual.datos?.objetivo || '',
-    palabra: retoActual.palabra,
-    lang: nombreLang(lenguajeDestino),
-  });
+  let msgPremio;
+  if (retoActual.tipo === 'fila_fin') {
+    msgPremio = formatearPremioReto4(retoActual.datos.letra, retoActual.respuesta, idioma, FIN);
+  } else {
+    const clavePremio = retoActual.tipo === 'codigo_hueco' ? (retoActual.datos?.hueco || 'linea') : puesto;
+    msgPremio = interpolar(t.premio[clavePremio] || t.premio.linea, {
+      objetivo: retoActual.datos?.objetivo || '',
+      palabra: retoActual.palabra,
+      lang: nombreLang(lenguajeDestino),
+    });
+  }
   dom.frase.textContent = msgPremio;
   dom.frase.classList.add('premio');
   anunciar(msgPremio);

@@ -9,7 +9,8 @@ import { crearSonido } from '../../docs/dojo/comun/sonido.js';
 import { FIN, pares, contar, probabilidades, generar } from '../../docs/dojo/code/motor/pares.js';
 import { reto, parecido, comprobar } from '../../docs/dojo/code/motor/retos.js';
 import { LENGUAJES, TRADUCCIONES, armar, formatearTabla, simular } from '../../docs/dojo/code/motor/traducciones.js';
-import { TEXTOS, interpolar } from '../../docs/dojo/code/textos.js';
+import { TEXTOS, interpolar, formatearPremioReto4, textoPasoReto5 } from '../../docs/dojo/code/textos.js';
+import { leerAvance, registrarAvance, puestoParaReanudar } from '../../docs/dojo/code/motor/avance.js';
 
 test('pares y contar: banana con y sin FIN mantiene orden de aparición y cuentas exactas', () => {
   const sinFin = contar('banana', { fin: false });
@@ -112,6 +113,7 @@ test('recorrido completo de los 8 puestos (fallando primero y luego acertando co
 
       // Todos los pasos de error tienen texto ES/EN sin llaves sueltas
       for (const paso of r.pasos) {
+        if (paso.clave === 'reto.5.parada') continue; // en reto 5 se resuelve con la tirada real del jugador
         const txt = interpolar(TEXTOS[lang].pasos[paso.clave], paso.datos);
         assert.ok(txt.length > 0 && !txt.includes('{'), `Clave sin resolver ${paso.clave} (${lang}): ${txt}`);
       }
@@ -183,6 +185,59 @@ test('traducciones V2 de Turing: foco 1-indexed válido, simular() detecta fallo
   assert.equal(interpolar(TEXTOS.es.errorFaltaUno, { de: 'a', simbolo: 'FIN', n: 1 }), 'Falta 1 ficha FIN en la bolsa de «a».');
   assert.equal(interpolar(TEXTOS.es.errorSobraUno, { de: 'a', simbolo: '«n»', n: 1 }), 'Sobra 1 ficha «n» en la bolsa de «a».');
   assert.equal(interpolar(TEXTOS.en.errorFaltaVarios, { de: 'a', simbolo: '"n"', n: 2 }), 'Missing 2 "n" tokens in the "a" bag.');
+
+  // Punto 1 (Sophie): premio del reto 4 sale de la fila real (probado con «cadena», distinto de banana)
+  const filaCadena = contar('cadena', { fin: true }).a;
+  assert.equal(formatearPremioReto4('a', filaCadena, 'es', FIN), 'Bolsa de «a» lista: 1 de «d» y 1 de FIN.');
+  assert.equal(formatearPremioReto4('a', filaCadena, 'en', FIN), 'Bag for "a" ready: 1 of "d" and 1 of END.');
+
+  // Punto 2 (Sophie): reto 6 aclara que solo la última letra añade FIN
+  assert.match(TEXTOS.es.enunciado[6], /Solo la última letra añade FIN/);
+  assert.match(TEXTOS.en.enunciado[6], /Only the last letter adds END/);
+
+  // Punto 3 (Sophie): reto 5 explica la tirada real (Salió FIN vs Cortamos tras 24 pasos vs sin tirada)
+  assert.match(textoPasoReto5({ texto: 'casasa', paro: 'fin' }, 'es'), /Salió FIN.*casasa/);
+  assert.match(textoPasoReto5({ texto: 'casasa', paro: 'fin' }, 'en'), /END came up.*casasa/);
+  assert.match(textoPasoReto5({ texto: 'banananana', paro: 'tope' }, 'es'), /Cortamos tras 24 pasos/);
+  assert.match(textoPasoReto5({ texto: 'banananana', paro: 'tope' }, 'en'), /Cut off after 24 steps/);
+  assert.equal(textoPasoReto5(null, 'es').includes('banana'), false);
+  assert.equal(textoPasoReto5(null, 'en').includes('banana'), false);
+  const r5SinPreMuestra = reto(5, crearRng(1), 'es', 'go');
+  assert.equal(r5SinPreMuestra.datos.muestra, undefined, 'Reto 5 no debe pre-sortear una muestra distinta antes de jugar');
+
+  // Punto 4 (Sophie): avance.js tolera contadores corruptos, exige true booleano y respeta reinicio en 1
+  const store = new Map();
+  const prevWin = globalThis.window;
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    },
+  };
+  try {
+    store.set('dojo-code-avance', JSON.stringify({
+      mejorPuesto: 6,
+      puestoActual: 7,
+      bananaCompletada: 'false',
+      lenguajes: { go: { toString: 1 }, rust: -3, cpp: 2, python: 9 },
+    }));
+    const leido = leerAvance();
+    assert.equal(leido.bananaCompletada, false, 'Cadena "false" no debe marcar completada');
+    assert.deepEqual(leido.lenguajes, { cpp: 2 });
+    assert.doesNotThrow(() => registrarAvance({ puesto: 7, lenguaje: 'go' }));
+    assert.equal(leerAvance().lenguajes.go, 1);
+
+    // Reiniciar a 1 con mejorPuesto 5 debe respetarse (no volver a ofrecer 6)
+    store.set('dojo-code-avance', JSON.stringify({ mejorPuesto: 5, puestoActual: 1, bananaCompletada: false }));
+    assert.equal(puestoParaReanudar(leerAvance()), 1);
+    assert.equal(puestoParaReanudar({ mejorPuesto: 5, puestoActual: 1, bananaCompletada: false }), 1);
+    // Migración sin puestoActual sí infiere mejorPuesto + 1
+    store.set('dojo-code-avance', JSON.stringify({ mejorPuesto: 5, bananaCompletada: false }));
+    assert.equal(puestoParaReanudar(leerAvance()), 6);
+  } finally {
+    globalThis.window = prevWin;
+  }
 
   // Zonas de toque >= 44x44 y apilado visible de .code-hud/.code-main sobre #code-stage
   const css = fs.readFileSync(path.resolve('docs/dojo/code/code.css'), 'utf8');

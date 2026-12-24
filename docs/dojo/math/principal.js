@@ -1181,8 +1181,7 @@ function manejarEscape() {
   }
   if (st.fase === 'seleccion') return;
   if (st.fase === 'fin') {
-    sesion.irASeleccion();
-    sincronizarTodo();
+    salirAPuertas();
     return;
   }
   if (st.estadoReloj === 'pausa') {

@@ -125,6 +125,31 @@ test('redirecciones del dojo usan location.replace (nunca assign) y Math/Code so
   assert.ok(capHtml.indexOf('playing = false') > 0 && capHtml.indexOf('playing = false') < capHtml.indexOf('function go('),
     '/capsulas/ debe inicializar playing antes de go()');
 
+  // Math usa salirAPuertas() también en Escape de pantalla final
+  const mathPrincipal = fs.readFileSync(path.resolve('docs/dojo/math/principal.js'), 'utf8');
+  assert.match(mathPrincipal, /if \(st\.fase === 'fin'\)\s*\{\s*salirAPuertas\(\);/);
+
+  // Las 9 redirecciones legadas de /academy/math/dojo/ conservan etiquetas OG con la URL nueva
+  for (const [oldSub, newSub] of [
+    ['', ''],
+    ['suma', 'addition'],
+    ['resta', 'subtraction'],
+    ['multiplicacion', 'multiplication'],
+    ['division-nueves', 'divide-by-9'],
+    ['division-directa', 'direct-division'],
+    ['division-transponer', 'adjust-groups'],
+    ['cuadrados', 'squares'],
+    ['dia-semana', 'day-of-week'],
+  ]) {
+    const p = oldSub
+      ? path.resolve('docs/academy/math/dojo', oldSub, 'index.html')
+      : path.resolve('docs/academy/math/dojo/index.html');
+    const h = fs.readFileSync(p, 'utf8');
+    const urlEsperada = newSub ? `https://13ghosts.io/dojo/math/${newSub}/` : 'https://13ghosts.io/dojo/math/';
+    assert.match(h, new RegExp(`property="og:url"\\s+content="${urlEsperada}"`), `Falta og:url nueva en ${p}`);
+    assert.match(h, /property="og:image"\s+content="https:\/\/13ghosts\.io\/assets\/og\//, `Falta og:image en ${p}`);
+  }
+
   // /dojo/code/ sigue sin enlazar desde /dojo/ (única excepción)
   const hub = fs.readFileSync(path.resolve('docs/dojo/index.html'), 'utf8');
   assert.equal(/\.\/code\/|\/dojo\/code\//i.test(hub), false, '/dojo/ no debe enlazar a /dojo/code/ todavía');
