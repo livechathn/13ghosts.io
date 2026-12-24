@@ -162,6 +162,37 @@ test('traducciones V2 de Turing: foco 1-indexed válido, simular() detecta fallo
   assert.equal(/no tiene siguiente|has none/i.test(TEXTOS.en.enunciado[2]), false);
   assert.equal(TEXTOS.es.portadaTitulo, 'Enséñale una palabra a una máquina.');
   assert.equal(TEXTOS.en.portadaTitulo, 'Teach a word to a machine.');
+
+  // parecido() en puestos 7 y 8 conserva tipo, lenguaje y nivel de hueco
+  const rngPar = crearRng(2026);
+  for (const lang of ['es', 'en']) {
+    for (const l of ['go', 'rust', 'cpp']) {
+      for (const nivel of ['linea', 'orden']) {
+        const r8 = reto(8, rngPar, lang, l, { nivelHueco: nivel });
+        const p8 = parecido(r8, rngPar);
+        assert.equal(p8.puesto, 8);
+        assert.equal(p8.tipo, r8.tipo);
+        assert.equal(p8.lenguaje, l);
+        assert.equal(p8.datos.hueco, nivel, `parecido() en puesto 8 cambió el hueco de ${nivel} a ${p8.datos.hueco}`);
+        assert.notEqual(p8.palabra, r8.palabra);
+      }
+    }
+  }
+
+  // Errores de bolsa con singular y plural en ES y EN
+  assert.equal(interpolar(TEXTOS.es.errorFaltaUno, { de: 'a', simbolo: 'FIN', n: 1 }), 'Falta 1 ficha FIN en la bolsa de «a».');
+  assert.equal(interpolar(TEXTOS.es.errorSobraUno, { de: 'a', simbolo: '«n»', n: 1 }), 'Sobra 1 ficha «n» en la bolsa de «a».');
+  assert.equal(interpolar(TEXTOS.en.errorFaltaVarios, { de: 'a', simbolo: '"n"', n: 2 }), 'Missing 2 "n" tokens in the "a" bag.');
+
+  // Zonas de toque >= 44x44 en code.css
+  const css = fs.readFileSync(path.resolve('docs/dojo/code/code.css'), 'utf8');
+  for (const sel of ['.chip-opt', '.bolsa-pill', '.codigo-opt-btn', '.ficha-soltar', '.lang-tab']) {
+    const idx = css.indexOf(`${sel} {`);
+    assert.ok(idx >= 0, `Falta regla ${sel} en code.css`);
+    const bloque = css.slice(idx, css.indexOf('}', idx));
+    assert.match(bloque, /min-width:\s*44px/, `${sel} debe tener min-width: 44px`);
+    assert.match(bloque, /min-height:\s*44px/, `${sel} debe tener min-height: 44px`);
+  }
 });
 
 test('integridad de /dojo/code/ y /dojo/comun/: sintaxis, imports, noindex, sin URLs externas y sin enlace en /dojo/', () => {

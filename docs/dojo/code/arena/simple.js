@@ -30,12 +30,12 @@ export function montarSimpleCode(contenedor) {
     return out;
   }
 
-  function mostrarPalabra(palabra, { resaltados = [], errores = [], mostrarFin = false, onProyeccion = null } = {}) {
+  function mostrarPalabra(palabra, { resaltados = [], errores = [], mostrarFin = false, etiquetaFin = 'FIN', onProyeccion = null } = {}) {
     if (!wordEl) return;
     wordEl.innerHTML = '';
     const chars = Array.from(String(palabra || ''));
     const tokens = chars.map((ch, idx) => ({ ch, idx, esFin: false }));
-    if (mostrarFin) tokens.push({ ch: 'FIN', idx: chars.length, esFin: true });
+    if (mostrarFin) tokens.push({ ch: etiquetaFin || 'FIN', idx: chars.length, esFin: true });
     ultimoTokens = tokens;
 
     const setRes = new Set(resaltados);

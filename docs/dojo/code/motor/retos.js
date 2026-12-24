@@ -310,13 +310,15 @@ export function parecido(retoAnterior, rng) {
   } else if (puesto === 6) {
     nueva = elegirPalabra(rng, idioma, { minLen: 4, maxLen: 5, excluir: palabra });
   } else if (puesto === 7) {
-    const candidatas = palabrasParaReto(7, idioma, 'indice').filter((w) => w !== palabra);
+    const mismoHueco = retoAnterior.datos?.hueco || 'indice';
+    const candidatas = palabrasParaReto(7, idioma, mismoHueco).filter((w) => w !== palabra);
     nueva = rng.elegir(candidatas);
+    return construirReto(puesto, nueva, rng, idioma, lenguaje, { nivelHueco: mismoHueco });
   } else {
-    const siguienteHueco = retoAnterior.datos?.hueco === 'linea' ? 'orden' : 'linea';
-    const candidatas = palabrasParaReto(8, idioma, siguienteHueco).filter((w) => w !== palabra);
+    const mismoHueco = retoAnterior.datos?.hueco || 'linea';
+    const candidatas = palabrasParaReto(8, idioma, mismoHueco).filter((w) => w !== palabra);
     nueva = rng.elegir(candidatas);
-    return construirReto(puesto, nueva, rng, idioma, lenguaje, { nivelHueco: siguienteHueco });
+    return construirReto(puesto, nueva, rng, idioma, lenguaje, { nivelHueco: mismoHueco });
   }
   return construirReto(puesto, nueva, rng, idioma, lenguaje);
 }

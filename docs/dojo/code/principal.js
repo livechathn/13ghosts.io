@@ -101,6 +101,40 @@ function fmtSimbolo(s) {
   return s === FIN ? T().finEtiqueta : s;
 }
 
+function fmtSimboloError(s) {
+  if (s === FIN) return T().finEtiqueta;
+  return idioma === 'en' ? `"${s}"` : `«${s}»`;
+}
+
+function fmtTablaLocalizada(tabla) {
+  const txt = formatearTabla(tabla).trim().replace(/\n/g, ' · ');
+  return idioma === 'en' ? txt.replace(/\bFIN=/g, `${T().finEtiqueta}=`) : txt;
+}
+
+function rangoVisibleCodigo(tr, esDestino, huecoActivo, enlaceObjetivo) {
+  if (mostrarProgramaCompleto) {
+    return { desde: 1, hasta: tr.lineas.length };
+  }
+  if (!esMovilViewport()) {
+    return { desde: tr.foco?.desde ?? 1, hasta: tr.foco?.hasta ?? tr.lineas.length };
+  }
+  // En celular: mostrar primero la pareja (la línea clave ± 1 vecina)
+  let centro = -1;
+  if (esDestino) {
+    centro = tr.lineas.findIndex((l) => l.partes.some((p) => p.hueco === huecoActivo));
+  } else {
+    centro = tr.lineas.findIndex((l) => l.partes.some((p) => p.hueco === huecoActivo));
+    if (centro < 0 && enlaceObjetivo) {
+      centro = tr.lineas.findIndex((l) => l.partes.some((p) => p.enlace === enlaceObjetivo));
+    }
+  }
+  if (centro < 0) {
+    return { desde: tr.foco?.desde ?? 1, hasta: tr.foco?.hasta ?? tr.lineas.length };
+  }
+  const num = centro + 1;
+  return { desde: Math.max(1, num - 1), hasta: Math.min(tr.lineas.length, num + 1) };
+}
+
 function nombreLang(l) {
   return TRADUCCIONES[l]?.nombre || l;
 }
@@ -181,7 +215,7 @@ function actualizarEscena() {
     vista.limpiarHilos();
     vista.mostrarBolsa(true);
     dom.arenaEstela.hidden = true;
-    vista.mostrarPalabra('banana', { resaltados: [0, 1, 2, 3, 4, 5], mostrarFin: true });
+    vista.mostrarPalabra('banana', { resaltados: [0, 1, 2, 3, 4, 5], mostrarFin: true, etiquetaFin: T().finEtiqueta });
     return;
   }
 
@@ -210,6 +244,7 @@ function actualizarEscena() {
     resaltados,
     errores,
     mostrarFin,
+    etiquetaFin: T().finEtiqueta,
     onProyeccion: renderCapaLetras,
   });
 
@@ -238,7 +273,7 @@ function inicializarRespuesta(r) {
   genResultado = null;
   enlaceActivo = null;
   bolsaActivaIdx = 0;
-  mostrarProgramaCompleto = !esMovilViewport();
+  mostrarProgramaCompleto = false;
   dom.arenaEstela.hidden = true;
   dom.arenaEstela.textContent = '';
 
@@ -343,7 +378,7 @@ function animarEstela(res, { esSinFin = false } = {}) {
     idx += 1;
     if (p.elegida === FIN) {
       if (vista) {
-        vista.sacarFicha(FIN, { esFin: true });
+        vista.sacarFicha(FIN, { esFin: true, etiquetaFin: T().finEtiqueta });
         vista.pulsar('fin');
       }
       sonido.tocarCorte(5);
@@ -383,7 +418,7 @@ function pintarEstelaFinal(res, esSinFin) {
 function meterFichaEnBolsa(bolsaObj, simbolo) {
   bolsaObj[simbolo] = (bolsaObj[simbolo] || 0) + 1;
   sonido.tocarTecla();
-  if (vista) vista.soltarFicha(simbolo, { esFin: simbolo === FIN });
+  if (vista) vista.soltarFicha(simbolo, { esFin: simbolo === FIN, etiquetaFin: T().finEtiqueta });
   ultimoErrorDonde = null;
   renderZonaTrabajo();
 }
@@ -474,6 +509,7 @@ function renderZonaTrabajo() {
   if (!retoActual) return;
   const r = retoActual;
   const t = T();
+  dom.panelReto.classList.toggle('modo-codigo', r.tipo === 'codigo_hueco');
 
   // Reto 1: solo se toca la palabra del aire (cero cuadritos duplicados)
   if (r.tipo === 'tocar') {
@@ -651,6 +687,8 @@ function renderZonaTrabajo() {
   const trPy = TRADUCCIONES.python;
   const trDest = TRADUCCIONES[lenguajeDestino];
   const huecoActivo = r.datos.hueco;
+  const lineaHuecoDest = trDest.lineas.find((l) => l.partes.some((p) => p.hueco === huecoActivo));
+  const enlaceObjetivo = lineaHuecoDest?.partes.find((p) => p.enlace)?.enlace || null;
   const grid = document.createElement('div');
   grid.className = 'codigo-grid';
 
@@ -664,12 +702,11 @@ function renderZonaTrabajo() {
 
     const cont = document.createElement('div');
     cont.className = 'codigo-lineas';
-    const desde = tr.foco?.desde ?? 1;
-    const hasta = tr.foco?.hasta ?? tr.lineas.length;
+    const { desde, hasta } = rangoVisibleCodigo(tr, esDestino, huecoActivo, enlaceObjetivo);
 
     tr.lineas.forEach((linea, idx) => {
       const numLinea = idx + 1; // foco de Turing V2 es 1-indexed
-      if (!mostrarProgramaCompleto && (numLinea < desde || numLinea > hasta)) return;
+      if (numLinea < desde || numLinea > hasta) return;
       const btn = document.createElement('button');
       btn.type = 'button';
       const enlace = linea.partes.find((p) => p.enlace)?.enlace || null;
@@ -737,7 +774,7 @@ function renderZonaTrabajo() {
     } else {
       const okSim = respuestaUsuario === r.respuesta;
       out.className = 'salida-tabla' + (okSim ? '' : ' salida-error');
-      const resumen = formatearTabla(sim.tabla).trim().replace(/\n/g, ' · ');
+      const resumen = fmtTablaLocalizada(sim.tabla);
       out.textContent = `${interpolar(t.tablaSalida, { palabra: r.palabra })} ${resumen}`;
     }
     dom.zonaTrabajo.appendChild(out);
@@ -788,12 +825,13 @@ function abrirRevisionError(donde) {
   } else if (retoActual.tipo === 'siguientes') {
     msg = interpolar(t.errorPosicion, { objetivo: retoActual.datos.objetivo });
   } else if ((retoActual.tipo === 'fila_fin' || retoActual.tipo === 'tabla_completa') && donde?.de) {
-    msg = interpolar(t.errorPar, {
-      de: donde.de,
-      a: fmtSimbolo(donde.a),
-      recibido: donde.recibido,
-      esperado: donde.esperado,
-    });
+    const diff = Number(donde.esperado || 0) - Number(donde.recibido || 0);
+    const n = Math.abs(diff);
+    const simbolo = fmtSimboloError(donde.a);
+    const clave = diff > 0
+      ? (n === 1 ? 'errorFaltaUno' : 'errorFaltaVarios')
+      : (n === 1 ? 'errorSobraUno' : 'errorSobraVarios');
+    msg = interpolar(t[clave], { de: donde.de, simbolo, n });
   } else if (retoActual.tipo === 'codigo_hueco' && donde?.explicacion) {
     msg = t.errCodigo[donde.explicacion] || t.errorGenerico;
   }
@@ -931,6 +969,7 @@ dom.btnIdioma.addEventListener('click', () => {
   guardarIdioma(idioma);
   // Al cambiar idioma NO re-barajamos opcionesBarajadas
   actualizarHUD();
+  actualizarEscena();
   if (fase === 'jugando') renderZonaTrabajo();
 });
 

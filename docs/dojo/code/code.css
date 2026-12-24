@@ -139,13 +139,13 @@ html, body {
 .arena-estela {
   position: fixed;
   left: 50%;
-  top: 39%;
+  top: 32%;
   transform: translate(-50%, -50%);
   z-index: 2;
   width: min(94vw, 760px);
   text-align: center;
   pointer-events: none;
-  font: 700 clamp(22px, 5.2vw, 40px)/1.25 var(--mono);
+  font: 700 clamp(22px, 4.8vw, 38px)/1.2 var(--mono);
   letter-spacing: 0.06em;
   color: var(--cyan);
   text-shadow: 0 0 22px rgba(56, 189, 248, 0.55);
@@ -254,10 +254,10 @@ html, body {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 8px;
-  min-width: 38px;
-  height: 34px;
-  padding: 0 9px;
-  font: 700 12px/1 var(--mono);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  font: 700 13px/1 var(--mono);
   cursor: pointer;
 }
 
@@ -334,7 +334,8 @@ button:focus-visible, a:focus-visible {
   color: #ffffff;
   border: 1px solid var(--emerald);
   border-radius: 10px;
-  padding: 11px 20px;
+  min-height: 44px;
+  padding: 10px 20px;
   font: 700 15px/1.1 var(--sans);
   cursor: pointer;
 }
@@ -346,6 +347,7 @@ button:focus-visible, a:focus-visible {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 10px;
+  min-height: 44px;
   padding: 10px 16px;
   font: 600 14px/1.1 var(--sans);
   cursor: pointer;
@@ -434,9 +436,14 @@ button:focus-visible, a:focus-visible {
   background: rgba(255, 255, 255, 0.06);
   color: var(--text);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 7px;
-  padding: 6px 9px;
-  font: 700 13px/1 var(--mono);
+  border-radius: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 14px/1 var(--mono);
   cursor: pointer;
 }
 
@@ -459,7 +466,12 @@ button:focus-visible, a:focus-visible {
   color: var(--muted);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
-  padding: 5px 12px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font: 700 13px/1 var(--mono);
   cursor: pointer;
 }
@@ -530,7 +542,12 @@ button:focus-visible, a:focus-visible {
 }
 
 .ficha-soltar {
+  min-width: 44px;
+  min-height: 44px;
   padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface-strong);
@@ -590,7 +607,12 @@ button:focus-visible, a:focus-visible {
   color: var(--muted);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 7px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font: 700 12px/1 var(--mono);
   cursor: pointer;
 }
@@ -678,7 +700,12 @@ button:focus-visible, a:focus-visible {
   color: var(--text);
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 8px;
-  padding: 8px 10px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font: 600 12.5px/1.25 var(--mono);
   text-align: left;
   cursor: pointer;
@@ -724,24 +751,49 @@ button:focus-visible, a:focus-visible {
   color: #ffd7d5;
 }
 
+/* Compactación específica para retos 7 y 8 (enunciado + código + opciones + Comprobar a la vista) */
+.panel-reto.modo-codigo {
+  padding: 10px 12px;
+}
+
+.panel-reto.modo-codigo .frase {
+  margin-bottom: 6px;
+}
+
+.panel-reto.modo-codigo .zona-trabajo {
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.panel-reto.modo-codigo .nota-lang {
+  font-size: 11px;
+  line-height: 1.3;
+}
+
 @media (max-width: 760px) {
+  .arena-estela {
+    top: 35%;
+  }
   .codigo-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
+    gap: 5px;
   }
   .codigo-lineas {
     font-size: 11px;
-    line-height: 1.38;
+    line-height: 1.32;
   }
   .codigo-panel {
-    padding: 6px 8px;
+    padding: 5px 8px;
+  }
+  .codigo-panel-head {
+    margin-bottom: 3px;
   }
   .card-panel {
-    padding: 12px;
+    padding: 10px 12px;
   }
   .frase {
     font-size: 15px;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
   }
 }
 

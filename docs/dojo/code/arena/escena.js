@@ -163,9 +163,11 @@ export async function montarEscenaCode(contenedor, { onContextoPerdido = null } 
 
     const { vH } = calcularVisibles(z);
     // Palabra siempre en la zona superior libre (por encima del panel inferior)
-    grupoPalabra.position.set(0, vH * 0.25, 0);
+    const esEscritorio = w > 760;
+    grupoPalabra.position.set(0, vH * (esEscritorio ? 0.3 : 0.27), 0);
     grupoHilos.position.copy(grupoPalabra.position);
-    grupoBolsa.position.set(0, vH * 0.04, -0.2);
+    // En escritorio la bolsa baja ligeramente para no cruzar la estela de texto (reto 5)
+    grupoBolsa.position.set(0, vH * (esEscritorio ? -0.04 : 0.04), -0.2);
 
     const escalaBolsa = Math.max(0.75, Math.min(1.4, vH * 0.095));
     grupoBolsa.scale.setScalar(escalaBolsa);
@@ -200,14 +202,14 @@ export async function montarEscenaCode(contenedor, { onContextoPerdido = null } 
     return out;
   }
 
-  function mostrarPalabra(palabra, { resaltados = [], errores = [], mostrarFin = false, onProyeccion = null } = {}) {
+  function mostrarPalabra(palabra, { resaltados = [], errores = [], mostrarFin = false, etiquetaFin = 'FIN', onProyeccion = null } = {}) {
     limpiarGrupo(grupoPalabra);
     letrasMeshes = [];
     onProyeccionCb = onProyeccion;
 
     const chars = Array.from(String(palabra || ''));
     const tokens = chars.map((ch, idx) => ({ ch, idx, esFin: false }));
-    if (mostrarFin) tokens.push({ ch: 'FIN', idx: chars.length, esFin: true });
+    if (mostrarFin) tokens.push({ ch: etiquetaFin || 'FIN', idx: chars.length, esFin: true });
     cantidadTokens = Math.max(4, tokens.length);
 
     const setRes = new Set(resaltados);
@@ -283,10 +285,10 @@ export async function montarEscenaCode(contenedor, { onContextoPerdido = null } 
     grupoBolsa.visible = Boolean(visible);
   }
 
-  function soltarFicha(simbolo, { esFin = false } = {}) {
+  function soltarFicha(simbolo, { esFin = false, etiquetaFin = 'FIN' } = {}) {
     grupoBolsa.visible = true;
     const color = esFin ? '#fbbf24' : '#7dffcf';
-    const tex = crearTexturaGlifo(THREE, esFin ? 'FIN' : simbolo, {
+    const tex = crearTexturaGlifo(THREE, esFin ? (etiquetaFin || 'FIN') : simbolo, {
       color,
       bg: esFin ? 'rgba(251, 191, 36, 0.22)' : 'rgba(60, 200, 120, 0.22)',
       borde: color,
@@ -308,10 +310,10 @@ export async function montarEscenaCode(contenedor, { onContextoPerdido = null } 
     });
   }
 
-  function sacarFicha(simbolo, { esFin = false } = {}) {
+  function sacarFicha(simbolo, { esFin = false, etiquetaFin = 'FIN' } = {}) {
     grupoBolsa.visible = true;
     const color = esFin ? '#fbbf24' : '#38bdf8';
-    const tex = crearTexturaGlifo(THREE, esFin ? 'FIN' : simbolo, {
+    const tex = crearTexturaGlifo(THREE, esFin ? (etiquetaFin || 'FIN') : simbolo, {
       color,
       bg: esFin ? 'rgba(251, 191, 36, 0.28)' : 'rgba(56, 189, 248, 0.22)',
       borde: color,
