@@ -308,6 +308,59 @@ export function aristasGradiente(etapas) {
 }
 
 /**
+ * Calcula foco de cámara determinista (targetX, targetZ, spanX, spanZ) para `recorrido(rec)`
+ * únicamente a partir de `(paso, avance)`:
+ * - paso -1 y paso final (gradiente): plano general completo.
+ * - paso 0..n-1: transición suave (avance 0..0.35) hacia la etapa activa + sus fuentes `desde`.
+ */
+export function calcularFocoRecorrido(layoutRec, rec, paso, avance) {
+  const nEtapas = rec.etapas.length;
+  const full = {
+    tx: 0,
+    tz: 0,
+    spanX: Math.max(2, layoutRec.bounds.maxX - layoutRec.bounds.minX),
+    spanZ: Math.max(2, layoutRec.bounds.maxZ - layoutRec.bounds.minZ),
+  };
+  if (paso < 0 || paso >= nEtapas) return full;
+
+  const porId = new Map(layoutRec.items.map((it) => [it.etapa.id, it]));
+  const focoDePaso = (idx) => {
+    if (idx < 0 || idx >= nEtapas) return full;
+    const etapa = rec.etapas[idx];
+    const ids = [etapa.id, ...(etapa.desde || [])];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const id of ids) {
+      const it = porId.get(id);
+      if (!it) continue;
+      minX = Math.min(minX, it.cx - it.ancho / 2 - 0.45);
+      maxX = Math.max(maxX, it.cx + it.ancho / 2 + 0.45);
+      minZ = Math.min(minZ, it.cz - it.alto / 2 - 0.72);
+      maxZ = Math.max(maxZ, it.cz + it.alto / 2 + 0.45);
+    }
+    if (!Number.isFinite(minX)) return full;
+    return {
+      tx: (minX + maxX) / 2,
+      tz: (minZ + maxZ) / 2,
+      spanX: Math.max(3.2, maxX - minX),
+      spanZ: Math.max(2.4, maxZ - minZ),
+    };
+  };
+
+  const destino = focoDePaso(paso);
+  const origen = paso === 0 ? full : focoDePaso(paso - 1);
+  const k = easeInOut(clamp01(avance / 0.35));
+  return {
+    tx: origen.tx + (destino.tx - origen.tx) * k,
+    tz: origen.tz + (destino.tz - origen.tz) * k,
+    spanX: origen.spanX + (destino.spanX - origen.spanX) * k,
+    spanZ: origen.spanZ + (destino.spanZ - origen.spanZ) * k,
+  };
+}
+
+/**
  * Devuelve la posición 3D (x, z) de la celda `k` en un bloque del layout.
  * Si `fuera` es true o `k` cae fuera de rango, devuelve una posición claramente fuera del borde.
  */
@@ -395,11 +448,11 @@ function crearEtiquetaPlane(THREE, texto, anchoMundo, altoMundo, colorHex = COL_
   if (ctx) {
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.fillStyle = colorHex;
-    ctx.font = '700 56px ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '700 66px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     const tx = align === 'left' ? 10 : align === 'right' ? c.width - 10 : c.width / 2;
-    ctx.fillText(String(texto), tx, c.height / 2);
+    ctx.fillText(String(texto), tx, c.height / 2 + 2);
   }
   const tex = new THREE.CanvasTexture(c);
   if (THREE.LinearMipmapLinearFilter) {
@@ -409,7 +462,7 @@ function crearEtiquetaPlane(THREE, texto, anchoMundo, altoMundo, colorHex = COL_
   if (renderer?.capabilities && typeof renderer.capabilities.getMaxAnisotropy === 'function') {
     tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   }
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 1, depthWrite: false });
   // Orientada mirando directo a la cámara (perpendicular al rayo), nunca acostada en el suelo
   const geo = new THREE.PlaneGeometry(anchoMundo, altoMundo).rotateX(PITCH_CAMARA);
   const mesh = new THREE.Mesh(geo, mat);
@@ -454,6 +507,7 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
   let gradAristas = [];
   let escalaActual = 1;
   let boundsActual = { minX: -3, maxX: 3, minZ: -2, maxZ: 2 };
+  let focoActual = { tx: 0, tz: 0, spanX: 6, spanZ: 4 };
   let ultimoPaso = -1;
   let ultimoAvance = 0;
   let vivo = true;
@@ -524,19 +578,21 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
 
-    const spanX = Math.max(1.8, boundsActual.maxX - boundsActual.minX);
-    const spanZ = Math.max(1.6, boundsActual.maxZ - boundsActual.minZ);
+    const spanX = Math.max(1.8, focoActual.spanX);
+    const spanZ = Math.max(1.6, focoActual.spanZ);
     const vFovRad = (camera.fov * Math.PI) / 180;
     const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * camera.aspect);
 
-    // Llenar ~87 % del ancho o alto útil sin cortar en 360x300, 390x320 y 640x380
+    // Llenar ~87 % del ancho o alto útil sin cortar en 550x340, 358x320, 360x300 y 640x380
     const ocupacion = 0.87;
     const distH = (spanX * 0.5 / ocupacion) / Math.tan(hFovRad / 2);
     const distV = ((spanZ * 0.5 * 0.91 + 0.24) / ocupacion) / Math.tan(vFovRad / 2);
     const dist = Math.max(distH, distV, 2.6);
 
-    camera.position.set(0, dist * 0.91, dist * 0.41);
-    camera.lookAt(0, 0.14, 0.04);
+    const tx = focoActual.tx || 0;
+    const tz = focoActual.tz || 0;
+    camera.position.set(tx, dist * 0.91, tz + dist * 0.41);
+    camera.lookAt(tx, 0.14, tz + 0.04);
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   }
@@ -563,6 +619,12 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
     escalaActual = escalaTraza(traza);
     layoutOp = calcularLayoutOperacion(traza.matrices);
     boundsActual = layoutOp.bounds;
+    focoActual = {
+      tx: 0,
+      tz: 0,
+      spanX: boundsActual.maxX - boundsActual.minX,
+      spanZ: boundsActual.maxZ - boundsActual.minZ,
+    };
 
     for (const item of layoutOp.items) {
       const m = item.matriz;
@@ -823,13 +885,13 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
       const label = crearEtiquetaPlane(
         THREE,
         nombreEtapaRecorrido(e),
-        Math.max(1.35, Math.min(2.3, item.ancho * 0.95)),
-        0.52,
+        Math.max(1.65, Math.min(2.6, item.ancho * 0.95)),
+        0.64,
         titleColor,
         'center',
         renderer,
       );
-      label.mesh.position.set(item.cx, 0.26, item.cz - item.alto / 2 - 0.26);
+      label.mesh.position.set(item.cx, 0.34, item.cz - item.alto / 2 - 0.3);
       root.add(label.mesh);
 
       recBlocks.push({
@@ -860,31 +922,40 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
     const avance = clamp01(Number.isFinite(avanceRaw) ? avanceRaw : 0);
     const esGradiente = paso === nEtapas;
 
+    // Cámara determinista: plano general en -1 y final; se acerca a la etapa activa + fuentes `desde`
+    focoActual = calcularFocoRecorrido(layoutRec, recActual, paso, avance);
+
     const bloquePorId = new Map();
     for (const b of recBlocks) bloquePorId.set(b.item.etapa.id, b);
 
-    const colApagado = tmpCol.setRGB(0.08, 0.07, 0.11);
-    const rOff = colApagado.r;
-    const gOff = colApagado.g;
-    const bOff = colApagado.b;
+    const fuentesActivas = new Set(paso >= 0 && paso < nEtapas ? (recActual.etapas[paso].desde || []) : []);
+
+    // Etapas aún no visitadas claramente más oscuras (#0b0910)
+    const rOff = 0.043;
+    const gOff = 0.035;
+    const bOff = 0.063;
 
     for (const b of recBlocks) {
       const { etapa: e, cx, cz, cellX, cellZ } = b.item;
       const x0 = cx - ((e.cols - 1) * cellX) / 2;
       const z0 = cz - ((e.filas - 1) * cellZ) / 2;
 
-      // Factor de activación de la etapa: 0 = aún no ocurre, 0..1 = creciendo ahora, 1 = ya calculada
       let activo = 0;
       let pulsoGrad = 0;
       if (esGradiente) {
         activo = 1;
-        // Onda roja regresando desde dz (idx alto) hacia x (idx 0)
         const posNorm = (nEtapas - 1 - b.idx) / Math.max(1, nEtapas - 1);
         const distOnda = Math.abs(avance - posNorm);
         pulsoGrad = clamp01(1 - distOnda * 4.5);
       } else if (paso >= 0) {
         if (b.idx < paso) activo = 1;
         else if (b.idx === paso) activo = easeInOut(avance);
+      }
+
+      // Etiqueta nítida en la etapa activa y sus fuentes; atenuada en las no visitadas
+      if (b.label) {
+        const esFoco = esGradiente || b.idx === paso || fuentesActivas.has(e.id);
+        b.label.mat.opacity = esFoco ? 1.0 : activo > 0.1 ? 0.65 : 0.25;
       }
 
       const sx = cellX * 0.92;
@@ -896,8 +967,8 @@ export async function crearPiezas(caja, { alPerder = () => {}, threeModule = nul
           const v = e.valores[k];
           const [r, g, bl] = colorValor(v, b.escala);
           const mag = Number.isFinite(v) ? clamp01(Math.sqrt(Math.abs(v) / b.escala)) : 0;
-          const hTarget = v === -Infinity ? 0.03 : 0.08 + 0.34 * mag;
-          const h = 0.03 + (hTarget - 0.03) * activo + pulsoGrad * 0.12;
+          const hTarget = v === -Infinity ? 0.02 : 0.08 + 0.34 * mag;
+          const h = 0.02 + (hTarget - 0.02) * activo + pulsoGrad * 0.12;
 
           mtx.makeScale(sx, h, sz).setPosition(x0 + col * cellX, 0, z0 + fila * cellZ);
           b.mesh.setMatrixAt(k, mtx);

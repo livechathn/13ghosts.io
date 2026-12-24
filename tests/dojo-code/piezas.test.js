@@ -9,6 +9,7 @@ import {
   estadoValoresOperacion,
   calcularLayoutOperacion,
   calcularLayoutRecorrido,
+  calcularFocoRecorrido,
   aristasGradiente,
   posicionCelda,
   colorValor,
@@ -249,10 +250,34 @@ test('piezas.js: recorrido completo de «tela» (12 etapas + gradiente dz->x), i
     piezas.ir(4, 0.4);
     piezas.ir(-1, 0);
 
-    for (const [w, h] of [[360, 300], [390, 320], [640, 380]]) {
+    for (const [w, h] of [[550, 340], [358, 320], [360, 300], [390, 320], [640, 380]]) {
       env.caja.clientWidth = w;
       env.caja.clientHeight = h;
       piezas.ir(rec.etapas.length, 0.6);
+    }
+
+    // Cámara determinista en recorrido: plano general en -1 y final; se acerca a etapa activa + fuentes `desde`
+    const fInit = calcularFocoRecorrido(layout, rec, -1, 0);
+    const fFinal = calcularFocoRecorrido(layout, rec, rec.etapas.length, 0.5);
+    const fEtapa = calcularFocoRecorrido(layout, rec, 4, 0.6); // s con fuentes q, k
+    assert.deepEqual(fInit, fFinal, 'plano general igual en -1 y en el paso final');
+    assert.ok(fEtapa.spanX < fInit.spanX || fEtapa.spanZ < fInit.spanZ, 'la cámara debe acercarse a la etapa activa y sus fuentes');
+    assert.deepEqual(
+      calcularFocoRecorrido(layout, rec, 4, 0.6),
+      fEtapa,
+      'calcularFocoRecorrido debe ser 100 % determinista',
+    );
+
+    // Verificar tamaño proyectado >= 12 px para etiquetas en 550×340 y 358×320
+    const vFovRad = (30 * Math.PI) / 180;
+    for (const [w, h] of [[550, 340], [358, 320]]) {
+      const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * (w / h));
+      const distH = (fEtapa.spanX * 0.5 / 0.87) / Math.tan(hFovRad / 2);
+      const distV = ((fEtapa.spanZ * 0.5 * 0.91 + 0.24) / 0.87) / Math.tan(vFovRad / 2);
+      const dist = Math.max(distH, distV, 2.6);
+      const worldH = 2 * dist * Math.tan(vFovRad / 2);
+      const pxGlyph = (66 / 96) * (0.64 / worldH) * h;
+      assert.ok(pxGlyph >= 12, `Etiqueta de etapa en ${w}x${h} debe medir >= 12 px (midió ${pxGlyph.toFixed(1)} px)`);
     }
 
     piezas.cerrar();
