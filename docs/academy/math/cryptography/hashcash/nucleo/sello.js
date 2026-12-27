@@ -71,15 +71,50 @@ export function crearPrefijoSello({ bits, recurso, fecha, ext = '', azar }) {
   return `1:${b}:${f}:${r}:${ext}:${z}:`;
 }
 
+const BASE64_RE = /^[A-Za-z0-9+/=]+$/;
+const RECURSO_RE = /^[^\s:]{1,256}$/;
+const EXT_RE = /^[^\r\n:]*$/;
+
+export function validarFechaHashcash(fecha) {
+  if (typeof fecha !== 'string' || !/^(?:\d{6}|\d{10}|\d{12})$/.test(fecha)) {
+    return false;
+  }
+  const yy = Number(fecha.slice(0, 2));
+  const mm = Number(fecha.slice(2, 4));
+  const dd = Number(fecha.slice(4, 6));
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return false;
+  // Validar día real del calendario (p. ej. rechaza 30 de febrero)
+  const anio = 2000 + yy;
+  const d = new Date(Date.UTC(anio, mm - 1, dd));
+  if (d.getUTCFullYear() !== anio || d.getUTCMonth() !== mm - 1 || d.getUTCDate() !== dd) {
+    return false;
+  }
+  if (fecha.length >= 10) {
+    const hh = Number(fecha.slice(6, 8));
+    const mi = Number(fecha.slice(8, 10));
+    if (hh > 23 || mi > 59) return false;
+  }
+  if (fecha.length === 12) {
+    const ss = Number(fecha.slice(10, 12));
+    if (ss > 59) return false;
+  }
+  return true;
+}
+
 export function parsearSello(sello) {
   if (typeof sello !== 'string') return null;
   const limpio = sello.trim().replace(/^X-Hashcash:\s*/i, '');
   const partes = limpio.split(':');
   if (partes.length !== 7) return null;
   const [ver, bitsStr, fecha, recurso, ext, azar, contador] = partes;
-  if (!/^\d+$/.test(bitsStr)) return null;
+  if (!/^\d+$/.test(ver) || !/^\d+$/.test(bitsStr)) return null;
   const bits = Number(bitsStr);
   if (!Number.isSafeInteger(bits) || bits < 0 || bits > 160) return null;
+  if (!validarFechaHashcash(fecha)) return null;
+  if (!RECURSO_RE.test(recurso)) return null;
+  if (!EXT_RE.test(ext)) return null;
+  if (!azar || !BASE64_RE.test(azar)) return null;
+  if (!contador || !BASE64_RE.test(contador)) return null;
   return {
     sello: limpio,
     ver,

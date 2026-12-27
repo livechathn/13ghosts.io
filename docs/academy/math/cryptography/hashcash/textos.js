@@ -64,6 +64,7 @@ export const TEXTOS = {
       bien: 'Correcto.',
       mal: 'Casi.',
       avisoWebCrypto: 'Las tres salidas se calcularon en tu navegador (SHA-1, AES-GCM y ECDSA reales).',
+      avisoFirmaFallida: 'La firma ECDSA no verificó en este entorno.',
       avisoInicial: 'Elige una puerta para responder.',
       siguientePregunta: 'Siguiente pregunta →',
       reiniciar: 'Volver a probar ({ok}/3)',
@@ -146,7 +147,7 @@ export const TEXTOS = {
         alterado: {
           nombre: 'Alterado',
           desc: 'Un servidor externo reenvió el correo y cambió el enlace del cuerpo.',
-          revelacion: 'Al cambiar el texto cambia su hash: DKIM falla y DMARC bloquea el engaño.',
+          revelacion: 'Al cambiar el texto cambia su hash: DKIM falla, DMARC falla, y la política del dominio decide si se rechaza.',
         },
         parecido: {
           nombre: 'Dominio parecido',
@@ -237,6 +238,7 @@ export const TEXTOS = {
       bien: 'Right.',
       mal: 'Not quite.',
       avisoWebCrypto: 'All three outputs ran live in your browser (real SHA-1, AES-GCM, and ECDSA).',
+      avisoFirmaFallida: 'The ECDSA signature failed verification in this environment.',
       avisoInicial: 'Pick a door to answer.',
       siguientePregunta: 'Next question →',
       reiniciar: 'Try again ({ok}/3)',
@@ -319,7 +321,7 @@ export const TEXTOS = {
         alterado: {
           nombre: 'Tampered',
           desc: 'An external relay forwarded the email and swapped a link inside the body.',
-          revelacion: 'Changing the body breaks its hash: DKIM fails and DMARC rejects it.',
+          revelacion: 'Changing the body breaks its hash: DKIM fails, DMARC fails, and the domain’s policy decides whether to reject it.',
         },
         parecido: {
           nombre: 'Lookalike domain',

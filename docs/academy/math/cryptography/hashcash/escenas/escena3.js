@@ -33,6 +33,8 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   // Fases: 'listo' | 'paso' | 'minando' | 'cancelado' | 'acunado' | 'verificando' | 'verificado'
   let fase = 'listo';
   let prefijoSesion = '';
+  let recursoSesion = '';
+  let bitsSesion = bitsObj;
   let intentos = 0;
   let msAcunar = 0;
   let usVerificar = null;
@@ -48,6 +50,8 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
 
   let trabajoId = 0;
   let worker = null;
+  let workerMsgHandler = null;
+  let workerErrHandler = null;
   let timerTanda = 0;
   let pulsoVerif = 0;
   let pulsoAcierto = 0;
@@ -501,11 +505,34 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   panel.append(cab, zonaConfig, zonaBuscando, estadoEl, zonaSello, zonaVerif);
   panelEl.append(telemetria, panel);
 
+  function desconectarListenersWorker() {
+    if (!worker) return;
+    if (workerMsgHandler) {
+      worker.removeEventListener('message', workerMsgHandler);
+      workerMsgHandler = null;
+    }
+    if (workerErrHandler) {
+      worker.removeEventListener('error', workerErrHandler);
+      workerErrHandler = null;
+    }
+  }
+
+  function terminarWorker() {
+    desconectarListenersWorker();
+    if (worker) {
+      try { worker.terminate(); } catch { /* noop */ }
+      worker = null;
+    }
+  }
+
   // --- Lógica de sesión, paso a paso, worker y verificación medida ---
   function nuevaSesion() {
+    cancelarTrabajoSilencioso();
     recurso = limpiarRecurso(recInput.value);
     recInput.value = recurso;
-    prefijoSesion = crearPrefijoSello({ bits: bitsObj, recurso });
+    recursoSesion = recurso;
+    bitsSesion = bitsObj;
+    prefijoSesion = crearPrefijoSello({ bits: bitsObj, recurso: recursoSesion });
     intentos = 0;
     msAcunar = 0;
     usVerificar = null;
@@ -536,18 +563,23 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   }
 
   function fijarBits(n) {
-    if (fase === 'minando') cancelarMinado();
+    if (fase === 'minando' || fase === 'verificando') cancelarTrabajoSilencioso();
     bitsObj = Math.max(4, Math.min(20, Math.trunc(n)));
     rango.value = String(bitsObj);
     actualizarMarcoObjetivo3D();
     nuevaSesion();
   }
 
-  function darUnIntento() {
-    if (fase === 'minando' || fase === 'verificando') return;
-    if (!prefijoSesion || fase === 'acunado' || fase === 'verificado') {
+  function sincronizarDestinatarioOSesion() {
+    const limpio = limpiarRecurso(recInput.value);
+    if (!prefijoSesion || limpio !== recursoSesion || bitsObj !== bitsSesion || fase === 'acunado' || fase === 'verificado') {
       nuevaSesion();
     }
+  }
+
+  function darUnIntento() {
+    if (fase === 'minando' || fase === 'verificando') return;
+    sincronizarDestinatarioOSesion();
     const t0 = performance.now();
     const contador = contadorBase64(intentos);
     const candidato = prefijoSesion + contador;
@@ -581,8 +613,9 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     solicitarReencuadre();
   }
 
-  function cancelarMinado() {
+  function cancelarTrabajoSilencioso() {
     trabajoId += 1;
+    desconectarListenersWorker();
     if (worker) {
       try { worker.postMessage({ tipo: 'cancelar' }); } catch { /* noop */ }
     }
@@ -590,6 +623,10 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       clearTimeout(timerTanda);
       timerTanda = 0;
     }
+  }
+
+  function cancelarMinado() {
+    cancelarTrabajoSilencioso();
     if (fase === 'minando') {
       fase = 'cancelado';
       actualizarBits3D();
@@ -604,21 +641,16 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     if (typeof Worker === 'undefined') return null;
     try {
       worker = new Worker(WORKER_URL, { type: 'module' });
-      worker.addEventListener('error', () => {
-        try { worker.terminate(); } catch { /* noop */ }
-        worker = null;
-      });
       return worker;
     } catch {
+      worker = null;
       return null;
     }
   }
 
   function iniciarBusquedaAutomatica() {
     if (fase === 'minando' || fase === 'verificando') return;
-    if (!prefijoSesion || fase === 'acunado' || fase === 'verificado') {
-      nuevaSesion();
-    }
+    sincronizarDestinatarioOSesion();
     const id = ++trabajoId;
     const desdeBase = intentos;
     const msPrevio = msAcunar;
@@ -669,26 +701,26 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
 
     const w = obtenerWorker();
     if (w) {
-      let respondio = false;
-      const onMsg = (ev) => {
+      desconectarListenersWorker();
+      workerMsgHandler = (ev) => {
         const d = ev.data || {};
-        if (d.id !== id) return;
-        respondio = true;
+        if (d.id !== id || id !== trabajoId) return;
         if (d.tipo === 'progreso') alProgreso(d);
         else if (d.tipo === 'hecho') {
-          w.removeEventListener('message', onMsg);
+          desconectarListenersWorker();
           alCompletar(d);
         }
       };
-      w.addEventListener('message', onMsg);
-      w.postMessage({ tipo: 'acunar', id, prefijo: prefijoSesion, bits: bitsObj, desde: desdeBase });
-
-      setTimeout(() => {
-        if (!respondio && !destruida && id === trabajoId && fase === 'minando') {
-          w.removeEventListener('message', onMsg);
+      workerErrHandler = () => {
+        // Respaldo SOLO si el worker falla de verdad; terminarlo antes de arrancar en hilo principal
+        terminarWorker();
+        if (!destruida && id === trabajoId && fase === 'minando') {
           correrEnTandas(id, prefijoSesion, desdeBase, alProgreso, alCompletar);
         }
-      }, 250);
+      };
+      w.addEventListener('message', workerMsgHandler);
+      w.addEventListener('error', workerErrHandler);
+      w.postMessage({ tipo: 'acunar', id, prefijo: prefijoSesion, bits: bitsObj, desde: desdeBase });
     } else {
       correrEnTandas(id, prefijoSesion, desdeBase, alProgreso, alCompletar);
     }
@@ -727,13 +759,13 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   }
 
   function medirVerificacionLocal(id) {
-    const primera = verificarSello(selloActual, { recursoEsperado: recurso, bitsMinimos: bitsObj });
+    const primera = verificarSello(selloActual, { recursoEsperado: recursoSesion, bitsMinimos: bitsSesion });
     let reps = 0;
     const t0 = performance.now();
     let dt = 0;
     while (reps < 2000 || (dt < 55 && reps < 30000)) {
       for (let i = 0; i < 400; i++) {
-        verificarSello(selloActual, { recursoEsperado: recurso, bitsMinimos: bitsObj });
+        verificarSello(selloActual, { recursoEsperado: recursoSesion, bitsMinimos: bitsSesion });
       }
       reps += 400;
       dt = performance.now() - t0;
@@ -774,28 +806,28 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
 
     const w = obtenerWorker();
     if (w) {
-      let respondio = false;
-      const onMsg = (ev) => {
+      desconectarListenersWorker();
+      workerMsgHandler = (ev) => {
         const d = ev.data || {};
-        if (d.id !== id || d.tipo !== 'verificadoMedido') return;
-        respondio = true;
-        w.removeEventListener('message', onMsg);
+        if (d.id !== id || id !== trabajoId || d.tipo !== 'verificadoMedido') return;
+        desconectarListenersWorker();
         if (!destruida) completarVerificacion(d);
       };
-      w.addEventListener('message', onMsg);
+      workerErrHandler = () => {
+        terminarWorker();
+        if (!destruida && id === trabajoId && fase === 'verificando') {
+          medirVerificacionLocal(id);
+        }
+      };
+      w.addEventListener('message', workerMsgHandler);
+      w.addEventListener('error', workerErrHandler);
       w.postMessage({
         tipo: 'medirVerificar',
         id,
         sello: selloActual,
-        recursoEsperado: recurso,
-        bitsMinimos: bitsObj,
+        recursoEsperado: recursoSesion,
+        bitsMinimos: bitsSesion,
       });
-      setTimeout(() => {
-        if (!respondio && !destruida && id === trabajoId && fase === 'verificando') {
-          w.removeEventListener('message', onMsg);
-          medirVerificacionLocal(id);
-        }
-      }, 300);
     } else {
       setTimeout(() => medirVerificacionLocal(id), 16);
     }
@@ -970,9 +1002,36 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     solicitarReencuadre();
   });
   recInput.addEventListener('change', () => {
-    recurso = limpiarRecurso(recInput.value);
-    recInput.value = recurso;
-    if (fase === 'listo') nuevaSesion();
+    if (fase === 'minando' || fase === 'verificando') return;
+    if (limpiarRecurso(recInput.value) !== recursoSesion) {
+      nuevaSesion();
+    }
+  });
+  recInput.addEventListener('input', () => {
+    if (fase === 'minando' || fase === 'verificando') return;
+    const limpio = limpiarRecurso(recInput.value);
+    if (limpio !== recursoSesion) {
+      recursoSesion = limpio;
+      recurso = limpio;
+      prefijoSesion = crearPrefijoSello({ bits: bitsObj, recurso: recursoSesion });
+      bitsSesion = bitsObj;
+      intentos = 0;
+      msAcunar = 0;
+      mejorCeros = 0;
+      selloActual = '';
+      verificadoOk = false;
+      usVerificar = null;
+      repsVerificar = 0;
+      ultimoContador = contadorBase64(0);
+      const digest = sha1Bytes(prefijoSesion + ultimoContador);
+      bitsArray = bytesABits(digest);
+      hexActual = bytesAHex(digest);
+      cerosActuales = cerosInicialesBytes(digest);
+      fase = 'listo';
+      actualizarBits3D();
+      if (!esWebglActivo()) sincronizarRespaldo();
+      pintarUI();
+    }
   });
   btnPaso.addEventListener('click', darUnIntento);
   btnBuscar.addEventListener('click', iniciarBusquedaAutomatica);
@@ -1055,11 +1114,8 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     sincronizarRespaldo,
     destroy() {
       destruida = true;
-      cancelarMinado();
-      if (worker) {
-        try { worker.terminate(); } catch { /* noop */ }
-        worker = null;
-      }
+      cancelarTrabajoSilencioso();
+      terminarWorker();
       if (soporte3D && grupoLocal) {
         soporte3D.grupoEscena.remove(grupoLocal);
         if (geomBit) geomBit.dispose();

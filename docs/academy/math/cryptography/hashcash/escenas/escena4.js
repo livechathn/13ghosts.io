@@ -17,6 +17,8 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   let intentosLista = [];
   let trabajoId = 0;
   let worker = null;
+  let workerMsgHandler = null;
+  let workerErrHandler = null;
   let timer = 0;
   let destruida = false;
 
@@ -191,8 +193,29 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   panel.append(cab, filaBits, acciones, estado);
   panelEl.append(tele, panel);
 
+  function desconectarWorker() {
+    if (!worker) return;
+    if (workerMsgHandler) {
+      worker.removeEventListener('message', workerMsgHandler);
+      workerMsgHandler = null;
+    }
+    if (workerErrHandler) {
+      worker.removeEventListener('error', workerErrHandler);
+      workerErrHandler = null;
+    }
+  }
+
+  function terminarWorker() {
+    desconectarWorker();
+    if (worker) {
+      try { worker.terminate(); } catch { /* noop */ }
+      worker = null;
+    }
+  }
+
   function cancelar() {
     trabajoId += 1;
+    desconectarWorker();
     if (worker) {
       try { worker.postMessage({ tipo: 'cancelar' }); } catch { /* noop */ }
     }
@@ -209,26 +232,23 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     if (typeof Worker === 'undefined') return null;
     try {
       worker = new Worker(WORKER_URL, { type: 'module' });
-      worker.addEventListener('error', () => {
-        try { worker.terminate(); } catch { /* noop */ }
-        worker = null;
-      });
       return worker;
     } catch {
+      worker = null;
       return null;
     }
   }
 
-  function correrLoteLocal(id) {
+  function correrLoteLocal(id, bitsLote) {
     const res = [];
     function paso() {
       if (destruida || id !== trabajoId) return;
       const t0 = performance.now();
       while (res.length < CANTIDAD && performance.now() - t0 < 20) {
-        const prefijo = crearPrefijoSello({ bits, recurso: 'lote@ejemplo.test' });
+        const prefijo = crearPrefijoSello({ bits: bitsLote, recurso: 'lote@ejemplo.test' });
         let desde = 0;
         while (true) {
-          const r = minarTanda({ prefijo, bits, desde, limite: 4096 });
+          const r = minarTanda({ prefijo, bits: bitsLote, desde, limite: 4096 });
           desde = r.siguienteInicio;
           if (r.encontrado || desde > 250_000) {
             res.push(desde);
@@ -236,6 +256,7 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
           }
         }
       }
+      if (destruida || id !== trabajoId) return;
       intentosLista = res.slice();
       actualizarBarras3D();
       if (!esWebglActivo()) sincronizarRespaldo();
@@ -253,6 +274,7 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   function lanzarLote() {
     cancelar();
     const id = ++trabajoId;
+    const bitsLote = bits;
     corriendo = true;
     intentosLista = [];
     actualizarBarras3D();
@@ -260,18 +282,17 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
 
     const w = obtenerWorker();
     if (w) {
-      let ok = false;
-      const onMsg = (ev) => {
+      desconectarWorker();
+      workerMsgHandler = (ev) => {
         const d = ev.data || {};
-        if (d.id !== id) return;
-        ok = true;
+        if (destruida || d.id !== id || id !== trabajoId) return;
         if (d.tipo === 'loteProgreso') {
           intentosLista = d.intentos;
           actualizarBarras3D();
           if (!esWebglActivo()) sincronizarRespaldo();
           pintarUI();
         } else if (d.tipo === 'loteHecho') {
-          w.removeEventListener('message', onMsg);
+          desconectarWorker();
           intentosLista = d.intentos;
           corriendo = false;
           actualizarBarras3D();
@@ -279,16 +300,17 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
           pintarUI();
         }
       };
-      w.addEventListener('message', onMsg);
-      w.postMessage({ tipo: 'lote', id, bits, cantidad: CANTIDAD, recurso: 'lote@ejemplo.test' });
-      setTimeout(() => {
-        if (!ok && !destruida && id === trabajoId && corriendo) {
-          w.removeEventListener('message', onMsg);
-          correrLoteLocal(id);
+      workerErrHandler = () => {
+        terminarWorker();
+        if (!destruida && id === trabajoId && corriendo) {
+          correrLoteLocal(id, bitsLote);
         }
-      }, 250);
+      };
+      w.addEventListener('message', workerMsgHandler);
+      w.addEventListener('error', workerErrHandler);
+      w.postMessage({ tipo: 'lote', id, bits: bitsLote, cantidad: CANTIDAD, recurso: 'lote@ejemplo.test' });
     } else {
-      correrLoteLocal(id);
+      correrLoteLocal(id, bitsLote);
     }
   }
 
@@ -385,10 +407,7 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     destroy() {
       destruida = true;
       cancelar();
-      if (worker) {
-        try { worker.terminate(); } catch { /* noop */ }
-        worker = null;
-      }
+      terminarWorker();
       if (soporte3D && grupoLocal) {
         soporte3D.grupoEscena.remove(grupoLocal);
         for (const g of geometrias) g.dispose();

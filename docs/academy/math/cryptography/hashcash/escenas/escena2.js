@@ -29,6 +29,8 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   let puertaActiva = 'hash';
   let pulsoPuerta = 0;
   let webcryptoReal = false;
+  let firmaFallida = false;
+  let destruida = false;
 
   const hashBytes = sha1Bytes(mensaje);
   const bitsPorPuerta = {
@@ -169,34 +171,53 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   async function prepararWebCrypto() {
     const subtle = globalThis.crypto && globalThis.crypto.subtle;
     if (!subtle) {
+      if (destruida) return;
       salidas.cifrar = 'AES-GCM (HTTPS)';
       salidas.firmar = 'ECDSA (HTTPS)';
       pintarUI();
+      if (!esWebglActivo()) sincronizarRespaldo();
       return;
     }
     try {
       const enc = new TextEncoder().encode(mensaje);
       const claveAes = await subtle.generateKey({ name: 'AES-GCM', length: 128 }, false, ['encrypt', 'decrypt']);
+      if (destruida) return;
       const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
       const cifBuf = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, claveAes, enc));
+      if (destruida) return;
       const decBuf = await subtle.decrypt({ name: 'AES-GCM', iv }, claveAes, cifBuf);
+      if (destruida) return;
       bitsPorPuerta.cifrar = bytesABits(cifBuf);
       salidas.cifrar = bytesAHex(cifBuf).slice(0, 16) + '…';
       salidas.descifrado = new TextDecoder().decode(decBuf);
 
       const par = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+      if (destruida) return;
       const sigBuf = new Uint8Array(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, par.privateKey, enc));
-      await subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, par.publicKey, sigBuf, enc);
-      bitsPorPuerta.firmar = bytesABits(sigBuf);
-      salidas.firmar = bytesAHex(sigBuf).slice(0, 16) + '…';
-      webcryptoReal = true;
+      if (destruida) return;
+      const firmaOk = await subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, par.publicKey, sigBuf, enc);
+      if (destruida) return;
+
+      if (firmaOk) {
+        bitsPorPuerta.firmar = bytesABits(sigBuf);
+        salidas.firmar = bytesAHex(sigBuf).slice(0, 16) + '…';
+        webcryptoReal = true;
+        firmaFallida = false;
+      } else {
+        salidas.firmar = 'ECDSA (inválida)';
+        webcryptoReal = false;
+        firmaFallida = true;
+      }
       sincronizarBitsParticulas();
       pintarUI();
       if (!esWebglActivo()) sincronizarRespaldo();
     } catch {
+      if (destruida) return;
       salidas.cifrar = 'AES-GCM (local)';
       salidas.firmar = 'ECDSA (local)';
+      webcryptoReal = false;
       pintarUI();
+      if (!esWebglActivo()) sincronizarRespaldo();
     }
   }
 
@@ -320,7 +341,12 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
 
     feedback.className = 'e3-estado';
     if (!elegida) {
-      feedback.textContent = webcryptoReal ? t.avisoWebCrypto : t.avisoInicial;
+      if (firmaFallida) {
+        feedback.classList.add('mal');
+        feedback.textContent = t.avisoFirmaFallida;
+      } else {
+        feedback.textContent = webcryptoReal ? t.avisoWebCrypto : t.avisoInicial;
+      }
       btnSig.hidden = true;
     } else {
       const bien = elegida === q.correcta;
@@ -405,6 +431,7 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     },
     sincronizarRespaldo,
     destroy() {
+      destruida = true;
       if (soporte3D && grupoLocal) {
         soporte3D.grupoEscena.remove(grupoLocal);
         for (const g of geometrias) g.dispose();
