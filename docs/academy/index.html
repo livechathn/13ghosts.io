@@ -99,6 +99,31 @@
       color: var(--red-bright);
       margin: 0 0 20px;
     }
+    .academy-branches {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 22px;
+    }
+    .academy-branch-chip {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      background: rgba(12, 6, 8, 0.72);
+      color: var(--text);
+      text-decoration: none;
+      font: 600 12px/1 GhostMono, ui-monospace, monospace;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .academy-branch-chip:hover,
+    .academy-branch-chip:focus-visible {
+      border-color: var(--red);
+      color: #fff8f6;
+      outline: none;
+    }
     .academy-lessons-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -213,16 +238,28 @@
     <section class="academy-hero" aria-labelledby="academy-public-title">
       <p class="hero-eyebrow">13G / ACADEMY</p>
       <h1 id="academy-public-title">Aprende practicando.</h1>
-      <p class="academy-hero-sub">Empieza en el Dojo de cálculo mental —ocho puertas, a tu ritmo o con reloj— o explora las lecciones abiertas de matemáticas aplicadas.</p>
+      <p class="academy-hero-sub">Math se divide en ramas prácticas: empieza en Arithmetic Magick (el dojo de cálculo mental), explora Cryptography o abre las lecciones de sonido y finanzas.</p>
       <div class="academy-dojo-cta">
-        <a class="btn-dojo-main" href="../dojo/math/">Entrar al Dojo de Math →</a>
+        <a class="btn-dojo-main" href="../dojo/math/">Arithmetic Magick · Dojo de Math →</a>
         <a class="academy-dojo-hub-link" href="../dojo/">Ver todos los dojos ↗</a>
       </div>
     </section>
 
     <section class="academy-open" aria-labelledby="open-lessons-title">
-      <h2 id="open-lessons-title" class="academy-open-title">Lecciones abiertas</h2>
+      <h2 id="open-lessons-title" class="academy-open-title">Ramas de Math · Lecciones abiertas</h2>
+      <nav class="academy-branches" aria-label="Ramas de Math">
+        <a class="academy-branch-chip" href="../dojo/math/">Arithmetic Magick</a>
+        <a class="academy-branch-chip" href="math/cryptography/">Cryptography</a>
+        <a class="academy-branch-chip" href="math/forgive-me-father-synth/">Sonido &amp; Fourier</a>
+        <a class="academy-branch-chip" href="math/intro-quant-pytorch/">Finanzas &amp; PyTorch</a>
+      </nav>
       <div class="academy-lessons-grid">
+        <a class="academy-lesson-card" href="math/cryptography/hashcash/">
+          <span class="academy-lesson-tag">MATH · CRYPTOGRAPHY</span>
+          <h3>El sello que cuesta</h3>
+          <p>Acuña un sello Hashcash con SHA-1 real, prueba SPF/DKIM/DMARC y cruza el puente hacia la Sección 4 de Bitcoin.</p>
+          <span class="academy-lesson-go">Abrir lección ↗</span>
+        </a>
         <a class="academy-lesson-card" href="math/forgive-me-father-synth/">
           <span class="academy-lesson-tag">MATH · SONIDO &amp; FOURIER</span>
           <h3>Forgive me father, for I have synthed</h3>

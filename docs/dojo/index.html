@@ -226,6 +226,34 @@
       box-shadow: 0 24px 60px rgba(60, 200, 120, 0.18), inset 0 1px 0 rgba(125, 255, 207, 0.12);
     }
 
+    .dojo-branch-note {
+      margin-top: 8px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 248, 246, 0.1);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .dojo-branch-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      color: var(--jade);
+      text-decoration: none;
+      font: 600 12.5px/1.2 var(--mono);
+    }
+
+    .dojo-branch-link:hover,
+    .dojo-branch-link:focus-visible {
+      text-decoration: underline;
+      outline: none;
+    }
+
     .dojo-card-top {
       display: flex;
       align-items: center;
@@ -411,10 +439,10 @@
       <section class="dojo-grid" aria-label="Dojos">
         <article class="dojo-card">
           <div class="dojo-card-top">
-            <span id="math-kicker" class="dojo-kicker">01 · MATH</span>
+            <span id="math-kicker" class="dojo-kicker">01 · MATH · ARITHMETIC MAGICK</span>
             <span id="math-progress" class="dojo-progress" hidden></span>
           </div>
-          <h2 id="math-title">Cálculo mental</h2>
+          <h2 id="math-title">Arithmetic Magick · Cálculo mental</h2>
           <p id="math-desc">Ocho puertas para calcular de cabeza, a tu ritmo o con reloj.</p>
           <ul id="math-gates" class="gate-list" aria-label="Puertas de cálculo mental">
             <li><a class="gate-chip" data-gate="addition" href="./math/addition/"><span class="gate-num">01</span><span class="gate-label">Suma</span></a></li>
@@ -427,6 +455,10 @@
             <li><a class="gate-chip" data-gate="day-of-week" href="./math/day-of-week/"><span class="gate-num">08</span><span class="gate-label">Día de la semana</span></a></li>
           </ul>
           <a id="math-cta" class="dojo-cta" href="./math/">Entrar al Dojo →</a>
+          <div class="dojo-branch-note">
+            <span id="crypto-branch-label">Otra rama de Math · Cryptography:</span>
+            <a id="crypto-branch-link" class="dojo-branch-link" href="../academy/math/cryptography/hashcash/">El sello que cuesta (Hashcash) →</a>
+          </div>
         </article>
 
         <article class="dojo-card dojo-card-code">
@@ -454,11 +486,13 @@
           eyebrow: '13GHOSTS / DOJO',
           heading: 'Entrena la mente.',
           sub: 'Práctica directa, sin registros ni distracciones. Elige un dojo para empezar.',
-          mathKicker: '01 · MATEMÁTICAS',
-          mathTitle: 'Cálculo mental',
+          mathKicker: '01 · MATH · ARITHMETIC MAGICK',
+          mathTitle: 'Arithmetic Magick · Cálculo mental',
           mathDesc: 'Ocho puertas para calcular de cabeza, a tu ritmo o con reloj.',
           mathGatesAria: 'Puertas de cálculo mental',
           mathCta: 'Entrar al Dojo →',
+          cryptoLabel: 'Otra rama de Math · Cryptography:',
+          cryptoLink: 'El sello que cuesta (Hashcash) →',
           codeKicker: '02 · CÓDIGO',
           codeTitle: 'Tu primer LLM',
           codeDesc: 'Escribe en Go, Rust, C++, Python o Java las ocho operaciones de un transformer y entrénalo en tu navegador.',
@@ -483,11 +517,13 @@
           eyebrow: '13GHOSTS / DOJO',
           heading: 'Train your mind.',
           sub: 'Direct practice with no sign-up and no clutter. Pick a dojo to begin.',
-          mathKicker: '01 · MATH',
-          mathTitle: 'Mental math',
+          mathKicker: '01 · MATH · ARITHMETIC MAGICK',
+          mathTitle: 'Arithmetic Magick · Mental math',
           mathDesc: 'Eight gates to calculate in your head, at your own pace or on the clock.',
           mathGatesAria: 'Mental math gates',
           mathCta: 'Enter the Dojo →',
+          cryptoLabel: 'Another Math branch · Cryptography:',
+          cryptoLink: 'The Stamp That Costs (Hashcash) →',
           codeKicker: '02 · CODE',
           codeTitle: 'Your first LLM',
           codeDesc: 'Write the eight operations of a transformer in Go, Rust, C++, Python or Java and train it in your browser.',
@@ -546,6 +582,8 @@
         document.getElementById('math-title').textContent = t.mathTitle;
         document.getElementById('math-desc').textContent = t.mathDesc;
         document.getElementById('math-cta').textContent = t.mathCta;
+        document.getElementById('crypto-branch-label').textContent = t.cryptoLabel;
+        document.getElementById('crypto-branch-link').textContent = t.cryptoLink;
         document.getElementById('code-kicker').textContent = t.codeKicker;
         document.getElementById('code-title').textContent = t.codeTitle;
         document.getElementById('code-desc').textContent = t.codeDesc;

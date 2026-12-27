@@ -119,6 +119,23 @@ test('motor.js e index.html cumplen requisitos de WebGL perdido, reduced-motion,
   assert.match(ramaHtml, /href="\.\.\/\.\.\/"/, 'Portada de Cryptography debe volver a Academy');
   assert.match(ramaHtml, /href="\.\/hashcash\/"/, 'Portada de Cryptography debe enlazar a Hashcash');
   assert.equal(/próximamente|coming soon/i.test(ramaHtml), false, 'Sin anunciar lecciones futuras');
+
+  // Todas las 7 escenas existen en escenas/
+  for (let i = 1; i <= 7; i++) {
+    assert.equal(fs.existsSync(path.join(DIR, `escenas/escena${i}.js`)), true, `Falta escena${i}.js`);
+  }
+
+  // Academy y Dojo muestran las ramas Arithmetic Magick y Cryptography sin romper rutas existentes
+  const academyHtml = fs.readFileSync(path.resolve('docs/academy/index.html'), 'utf8');
+  assert.match(academyHtml, /Arithmetic Magick/);
+  assert.match(academyHtml, /Cryptography/);
+  assert.match(academyHtml, /href="math\/cryptography\/"/);
+  assert.match(academyHtml, /href="math\/cryptography\/hashcash\/"/);
+
+  const dojoHtml = fs.readFileSync(path.resolve('docs/dojo/index.html'), 'utf8');
+  assert.match(dojoHtml, /Arithmetic Magick/);
+  assert.match(dojoHtml, /Cryptography/);
+  assert.match(dojoHtml, /href="\.\.\/academy\/math\/cryptography\/hashcash\/"/);
 });
 
 test('calcularEncuadreLibre mantiene la matriz 3D dentro del espacio libre en 1440x900, 1280x640 y 390x844', () => {
