@@ -75,6 +75,10 @@ const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const RECURSO_RE = /^[^\s:]{1,256}$/;
 const EXT_RE = /^[^\r\n:]*$/;
 
+export function esBase64Hashcash(c) {
+  return typeof c === 'string' && BASE64_RE.test(c) && (!c.includes('=') || c.length % 4 === 0);
+}
+
 export function validarFechaHashcash(fecha) {
   if (typeof fecha !== 'string' || !/^(?:\d{6}|\d{10}|\d{12})$/.test(fecha)) {
     return false;
@@ -113,8 +117,8 @@ export function parsearSello(sello) {
   if (!validarFechaHashcash(fecha)) return null;
   if (!RECURSO_RE.test(recurso)) return null;
   if (!EXT_RE.test(ext)) return null;
-  if (!azar || !BASE64_RE.test(azar)) return null;
-  if (!contador || !BASE64_RE.test(contador)) return null;
+  if (!esBase64Hashcash(azar)) return null;
+  if (!esBase64Hashcash(contador)) return null;
   return {
     sello: limpio,
     ver,

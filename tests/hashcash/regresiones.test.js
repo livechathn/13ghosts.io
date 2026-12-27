@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   verificarSello,
   validarFechaHashcash,
+  esBase64Hashcash,
   acunarSello,
 } from '../../docs/academy/math/cryptography/hashcash/nucleo/sello.js';
 import { crearEscena2 } from '../../docs/academy/math/cryptography/hashcash/escenas/escena2.js';
@@ -157,6 +158,12 @@ test('Bloqueo 1 (sello.js): rechaza fechas malformadas, azar vacío, contador va
     '1:0:261227:k@ejemplo.test::Abc123:==', // contador solo "=="
     '1:0:261227:k@ejemplo.test::Abc123:A=B', // relleno en medio del contador
     '1:0:261227:k@ejemplo.test::Abc===:AA', // más de dos "="
+    '1:0:261227:k@ejemplo.test::AA=:AA', // relleno con longitud no múltiplo de 4
+    '1:0:261227:k@ejemplo.test::ABCD=:AA', // relleno con longitud 5
+    '1:0:261227:k@ejemplo.test::ABCDE==:AA', // relleno con longitud 7
+    '1:0:261227:k@ejemplo.test::Abc123:AA=', // contador con relleno inválido
+    '1:0:261227:k@ejemplo.test::Abc123:ABCD=', // contador longitud 5
+    '1:0:261227:k@ejemplo.test::Abc123:ABCDE==', // contador longitud 7
     '0:0:261227:k@ejemplo.test::Abc123:AA', // versión 0
   ];
 
@@ -165,9 +172,16 @@ test('Bloqueo 1 (sello.js): rechaza fechas malformadas, azar vacío, contador va
     assert.equal(v.valido, false, `Sello malformado debió ser rechazado: ${s}`);
   }
 
+  for (const mal of ['=', '==', 'A=B', 'AA=', 'ABCD=', 'ABCDE==']) {
+    assert.equal(esBase64Hashcash(mal), false, `esBase64Hashcash debe rechazar ${mal}`);
+  }
+  for (const bien of ['AA', 'Abc123', 'AA==', 'AAA=', 'NcWu5vm3uHdwOlLX', 'E1Zq']) {
+    assert.equal(esBase64Hashcash(bien), true, `esBase64Hashcash debe aceptar ${bien}`);
+  }
+
   // Sellos bien formados (incluyendo relleno al final y los acuñados por nuestro código) sí pasan
   assert.equal(verificarSello('1:0:261227:k@ejemplo.test::Abc123:AA', { recursoEsperado: 'k@ejemplo.test', bitsMinimos: 0 }).valido, true);
-  assert.equal(verificarSello('1:0:261227:k@ejemplo.test::Abc=:AA==', { recursoEsperado: 'k@ejemplo.test', bitsMinimos: 0 }).valido, true);
+  assert.equal(verificarSello('1:0:261227:k@ejemplo.test::AAA=:AA==', { recursoEsperado: 'k@ejemplo.test', bitsMinimos: 0 }).valido, true);
   const acunado = acunarSello({ recurso: 'k@ejemplo.test', bits: 8, fecha: '261227' });
   assert.equal(verificarSello(acunado.sello, { recursoEsperado: 'k@ejemplo.test', bitsMinimos: 8 }).valido, true);
 });
