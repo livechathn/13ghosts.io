@@ -8,6 +8,8 @@
  */
 
 import { ESCENAS_META, TEXTOS, plantilla } from './textos.js';
+import { crearEscena1 } from './escenas/escena1.js';
+import { crearEscena2 } from './escenas/escena2.js';
 import { crearEscena3 } from './escenas/escena3.js';
 
 const THREE_URL = new URL('../../../../board/vendor/three.module.min.js', import.meta.url).href;
@@ -502,14 +504,22 @@ async function iniciarLeccion() {
     escenaId = destino;
     actualizarCromo();
 
-    if (escenaId === 3) {
-      escenaInstancia = crearEscena3({
-        soporte3D,
-        panelEl,
-        respaldoEl,
-        obtenerIdioma: () => idioma,
-        esWebglActivo: () => webglActivo,
-      });
+    const ctx = {
+      soporte3D,
+      panelEl,
+      respaldoEl,
+      obtenerIdioma: () => idioma,
+      esWebglActivo: () => webglActivo,
+    };
+
+    if (escenaId === 1) {
+      escenaInstancia = crearEscena1(ctx);
+      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
+    } else if (escenaId === 2) {
+      escenaInstancia = crearEscena2(ctx);
+      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
+    } else if (escenaId === 3) {
+      escenaInstancia = crearEscena3(ctx);
       if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
     } else {
       escenaInstancia = montarPlaceholder(escenaId);
