@@ -15,8 +15,8 @@ export const ESCENAS_META = [
 
 export const TEXTOS = {
   es: {
-    tituloPagina: 'El sello que cuesta · Hashcash y Bitcoin · 13ghosts Academy',
-    volverAcademy: '← Academy',
+    tituloPagina: 'El sello que cuesta · Cryptography · 13ghosts Academy',
+    volverAcademy: '← Cryptography',
     navEscenasAria: 'Escenas de la lección',
     escenaDe: 'Escena {n} de 7',
     idiomaEtiqueta: 'ES',
@@ -75,8 +75,8 @@ export const TEXTOS = {
     },
   },
   en: {
-    tituloPagina: 'The Stamp That Costs · Hashcash & Bitcoin · 13ghosts Academy',
-    volverAcademy: '← Academy',
+    tituloPagina: 'The Stamp That Costs · Cryptography · 13ghosts Academy',
+    volverAcademy: '← Cryptography',
     navEscenasAria: 'Lesson scenes',
     escenaDe: 'Scene {n} of 7',
     idiomaEtiqueta: 'EN',

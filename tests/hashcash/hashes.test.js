@@ -7,13 +7,13 @@ import {
   cerosInicialesBytes,
   bytesABits,
   bitsDiferentes,
-} from '../../docs/academy/math/hashcash/nucleo/sha1.js';
+} from '../../docs/academy/math/cryptography/hashcash/nucleo/sha1.js';
 import {
   sha256Bytes,
   sha256Hex,
   dobleSha256Hex,
   digestABigInt,
-} from '../../docs/academy/math/hashcash/nucleo/sha256.js';
+} from '../../docs/academy/math/cryptography/hashcash/nucleo/sha256.js';
 
 function refHash(alg, data) {
   return crypto.createHash(alg).update(data).digest('hex');

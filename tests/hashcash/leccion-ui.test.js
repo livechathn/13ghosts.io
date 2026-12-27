@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { TEXTOS } from '../../docs/academy/math/hashcash/textos.js';
+import { TEXTOS } from '../../docs/academy/math/cryptography/hashcash/textos.js';
 
-const DIR = path.resolve('docs/academy/math/hashcash');
+const DIR = path.resolve('docs/academy/math/cryptography/hashcash');
+const RAMA_DIR = path.resolve('docs/academy/math/cryptography');
 
 function listar(dir) {
   const out = [];
@@ -84,8 +85,8 @@ test('motor.js e index.html cumplen requisitos de WebGL perdido, reduced-motion,
   const motor = fs.readFileSync(path.join(DIR, 'motor.js'), 'utf8');
   const e3 = fs.readFileSync(path.join(DIR, 'escenas/escena3.js'), 'utf8');
 
-  assert.match(html, /href="\.\.\/\.\.\/"/, 'Debe enlazar de vuelta a Academy');
-  assert.match(html, /href="\.\.\/\.\.\/\.\.\/"/, 'Logo debe enlazar al inicio');
+  assert.match(html, /href="\.\.\/"/, 'Debe enlazar de vuelta a la rama Cryptography');
+  assert.match(html, /href="\.\.\/\.\.\/\.\.\/\.\.\/"/, 'Logo debe enlazar al inicio');
   assert.match(html, /id="respaldo-plano"/, 'Debe incluir respaldo plano sin WebGL');
   assert.match(css, /\.hud-back[\s\S]*min-height:\s*44px/, 'Botón volver debe medir >= 44px');
   assert.match(motor, /webglcontextlost/, 'Debe manejar webglcontextlost');
@@ -94,4 +95,9 @@ test('motor.js e index.html cumplen requisitos de WebGL perdido, reduced-motion,
   assert.match(e3, /trabajador\.js/, 'Escena 3 debe usar trabajador.js');
   assert.match(e3, /minarTanda/, 'Escena 3 debe tener respaldo por tandas si falla Worker');
   assert.match(e3, /verificarSello/, 'Escena 3 debe verificar el sello real');
+
+  const ramaHtml = fs.readFileSync(path.join(RAMA_DIR, 'index.html'), 'utf8');
+  assert.match(ramaHtml, /href="\.\.\/\.\.\/"/, 'Portada de Cryptography debe volver a Academy');
+  assert.match(ramaHtml, /href="\.\/hashcash\/"/, 'Portada de Cryptography debe enlazar a Hashcash');
+  assert.equal(/próximamente|coming soon/i.test(ramaHtml), false, 'Sin anunciar lecciones futuras');
 });

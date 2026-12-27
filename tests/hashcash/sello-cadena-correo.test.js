@@ -6,15 +6,15 @@ import {
   minarTanda,
   crearPrefijoSello,
   parsearSello,
-} from '../../docs/academy/math/hashcash/nucleo/sello.js';
+} from '../../docs/academy/math/cryptography/hashcash/nucleo/sello.js';
 import {
   objetivoDesdeBits,
   objetivoContinuo,
   crearCadena,
   validarCadena,
   reminarDesde,
-} from '../../docs/academy/math/hashcash/nucleo/cadena.js';
-import { tablaCasosCorreo } from '../../docs/academy/math/hashcash/nucleo/correo.js';
+} from '../../docs/academy/math/cryptography/hashcash/nucleo/cadena.js';
+import { tablaCasosCorreo } from '../../docs/academy/math/cryptography/hashcash/nucleo/correo.js';
 
 test('el sello real de la nota verifica y cambiar cualquier carácter lo invalida', () => {
   const selloNota = '1:20:261227:k@ejemplo.test::NcWu5vm3uHdwOlLX:E1Zq';

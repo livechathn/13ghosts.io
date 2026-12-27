@@ -9,7 +9,7 @@
 import { ESCENAS_META, TEXTOS, plantilla } from './textos.js';
 import { crearEscena3 } from './escenas/escena3.js';
 
-const THREE_URL = new URL('../../../board/vendor/three.module.min.js', import.meta.url).href;
+const THREE_URL = new URL('../../../../board/vendor/three.module.min.js', import.meta.url).href;
 
 function soportaWebGL() {
   try {
