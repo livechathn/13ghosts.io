@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#040608">
+  <meta name="description" content="Lección interactiva en Three.js sobre Hashcash, SHA-1, correo electrónico y la Sección 4 (Proof-of-Work) de Bitcoin. Todos los hashes se calculan en tu navegador.">
+  <title>El sello que cuesta · Hashcash y Bitcoin · 13ghosts Academy</title>
+  <link rel="canonical" href="https://13ghosts.io/academy/math/hashcash/">
+  <link rel="icon" type="image/svg+xml" href="../../../assets/favicon.svg">
+  <link rel="stylesheet" href="leccion.css">
+  <script type="module" src="motor.js"></script>
+</head>
+<body>
+  <canvas id="escena-canvas" aria-hidden="true"></canvas>
+  <div id="respaldo-plano" class="respaldo-plano" hidden></div>
+
+  <div class="app">
+    <header class="hud">
+      <div class="hud-izq">
+        <a id="volver-academy" class="hud-back" href="../../">← Academy</a>
+        <a class="hud-brand" href="../../../">13<span>GHOSTS</span></a>
+      </div>
+      <nav id="nav-puntos" class="nav-puntos" aria-label="Escenas de la lección"></nav>
+      <button id="btn-idioma" class="btn-idioma" type="button" aria-label="Switch to English">ES</button>
+    </header>
+
+    <main class="centro">
+      <div id="panel-escena" class="panel-wrap">
+        <noscript>
+          <div class="placeholder-escena">
+            <h1>El sello que cuesta</h1>
+            <p>Esta lección necesita JavaScript para calcular hashes SHA-1 y SHA-256 reales en tu navegador.</p>
+          </div>
+        </noscript>
+      </div>
+    </main>
+
+    <footer class="pie-nav">
+      <button id="btn-ant" class="btn-nav" type="button">← Anterior</button>
+      <div class="pie-centro">
+        <span id="indicador-escena">Escena 3 de 7</span>
+        <p id="nota-privacidad" class="nota-privacidad">Todo se calcula en tu navegador; nada sale de tu equipo.</p>
+      </div>
+      <button id="btn-sig" class="btn-nav" type="button">Siguiente →</button>
+    </footer>
+  </div>
+</body>
+</html>

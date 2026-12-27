@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { TEXTOS } from '../../docs/academy/math/hashcash/textos.js';
+
+const DIR = path.resolve('docs/academy/math/hashcash');
+
+function listar(dir) {
+  const out = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...listar(p));
+    else out.push(p);
+  }
+  return out;
+}
+
+function clavesPlanas(obj, prefijo = '') {
+  const res = [];
+  for (const [k, v] of Object.entries(obj).sort(([a], [b]) => a.localeCompare(b))) {
+    const ruta = prefijo ? `${prefijo}.${k}` : k;
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      res.push(...clavesPlanas(v, ruta));
+    } else {
+      res.push(ruta);
+    }
+  }
+  return res;
+}
+
+test('ES y EN en textos.js tienen exactamente las mismas claves y ningún valor vacío', () => {
+  const esKeys = clavesPlanas(TEXTOS.es);
+  const enKeys = clavesPlanas(TEXTOS.en);
+  assert.deepEqual(esKeys, enKeys);
+  assert.ok(esKeys.length > 20);
+
+  for (const idioma of ['es', 'en']) {
+    for (const ruta of esKeys) {
+      const val = ruta.split('.').reduce((acc, k) => acc[k], TEXTOS[idioma]);
+      assert.equal(typeof val, 'string', `${idioma}.${ruta} debe ser string`);
+      assert.ok(val.trim().length > 0, `${idioma}.${ruta} no puede estar vacío`);
+    }
+  }
+});
+
+test('todos los módulos de hashcash pasan node --check, resuelven imports y no tienen URLs externas ni almacenamiento', () => {
+  const archivos = listar(DIR);
+  const importRe = /(?:from\s+['"](\.[^'"]+)['"]|new\s+URL\(\s*['"](\.[^'"]+)['"]\s*,\s*import\.meta\.url\s*\))/g;
+
+  for (const archivo of archivos) {
+    const txt = fs.readFileSync(archivo, 'utf8');
+    const rel = path.relative(DIR, archivo);
+
+    if (archivo.endsWith('.js')) {
+      execFileSync(process.execPath, ['--check', archivo]);
+      let m;
+      while ((m = importRe.exec(txt)) !== null) {
+        const ref = m[1] || m[2];
+        const dest = path.resolve(path.dirname(archivo), ref);
+        assert.ok(fs.existsSync(dest), `Referencia rota en ${rel}: ${ref}`);
+      }
+      for (const prohibido of ['localStorage', 'sessionStorage', 'indexedDB', 'document.cookie', 'fetch(']) {
+        assert.equal(txt.includes(prohibido), false, `${rel} no debe usar ${prohibido}`);
+      }
+    }
+
+    if (archivo.endsWith('.html') || archivo.endsWith('.js')) {
+      assert.equal(/\sstyle\s*=\s*["']/i.test(txt), false, `${rel} no debe usar style inline`);
+    }
+
+    // Ninguna URL externa salvo canonical de 13ghosts.io
+    for (const m of txt.matchAll(/https?:\/\/[^\s"'<>)]+/gi)) {
+      const u = m[0];
+      assert.ok(u.startsWith('https://13ghosts.io/'), `URL externa no permitida en ${rel}: ${u}`);
+    }
+  }
+});
+
+test('motor.js e index.html cumplen requisitos de WebGL perdido, reduced-motion, respaldo plano y navegación', () => {
+  const html = fs.readFileSync(path.join(DIR, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(DIR, 'leccion.css'), 'utf8');
+  const motor = fs.readFileSync(path.join(DIR, 'motor.js'), 'utf8');
+  const e3 = fs.readFileSync(path.join(DIR, 'escenas/escena3.js'), 'utf8');
+
+  assert.match(html, /href="\.\.\/\.\.\/"/, 'Debe enlazar de vuelta a Academy');
+  assert.match(html, /href="\.\.\/\.\.\/\.\.\/"/, 'Logo debe enlazar al inicio');
+  assert.match(html, /id="respaldo-plano"/, 'Debe incluir respaldo plano sin WebGL');
+  assert.match(css, /\.hud-back[\s\S]*min-height:\s*44px/, 'Botón volver debe medir >= 44px');
+  assert.match(motor, /webglcontextlost/, 'Debe manejar webglcontextlost');
+  assert.match(motor, /webglcontextrestored/, 'Debe manejar webglcontextrestored');
+  assert.match(motor, /prefers-reduced-motion/, 'Debe respetar prefers-reduced-motion');
+  assert.match(e3, /trabajador\.js/, 'Escena 3 debe usar trabajador.js');
+  assert.match(e3, /minarTanda/, 'Escena 3 debe tener respaldo por tandas si falla Worker');
+  assert.match(e3, /verificarSello/, 'Escena 3 debe verificar el sello real');
+});
