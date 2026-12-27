@@ -36,7 +36,7 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     grupoEscena.add(grupoLocal);
 
     const bGeo = new THREE.BoxGeometry(0.18, 1, 0.24).translate(0, 0.5, 0);
-    const bMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const bMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
     barrasMesh = new THREE.InstancedMesh(bGeo, bMat, CANTIDAD);
     grupoLocal.add(barrasMesh);
 
@@ -44,7 +44,7 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       new THREE.Vector3(-anchoTotal * 0.52, -altoMax * 0.45, 0),
       new THREE.Vector3(anchoTotal * 0.52, -altoMax * 0.45, 0),
     ]);
-    const baseMat = new THREE.LineBasicMaterial({ color: 0x4b5c62, transparent: true, opacity: 0.65 });
+    const baseMat = new THREE.LineBasicMaterial({ color: 0x627982, transparent: true, opacity: 0.78, fog: false });
     lineaBase = new THREE.Line(baseGeo, baseMat);
     grupoLocal.add(lineaBase);
 
@@ -52,7 +52,7 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       new THREE.Vector3(-anchoTotal * 0.52, 0, 0.2),
       new THREE.Vector3(anchoTotal * 0.52, 0, 0.2),
     ]);
-    const promMat = new THREE.LineBasicMaterial({ color: 0x5be6f5, transparent: true, opacity: 0.92 });
+    const promMat = new THREE.LineBasicMaterial({ color: 0x5be6f5, transparent: true, opacity: 0.96, fog: false });
     lineaProm = new THREE.Line(promGeo, promMat);
     grupoLocal.add(lineaProm);
 

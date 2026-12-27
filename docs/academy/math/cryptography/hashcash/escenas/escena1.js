@@ -110,7 +110,7 @@ export function crearEscena1({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     grupoLocal.add(aro);
   }
 
-  function actualizarInstanciasEsfera() {
+  function actualizarGeometriaEsfera() {
     if (!soporte3D || !meshBits) return;
     const dummy = new soporte3D.THREE.Object3D();
     for (let i = 0; i < TOTAL_BITS; i++) {
@@ -129,7 +129,6 @@ export function crearEscena1({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     meshBits.instanceMatrix.needsUpdate = true;
     attrBit.needsUpdate = true;
     attrCambio.needsUpdate = true;
-    soporte3D.pedirCuadro();
   }
 
   // --- Respaldo plano ---
@@ -184,7 +183,7 @@ export function crearEscena1({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   mDiff.append(mDiffLab, mDiffVal);
 
   const hexCode = document.createElement('code');
-  hexCode.className = 'met-hex';
+  hexCode.className = 'met-hex solo-escritorio';
   tele.append(mDiff, hexCode);
 
   const panel = document.createElement('section');
@@ -246,7 +245,8 @@ export function crearEscena1({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       mascaraCambio.fill(0);
     }
 
-    actualizarInstanciasEsfera();
+    actualizarGeometriaEsfera();
+    if (soporte3D) soporte3D.pedirCuadro();
     if (!esWebglActivo()) sincronizarRespaldo();
     pintarUI();
   }
@@ -288,7 +288,7 @@ export function crearEscena1({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   btnMutar.addEventListener('click', mutarUnaLetra);
 
   construirRespaldo();
-  actualizarInstanciasEsfera();
+  actualizarGeometriaEsfera();
   if (!esWebglActivo()) sincronizarRespaldo();
   pintarUI();
 
@@ -314,7 +314,7 @@ export function crearEscena1({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       if (!grupoLocal) return;
       if (pulsoAvalancha > 0) {
         pulsoAvalancha = Math.max(0, pulsoAvalancha - dt * 1.3);
-        actualizarInstanciasEsfera();
+        actualizarGeometriaEsfera();
       }
       if (matBit) matBit.uniforms.uPulso.value = pulsoAvalancha;
       if (!reducido) {

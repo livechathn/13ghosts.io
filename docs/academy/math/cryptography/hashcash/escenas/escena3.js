@@ -355,7 +355,7 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   const mRec = crearMetrica();
   const mVel = crearMetrica();
   const metHex = document.createElement('code');
-  metHex.className = 'met-hex';
+  metHex.className = 'met-hex solo-escritorio';
   telemetria.append(mInt.d, mRec.d, mVel.d, metHex);
 
   const panel = document.createElement('section');

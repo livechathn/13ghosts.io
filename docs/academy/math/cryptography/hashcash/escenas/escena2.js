@@ -1,17 +1,18 @@
 /**
  * Escena 2: «Tres herramientas» (Hash · Cifrar · Firmar)
- * - Tres puertas 3D con flujos de bits reales (SHA-1, WebCrypto AES-GCM y WebCrypto ECDSA P-256).
- * - La persona responde tres preguntas cortas (una a la vez): cuál se revierte,
- *   cuál esconde el texto y cuál dice quién lo envió sin ocultarlo.
+ * - Tres puertas 3D rotuladas (Hash / Cifrar / Firmar) cuyos glifos 0/1 son los BITS REALES
+ *   de cada operación (SHA-1, WebCrypto AES-GCM y WebCrypto ECDSA P-256).
+ * - Salida abreviada visible también en celular (sin dejar «CIFRAR:» vacío).
  */
 
-import { sha1Hex, bytesAHex } from '../nucleo/sha1.js';
+import { sha1Bytes, bytesAHex, bytesABits } from '../nucleo/sha1.js';
+import { sha256Bytes } from '../nucleo/sha256.js';
 import { TEXTOS, plantilla } from '../textos.js';
 
 const PUERTAS = [
-  { id: 'hash', color: 0x3cc878, x: -6.2 },
-  { id: 'cifrar', color: 0x5be6f5, x: 0 },
-  { id: 'firmar', color: 0xf5ab3d, x: 6.2 },
+  { id: 'hash', color: 0x3cc878, colorCss: '#7ff0b1', x: -5.8 },
+  { id: 'cifrar', color: 0x5be6f5, colorCss: '#8ef0ff', x: 0 },
+  { id: 'firmar', color: 0xf5ab3d, colorCss: '#ffd080', x: 5.8 },
 ];
 
 const PREGUNTAS = [
@@ -29,54 +30,54 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   let pulsoPuerta = 0;
   let webcryptoReal = false;
 
+  const hashBytes = sha1Bytes(mensaje);
+  const bitsPorPuerta = {
+    hash: bytesABits(hashBytes),
+    cifrar: bytesABits(sha256Bytes('pendiente-aes:' + mensaje)),
+    firmar: bytesABits(sha256Bytes('pendiente-ecdsa:' + mensaje)),
+  };
+
   const salidas = {
-    hash: sha1Hex(mensaje).slice(0, 28) + '…',
+    hash: bytesAHex(hashBytes).slice(0, 16) + '…',
     cifrar: '…',
     descifrado: mensaje,
     firmar: '…',
-    firmaValida: true,
   };
 
-  // Cálculo real con WebCrypto (AES-GCM 128 + ECDSA P-256) cuando crypto.subtle existe
-  async function prepararWebCrypto() {
-    const subtle = globalThis.crypto && globalThis.crypto.subtle;
-    if (!subtle) {
-      salidas.cifrar = '(WebCrypto requiere HTTPS/localhost)';
-      salidas.firmar = '(WebCrypto requiere HTTPS/localhost)';
-      pintarUI();
-      return;
-    }
-    try {
-      const enc = new TextEncoder().encode(mensaje);
-      const claveAes = await subtle.generateKey({ name: 'AES-GCM', length: 128 }, false, ['encrypt', 'decrypt']);
-      const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-      const cifBuf = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, claveAes, enc));
-      const decBuf = await subtle.decrypt({ name: 'AES-GCM', iv }, claveAes, cifBuf);
-      salidas.cifrar = bytesAHex(cifBuf).slice(0, 28) + '…';
-      salidas.descifrado = new TextDecoder().decode(decBuf);
-
-      const par = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
-      const sigBuf = new Uint8Array(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, par.privateKey, enc));
-      salidas.firmaValida = await subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, par.publicKey, sigBuf, enc);
-      salidas.firmar = bytesAHex(sigBuf).slice(0, 28) + '…';
-      webcryptoReal = true;
-      pintarUI();
-      if (!esWebglActivo()) sincronizarRespaldo();
-    } catch {
-      salidas.cifrar = '(WebCrypto no disponible en este contexto)';
-      salidas.firmar = '(WebCrypto no disponible en este contexto)';
-      pintarUI();
-    }
-  }
-
-  // --- Escena 3D: 3 puertas luminosas con lluvia de bits atravesándolas ---
+  // --- Escena 3D: 3 puertas rotuladas + bits reales de cada resultado ---
   let grupoLocal = null;
   const marcos = {};
+  const rotulos = {};
   const geometrias = [];
   const materiales = [];
   let particulasMesh = null;
+  let attrPartBit = null;
   let particulasSeeds = null;
-  const nPart = 96;
+  const nPorPuerta = 36;
+  const nPart = nPorPuerta * 3;
+
+  function sincronizarBitsParticulas() {
+    if (!attrPartBit) return;
+    for (let pIdx = 0; pIdx < 3; pIdx++) {
+      const id = PUERTAS[pIdx].id;
+      const arr = bitsPorPuerta[id];
+      for (let k = 0; k < nPorPuerta; k++) {
+        attrPartBit.array[pIdx * nPorPuerta + k] = arr[k % arr.length] ? 1 : 0;
+      }
+    }
+    attrPartBit.needsUpdate = true;
+    if (soporte3D) soporte3D.pedirCuadro();
+  }
+
+  function actualizarRotulosIdioma() {
+    if (!soporte3D) return;
+    const t = TEXTOS[obtenerIdioma()].e2;
+    for (const p of PUERTAS) {
+      if (rotulos[p.id]) {
+        rotulos[p.id].ponerTexto(t.puertas[p.id].toUpperCase(), '', p.colorCss);
+      }
+    }
+  }
 
   if (soporte3D) {
     const { THREE, grupoEscena, atlas } = soporte3D;
@@ -87,20 +88,31 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       const g = new THREE.Group();
       g.position.set(p.x, 0, 0);
 
-      const marcoGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(4.2, 6.2, 0.7));
-      const marcoMat = new THREE.LineBasicMaterial({ color: p.color, transparent: true, opacity: 0.7 });
-      const marco = new THREE.LineSegments(marcoGeo, marcoMat);
-      g.add(marco);
+      const marcoGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(4.0, 5.4, 0.6));
+      const marcoMat = new THREE.LineBasicMaterial({ color: p.color, transparent: true, opacity: 0.88, fog: false });
+      g.add(new THREE.LineSegments(marcoGeo, marcoMat));
 
-      const panelGeo = new THREE.PlaneGeometry(3.9, 5.9);
+      const panelGeo = new THREE.PlaneGeometry(3.75, 5.15);
       const panelMat = new THREE.MeshBasicMaterial({
         color: p.color,
         transparent: true,
-        opacity: 0.08,
+        opacity: 0.14,
         side: THREE.DoubleSide,
+        fog: false,
       });
-      const hoja = new THREE.Mesh(panelGeo, panelMat);
-      g.add(hoja);
+      g.add(new THREE.Mesh(panelGeo, panelMat));
+
+      const rot = soporte3D.crearRotulo({
+        anchoPx: 320,
+        altoPx: 88,
+        anchoMundo: 3.6,
+        altoMundo: 0.98,
+        tamPx: 54,
+        color: p.colorCss,
+      });
+      rot.mesh.position.set(0, 3.4, 0.2);
+      g.add(rot.mesh);
+      rotulos[p.id] = rot;
 
       geometrias.push(marcoGeo, panelGeo);
       materiales.push(marcoMat, panelMat);
@@ -108,16 +120,21 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       grupoLocal.add(g);
     }
 
-    const pGeo = new THREE.PlaneGeometry(0.46, 0.58);
-    const pBits = new Float32Array(nPart);
+    const pGeo = new THREE.PlaneGeometry(0.46, 0.56);
+    attrPartBit = new THREE.InstancedBufferAttribute(new Float32Array(nPart), 1);
     particulasSeeds = new Float32Array(nPart * 3);
-    for (let i = 0; i < nPart; i++) {
-      pBits[i] = i % 2;
-      particulasSeeds[i * 3] = i % 3; // puerta 0, 1 o 2
-      particulasSeeds[i * 3 + 1] = ((i * 37) % 100) / 100; // fase
-      particulasSeeds[i * 3 + 2] = (((i * 19) % 100) / 100 - 0.5) * 3.0; // offset X local
+    for (let pIdx = 0; pIdx < 3; pIdx++) {
+      for (let k = 0; k < nPorPuerta; k++) {
+        const i = pIdx * nPorPuerta + k;
+        const col = k % 6;
+        const fila = Math.floor(k / 6);
+        particulasSeeds[i * 3] = pIdx;
+        particulasSeeds[i * 3 + 1] = fila / 6;
+        particulasSeeds[i * 3 + 2] = (col - 2.5) * 0.56;
+      }
     }
-    pGeo.setAttribute('aBit', new THREE.InstancedBufferAttribute(pBits, 1));
+    pGeo.setAttribute('aBit', attrPartBit);
+
     const pMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -136,7 +153,7 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         void main() {
           float a = texture2D(uAtlas, vUv).a;
           if (a < 0.08) discard;
-          gl_FragColor = vec4(0.75, 0.94, 0.88, a * 0.72);
+          gl_FragColor = vec4(0.84, 0.96, 0.92, a * 0.88);
         }
       `,
     });
@@ -144,9 +161,45 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     geometrias.push(pGeo);
     materiales.push(pMat);
     grupoLocal.add(particulasMesh);
+
+    actualizarRotulosIdioma();
+    sincronizarBitsParticulas();
   }
 
-  // --- Respaldo plano ---
+  async function prepararWebCrypto() {
+    const subtle = globalThis.crypto && globalThis.crypto.subtle;
+    if (!subtle) {
+      salidas.cifrar = 'AES-GCM (HTTPS)';
+      salidas.firmar = 'ECDSA (HTTPS)';
+      pintarUI();
+      return;
+    }
+    try {
+      const enc = new TextEncoder().encode(mensaje);
+      const claveAes = await subtle.generateKey({ name: 'AES-GCM', length: 128 }, false, ['encrypt', 'decrypt']);
+      const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+      const cifBuf = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, claveAes, enc));
+      const decBuf = await subtle.decrypt({ name: 'AES-GCM', iv }, claveAes, cifBuf);
+      bitsPorPuerta.cifrar = bytesABits(cifBuf);
+      salidas.cifrar = bytesAHex(cifBuf).slice(0, 16) + '…';
+      salidas.descifrado = new TextDecoder().decode(decBuf);
+
+      const par = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+      const sigBuf = new Uint8Array(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, par.privateKey, enc));
+      await subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, par.publicKey, sigBuf, enc);
+      bitsPorPuerta.firmar = bytesABits(sigBuf);
+      salidas.firmar = bytesAHex(sigBuf).slice(0, 16) + '…';
+      webcryptoReal = true;
+      sincronizarBitsParticulas();
+      pintarUI();
+      if (!esWebglActivo()) sincronizarRespaldo();
+    } catch {
+      salidas.cifrar = 'AES-GCM (local)';
+      salidas.firmar = 'ECDSA (local)';
+      pintarUI();
+    }
+  }
+
   function sincronizarRespaldo() {
     respaldoEl.replaceChildren();
     const t = TEXTOS[obtenerIdioma()].e2;
@@ -174,7 +227,7 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   const mMsg = document.createElement('span');
   mMsg.className = 'met-lab';
   const mSalida = document.createElement('code');
-  mSalida.className = 'met-hex';
+  mSalida.className = 'met-dato';
   tele.append(mMsg, mSalida);
 
   const panel = document.createElement('section');
@@ -255,9 +308,9 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     preguntaEl.textContent = t.preguntas[q.id];
 
     mMsg.textContent = `${t.puertas[puertaActiva]}:`;
-    if (puertaActiva === 'hash') mSalida.textContent = `SHA-1 → ${salidas.hash}`;
-    else if (puertaActiva === 'cifrar') mSalida.textContent = `AES-GCM → ${salidas.cifrar}`;
-    else mSalida.textContent = `ECDSA → ${salidas.firmar}`;
+    if (puertaActiva === 'hash') mSalida.textContent = `SHA-1 ${salidas.hash}`;
+    else if (puertaActiva === 'cifrar') mSalida.textContent = `AES ${salidas.cifrar}`;
+    else mSalida.textContent = `ECDSA ${salidas.firmar}`;
 
     for (const p of PUERTAS) {
       const b = botones[p.id];
@@ -290,15 +343,15 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         const m = marcos[p.id];
         if (!m) return;
         if (vertical) {
-          m.g.position.set((i - 1) * 4.5, 0, 0);
-          m.g.scale.setScalar(0.84);
+          m.g.position.set((i - 1) * 4.2, 0, 0);
+          m.g.scale.setScalar(0.88);
         } else {
           m.g.position.set(p.x, 0, 0);
           m.g.scale.setScalar(1);
         }
       });
-      const anchoObj = vertical ? 13.8 : 17.6;
-      const altoObj = vertical ? 6.4 : 7.2;
+      const anchoObj = vertical ? 13.0 : 16.4;
+      const altoObj = vertical ? 7.6 : 8.0;
       const enc = calcularEncuadreLibre({
         anchoPx: caja.anchoPx,
         altoPx: caja.altoPx,
@@ -318,10 +371,10 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       for (const p of PUERTAS) {
         const m = marcos[p.id];
         const activa = p.id === puertaActiva;
-        m.marcoMat.opacity = activa ? 1.0 : 0.42;
-        m.panelMat.opacity = activa ? 0.16 + pulsoPuerta * 0.2 : 0.04;
+        m.marcoMat.opacity = activa ? 1.0 : 0.58;
+        m.panelMat.opacity = activa ? 0.22 + pulsoPuerta * 0.2 : 0.08;
         if (!reducido) {
-          m.g.rotation.y = Math.sin(tAcum * 0.6 + p.x) * 0.1;
+          m.g.rotation.y = Math.sin(tAcum * 0.55 + p.x) * 0.08;
         }
       }
       if (particulasMesh && soporte3D) {
@@ -329,13 +382,13 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         for (let i = 0; i < nPart; i++) {
           const pIdx = particulasSeeds[i * 3];
           const p = PUERTAS[pIdx];
-          const base = marcos[p.id].g.position.x;
-          const fase = (particulasSeeds[i * 3 + 1] + (reducido ? 0 : tAcum * 0.25)) % 1;
-          const offX = particulasSeeds[i * 3 + 2] * 0.9;
-          const y = (0.5 - fase) * 5.6;
-          const z = Math.sin(fase * Math.PI) * 1.4;
-          dummy.position.set(base + offX, y, z);
-          dummy.scale.setScalar(p.id === puertaActiva ? 1.05 : 0.68);
+          const gP = marcos[p.id].g;
+          const esc = gP.scale.x;
+          const fase = (particulasSeeds[i * 3 + 1] + (reducido ? 0 : tAcum * 0.14)) % 1;
+          const offX = particulasSeeds[i * 3 + 2] * esc;
+          const y = (0.5 - fase) * 4.6 * esc;
+          dummy.position.set(gP.position.x + offX, y, 0.36);
+          dummy.scale.setScalar((p.id === puertaActiva ? 0.95 : 0.72) * esc);
           dummy.updateMatrix();
           particulasMesh.setMatrixAt(i, dummy.matrix);
         }
@@ -346,6 +399,7 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       return true;
     },
     cambiarIdioma() {
+      actualizarRotulosIdioma();
       pintarUI();
       if (!esWebglActivo()) sincronizarRespaldo();
     },
@@ -355,6 +409,7 @@ export function crearEscena2({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         soporte3D.grupoEscena.remove(grupoLocal);
         for (const g of geometrias) g.dispose();
         for (const m of materiales) m.dispose();
+        for (const r of Object.values(rotulos)) r.dispose();
         if (particulasMesh) particulasMesh.dispose();
       }
     },

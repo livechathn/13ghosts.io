@@ -1,28 +1,27 @@
 /**
  * Escena 5: «El correo de hoy» (SPF · DKIM · DMARC)
- * - Carta luminosa 3D cruzando tres puertas (SPF, DKIM, DMARC) en 4 casos reales:
- *   legítimo, reenviado, alterado y dominio parecido (banc0.ejemplo.test).
- * - La persona predice cada puerta y luego se revela.
- * - Cierre: el dominio parecido pasa las tres; autenticar no es ser honesto.
+ * - Tres puertas 3D rotuladas (SPF, DKIM, DMARC) + carta luminosa deslizándose a través de ellas.
+ * - Remitente (From: avisos@banc0.ejemplo.test) SIEMPRE visible también en celular.
+ * - Las tres predicciones empiezan en «?» y «Cruzar puertas» solo se activa al elegir las tres.
  */
 
 import { CASOS_CORREO, evaluarCorreo } from '../nucleo/correo.js';
 import { TEXTOS, plantilla } from '../textos.js';
 
 const PUERTAS = ['spf', 'dkim', 'dmarc'];
-const POS_X = { spf: -5.4, dkim: 0, dmarc: 5.4 };
+const POS_X = { spf: -5.2, dkim: 0, dmarc: 5.2 };
 
 export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, esWebglActivo }) {
   let casoIdx = 0;
   let revelado = false;
-  let pred = { spf: true, dkim: true, dmarc: true };
-  let progresoCarta = 0; // 0 = inicio izquierda, 1 = cruzó las 3 puertas
+  let pred = { spf: null, dkim: null, dmarc: null };
+  let progresoCarta = 0;
 
-  // --- Escena 3D: 3 puertas + carta deslizante ---
   let grupoLocal = null;
   let carta = null;
   let cartaMat = null;
   const puertas3D = {};
+  const rotulos = [];
   const geometrias = [];
   const materiales = [];
 
@@ -34,13 +33,32 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     for (const id of PUERTAS) {
       const g = new THREE.Group();
       g.position.set(POS_X[id], 0, 0);
-      const mGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(3.4, 5.4, 0.5));
-      const mMat = new THREE.LineBasicMaterial({ color: 0x5be6f5, transparent: true, opacity: 0.85 });
+      const mGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(3.4, 5.0, 0.5));
+      const mMat = new THREE.LineBasicMaterial({ color: 0x5be6f5, transparent: true, opacity: 0.92, fog: false });
       g.add(new THREE.LineSegments(mGeo, mMat));
 
-      const pGeo = new THREE.PlaneGeometry(3.1, 5.1);
-      const pMat = new THREE.MeshBasicMaterial({ color: 0x5be6f5, transparent: true, opacity: 0.08, side: THREE.DoubleSide });
+      const pGeo = new THREE.PlaneGeometry(3.15, 4.75);
+      const pMat = new THREE.MeshBasicMaterial({
+        color: 0x5be6f5,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide,
+        fog: false,
+      });
       g.add(new THREE.Mesh(pGeo, pMat));
+
+      const rot = soporte3D.crearRotulo({
+        anchoPx: 320,
+        altoPx: 88,
+        anchoMundo: 3.4,
+        altoMundo: 0.94,
+        tamPx: 56,
+        color: '#eef4f1',
+      });
+      rot.ponerTexto(id.toUpperCase());
+      rot.mesh.position.set(0, 3.2, 0.25);
+      g.add(rot.mesh);
+      rotulos.push(rot);
 
       geometrias.push(mGeo, pGeo);
       materiales.push(mMat, pMat);
@@ -49,19 +67,19 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     }
 
     const rielGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-8.5, -2.9, 0),
-      new THREE.Vector3(8.5, -2.9, 0),
+      new THREE.Vector3(-8.2, -2.75, 0),
+      new THREE.Vector3(8.2, -2.75, 0),
     ]);
-    const rielMat = new THREE.LineBasicMaterial({ color: 0x3b4d54, transparent: true, opacity: 0.65 });
+    const rielMat = new THREE.LineBasicMaterial({ color: 0x5d7680, transparent: true, opacity: 0.78, fog: false });
     grupoLocal.add(new THREE.Line(rielGeo, rielMat));
 
     const cGeo = new THREE.BoxGeometry(2.0, 1.35, 0.28);
-    cartaMat = new THREE.MeshBasicMaterial({ color: 0xeef4f1, wireframe: false, transparent: true, opacity: 0.92 });
+    cartaMat = new THREE.MeshBasicMaterial({ color: 0xeef4f1, transparent: true, opacity: 0.96, fog: false });
     carta = new THREE.Mesh(cGeo, cartaMat);
     const bordeGeo = new THREE.EdgesGeometry(cGeo);
-    const bordeMat = new THREE.LineBasicMaterial({ color: 0x040608 });
+    const bordeMat = new THREE.LineBasicMaterial({ color: 0x040608, fog: false });
     carta.add(new THREE.LineSegments(bordeGeo, bordeMat));
-    carta.position.set(-7.6, 0, 0.9);
+    carta.position.set(-7.4, 0, 0.9);
     grupoLocal.add(carta);
 
     geometrias.push(rielGeo, cGeo, bordeGeo);
@@ -74,14 +92,16 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     for (const id of PUERTAS) {
       const p = puertas3D[id];
       if (!revelado) {
-        p.mMat.color.setHex(pred[id] ? 0x5be6f5 : 0x8a9aa0);
-        p.pMat.color.setHex(pred[id] ? 0x5be6f5 : 0x8a9aa0);
-        p.pMat.opacity = 0.08;
+        const v = pred[id];
+        const col = v === null ? 0x6f848c : v ? 0x5be6f5 : 0xf5ab3d;
+        p.mMat.color.setHex(col);
+        p.pMat.color.setHex(col);
+        p.pMat.opacity = v === null ? 0.1 : 0.18;
       } else {
         const col = ev[id] ? 0x3cc878 : 0xf26464;
         p.mMat.color.setHex(col);
         p.pMat.color.setHex(col);
-        p.pMat.opacity = 0.2;
+        p.pMat.opacity = 0.24;
       }
     }
     if (cartaMat) {
@@ -90,7 +110,6 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     soporte3D.pedirCuadro();
   }
 
-  // --- Respaldo plano ---
   function sincronizarRespaldo() {
     respaldoEl.replaceChildren();
     const t = TEXTOS[obtenerIdioma()].e5;
@@ -104,7 +123,9 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       const h = document.createElement('strong');
       h.textContent = id.toUpperCase();
       const s = document.createElement('span');
-      s.textContent = revelado ? (ok ? t.pasa : t.falla) : (pred[id] ? t.pasa : t.falla);
+      s.textContent = revelado
+        ? (ok ? t.pasa : t.falla)
+        : (pred[id] === null ? '?' : pred[id] ? t.pasa : t.falla);
       item.append(h, s);
       wrap.appendChild(item);
     }
@@ -120,7 +141,7 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   const avisoModelo = document.createElement('span');
   avisoModelo.className = 'met-lab';
   const fromVista = document.createElement('code');
-  fromVista.className = 'met-hex';
+  fromVista.className = 'met-dato';
   tele.append(avisoModelo, fromVista);
 
   const panel = document.createElement('section');
@@ -158,8 +179,9 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     b.className = 'btn e5-puerta-btn';
     b.addEventListener('click', () => {
       if (revelado) return;
-      pred[id] = !pred[id];
+      pred[id] = pred[id] === null ? true : !pred[id];
       actualizarColores3D();
+      if (!esWebglActivo()) sincronizarRespaldo();
       pintarUI();
     });
     btnsPuerta[id] = b;
@@ -187,7 +209,7 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   function seleccionarCaso(idx) {
     casoIdx = idx;
     revelado = false;
-    pred = { spf: true, dkim: true, dmarc: true };
+    pred = { spf: null, dkim: null, dmarc: null };
     progresoCarta = 0;
     actualizarColores3D();
     if (!esWebglActivo()) sincronizarRespaldo();
@@ -196,6 +218,7 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   }
 
   btnRevelar.addEventListener('click', () => {
+    if (PUERTAS.some((id) => pred[id] === null)) return;
     revelado = true;
     progresoCarta = 0.01;
     actualizarColores3D();
@@ -212,9 +235,11 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     const t = TEXTOS[obtenerIdioma()].e5;
     const caso = CASOS_CORREO[casoIdx];
     const ev = evaluarCorreo(caso);
+    const todasElegidas = PUERTAS.every((id) => pred[id] !== null);
 
     avisoModelo.textContent = t.avisoModelo;
     fromVista.textContent = `From: avisos@${caso.fromDominio}`;
+    fromVista.className = 'met-dato' + (caso.id === 'parecido' ? ' alerta' : '');
     kicker.textContent = t.kicker;
     titulo.textContent = t.titulo;
     descCaso.textContent = t.casos[caso.id].desc;
@@ -228,8 +253,9 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       const b = btnsPuerta[id];
       const etiqueta = id.toUpperCase();
       if (!revelado) {
-        b.textContent = `${etiqueta}: ${pred[id] ? t.pasa : t.falla}`;
-        b.className = 'btn e5-puerta-btn' + (pred[id] ? ' acento' : '');
+        const val = pred[id];
+        b.textContent = val === null ? `${etiqueta}: ?` : `${etiqueta}: ${val ? t.pasa : t.falla}`;
+        b.className = 'btn e5-puerta-btn' + (val === true ? ' acento' : val === false ? ' peligro' : '');
       } else {
         const real = ev[id];
         const acerto = pred[id] === real;
@@ -239,6 +265,7 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     }
 
     btnRevelar.hidden = revelado;
+    btnRevelar.disabled = !todasElegidas;
     btnRevelar.textContent = t.btnRevelar;
     btnSiguiente.hidden = !revelado;
     btnSiguiente.textContent = t.btnSiguiente;
@@ -260,13 +287,19 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   return {
     redimensionar(caja, camera, calcularEncuadreLibre) {
       if (!grupoLocal || !camera) return;
+      const vertical = caja.anchoPx < 640;
+      const sep = vertical ? 4.1 : 5.2;
+      PUERTAS.forEach((id, i) => {
+        puertas3D[id].g.position.x = (i - 1) * sep;
+        puertas3D[id].g.scale.setScalar(vertical ? 0.88 : 1);
+      });
       const enc = calcularEncuadreLibre({
         anchoPx: caja.anchoPx,
         altoPx: caja.altoPx,
         topPx: caja.topPx,
         bottomPx: caja.bottomPx,
-        anchoObj: 17.8,
-        altoObj: 6.8,
+        anchoObj: vertical ? 13.0 : 16.4,
+        altoObj: vertical ? 7.2 : 7.8,
         fovGrados: camera.fov,
       });
       camera.position.set(0, 0, enc.dist);
@@ -278,8 +311,8 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       if (revelado && progresoCarta < 1) {
         progresoCarta = reducido ? 1 : Math.min(1, progresoCarta + dt * 1.1);
       }
-      const x = -7.6 + progresoCarta * 15.2;
-      carta.position.x = x;
+      const span = puertas3D.dmarc ? Math.abs(puertas3D.dmarc.g.position.x) + 1.8 : 7.0;
+      carta.position.x = -span + progresoCarta * (span * 2);
       carta.position.y = Math.sin(progresoCarta * Math.PI * 3) * 0.25;
     },
     necesitaAnimar() {
@@ -295,6 +328,7 @@ export function crearEscena5({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         soporte3D.grupoEscena.remove(grupoLocal);
         for (const g of geometrias) g.dispose();
         for (const m of materiales) m.dispose();
+        for (const r of rotulos) r.dispose();
       }
     },
   };

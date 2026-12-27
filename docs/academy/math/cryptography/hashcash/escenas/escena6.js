@@ -46,6 +46,7 @@ export function crearEscena6({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   let grupoObjetivo = null;
   const cubos = [];
   const enlaces = [];
+  const rotulosBloques = [];
   let barraEspacio = null;
   let barraTarget = null;
   let marcadorHash = null;
@@ -66,15 +67,29 @@ export function crearEscena6({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       const g = new THREE.Group();
       g.position.set(x, 0, 0);
 
-      const boxGeo = new THREE.BoxGeometry(2.2, 2.6, 1.4);
-      const fillMat = new THREE.MeshBasicMaterial({ color: 0x3cc878, transparent: true, opacity: 0.14 });
+      const boxGeo = new THREE.BoxGeometry(2.3, 2.7, 1.4);
+      const fillMat = new THREE.MeshBasicMaterial({ color: 0x3cc878, transparent: true, opacity: 0.16, fog: false });
       const fill = new THREE.Mesh(boxGeo, fillMat);
       g.add(fill);
 
       const edgeGeo = new THREE.EdgesGeometry(boxGeo);
-      const edgeMat = new THREE.LineBasicMaterial({ color: 0x3cc878, transparent: true, opacity: 0.92 });
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x3cc878, transparent: true, opacity: 0.96, fog: false });
       const edge = new THREE.LineSegments(edgeGeo, edgeMat);
       g.add(edge);
+
+      const rot = soporte3D.crearRotulo({
+        anchoPx: 256,
+        altoPx: 144,
+        anchoMundo: 2.05,
+        altoMundo: 1.15,
+        tamPx: 54,
+        subTamPx: 30,
+        color: '#eef4f1',
+        subColor: '#7ff0b1',
+      });
+      rot.mesh.position.set(0, 0, 0.74);
+      g.add(rot.mesh);
+      rotulosBloques.push(rot);
 
       geometrias.push(boxGeo, edgeGeo);
       materiales.push(fillMat, edgeMat);
@@ -83,10 +98,10 @@ export function crearEscena6({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
 
       if (i > 0) {
         const lGeo = new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(x - paso + 1.15, 0, 0),
-          new THREE.Vector3(x - 1.15, 0, 0),
+          new THREE.Vector3(x - paso + 1.2, 0, 0),
+          new THREE.Vector3(x - 1.2, 0, 0),
         ]);
-        const lMat = new THREE.LineBasicMaterial({ color: 0x5be6f5, transparent: true, opacity: 0.85 });
+        const lMat = new THREE.LineBasicMaterial({ color: 0x5be6f5, transparent: true, opacity: 0.9, fog: false });
         const line = new THREE.Line(lGeo, lMat);
         geometrias.push(lGeo);
         materiales.push(lMat);
@@ -101,18 +116,18 @@ export function crearEscena6({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     grupoLocal.add(grupoObjetivo);
 
     const espGeo = new THREE.BoxGeometry(16, 1.1, 0.3);
-    const espMat = new THREE.MeshBasicMaterial({ color: 0x26323a, transparent: true, opacity: 0.5 });
+    const espMat = new THREE.MeshBasicMaterial({ color: 0x364752, transparent: true, opacity: 0.65, fog: false });
     barraEspacio = new THREE.Mesh(espGeo, espMat);
     grupoObjetivo.add(barraEspacio);
 
     const tGeo = new THREE.BoxGeometry(1, 1.35, 0.5).translate(0.5, 0, 0);
-    const tMat = new THREE.MeshBasicMaterial({ color: 0x3cc878, transparent: true, opacity: 0.72 });
+    const tMat = new THREE.MeshBasicMaterial({ color: 0x3cc878, transparent: true, opacity: 0.82, fog: false });
     barraTarget = new THREE.Mesh(tGeo, tMat);
     barraTarget.position.set(-8, 0, 0.2);
     grupoObjetivo.add(barraTarget);
 
-    const hGeo = new THREE.BoxGeometry(0.18, 2.6, 0.7);
-    const hMat = new THREE.MeshBasicMaterial({ color: 0x5be6f5 });
+    const hGeo = new THREE.BoxGeometry(0.22, 2.6, 0.7);
+    const hMat = new THREE.MeshBasicMaterial({ color: 0x5be6f5, fog: false });
     marcadorHash = new THREE.Mesh(hGeo, hMat);
     marcadorHash.position.set(-4, 0, 0.45);
     grupoObjetivo.add(marcadorHash);
@@ -132,8 +147,15 @@ export function crearEscena6({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         const col = r.valido ? 0x3cc878 : 0xf26464;
         c.fillMat.color.setHex(col);
         c.edgeMat.color.setHex(col);
-        c.fillMat.opacity = i === bloqueSel ? 0.30 : 0.13;
+        c.fillMat.opacity = i === bloqueSel ? 0.30 : 0.14;
         c.g.scale.setScalar(i === bloqueSel ? 1.08 : 1);
+        if (rotulosBloques[i]) {
+          rotulosBloques[i].ponerTexto(
+            `#${i}`,
+            r.hashCalculado.slice(0, 8),
+            r.valido ? '#eef4f1' : '#ffb5b5',
+          );
+        }
         if (i > 0) {
           const e = enlaces[i - 1];
           e.lMat.color.setHex(r.prevCoincide && r.valido ? 0x5be6f5 : 0xf26464);
@@ -456,6 +478,7 @@ export function crearEscena6({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         soporte3D.grupoEscena.remove(grupoLocal);
         for (const g of geometrias) g.dispose();
         for (const m of materiales) m.dispose();
+        for (const r of rotulosBloques) r.dispose();
       }
     },
   };

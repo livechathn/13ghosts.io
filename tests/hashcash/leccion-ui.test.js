@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { TEXTOS } from '../../docs/academy/math/cryptography/hashcash/textos.js';
-import { calcularEncuadreLibre } from '../../docs/academy/math/cryptography/hashcash/motor.js';
+import { calcularEncuadreLibre, crearPlanificadorCuadros } from '../../docs/academy/math/cryptography/hashcash/motor.js';
 
 const DIR = path.resolve('docs/academy/math/cryptography/hashcash');
 const RAMA_DIR = path.resolve('docs/academy/math/cryptography');
@@ -159,4 +159,70 @@ test('calcularEncuadreLibre mantiene la matriz 3D dentro del espacio libre en 14
     assert.ok(pxBot <= c.bottomPx + 0.5, `${c.nombre}: bottom ${pxBot.toFixed(1)} pisa panel inferior ${c.bottomPx}`);
     assert.ok(c.anchoObj * 0.5 <= halfWorldX, `${c.nombre}: desborde horizontal en 3D`);
   }
+});
+
+test('planificador de cuadros nunca acumula más de 1 RAF pendiente aunque dibujar() pida cuadro', () => {
+  const cola = new Map();
+  let seq = 1;
+  let maxPendientes = 0;
+  let reloj = 0;
+  let cuadrosDibujados = 0;
+
+  let plan = null;
+  plan = crearPlanificadorCuadros({
+    requestFrame(fn) {
+      const id = seq++;
+      cola.set(id, fn);
+      if (cola.size > maxPendientes) maxPendientes = cola.size;
+      return id;
+    },
+    cancelFrame(id) {
+      cola.delete(id);
+    },
+    ahora: () => reloj,
+    alDibujar() {
+      cuadrosDibujados += 1;
+      // Simula el bug que congelaba Escena 1: pedir cuadro varias veces dentro de dibujar()
+      plan.pedir();
+      plan.pedir();
+    },
+    debeSeguir: () => true,
+  });
+
+  plan.pedir();
+  plan.pedir();
+  assert.equal(cola.size, 1);
+
+  for (let i = 0; i < 60; i++) {
+    reloj += 16;
+    const [[id, fn]] = Array.from(cola.entries());
+    cola.delete(id);
+    fn(reloj);
+    assert.equal(cola.size, 1, `Tras cuadro ${i + 1} debe haber exactamente 1 RAF pendiente, hubo ${cola.size}`);
+  }
+
+  assert.equal(cuadrosDibujados, 60);
+  assert.equal(maxPendientes, 1, `Nunca debe haber más de 1 cuadro pendiente (máximo visto: ${maxPendientes})`);
+  plan.cancelar();
+  assert.equal(cola.size, 0);
+  assert.equal(plan.tienePendiente(), false);
+});
+
+test('ninguna escena pide cuadro dentro de actualizar(), sin niebla global y sin flex 100% sobre .e3-frase suelta', () => {
+  const motor = fs.readFileSync(path.join(DIR, 'motor.js'), 'utf8');
+  const css = fs.readFileSync(path.join(DIR, 'leccion.css'), 'utf8');
+  assert.equal(/scene\.fog\s*=/.test(motor), false, 'No usar scene.fog global que apague escenas al alejar la cámara');
+  assert.match(css, /\.e3-cab \.e3-frase\s*\{[^}]*flex:\s*1 0 100%/, 'flex 1 0 100% solo dentro de .e3-cab');
+
+  for (let i = 1; i <= 7; i++) {
+    const src = fs.readFileSync(path.join(DIR, `escenas/escena${i}.js`), 'utf8');
+    const m = src.match(/actualizar\([^)]*\)\s*\{([\s\S]*?)\n\s{4}\},/);
+    assert.ok(m, `escena${i}.js debe definir actualizar()`);
+    assert.equal(m[1].includes('pedirCuadro'), false, `escena${i}.js no debe llamar pedirCuadro() desde actualizar()`);
+  }
+
+  const e2 = fs.readFileSync(path.join(DIR, 'escenas/escena2.js'), 'utf8');
+  assert.match(e2, /bytesABits/, 'Escena 2 debe usar bits reales de cada resultado');
+  const e5 = fs.readFileSync(path.join(DIR, 'escenas/escena5.js'), 'utf8');
+  assert.match(e5, /spf:\s*null,\s*dkim:\s*null,\s*dmarc:\s*null/, 'Escena 5 debe iniciar predicciones en null (?)');
 });

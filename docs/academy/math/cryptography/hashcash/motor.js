@@ -1,10 +1,10 @@
 /**
  * Motor compartido de la lección Hashcash (13ghosts.io/academy/math/cryptography/hashcash/).
  * - Reutiliza Three.js local publicado en docs/board/vendor/three.module.min.js.
- * - Encuadre medido real: calcula el espacio libre en píxeles entre la barra superior
- *   (y cualquier franja de telemetría visible) y el panel inferior, y posiciona el grupo 3D
- *   exactamente ahí sin superponerse nunca en ningún estado ni viewport.
- * - Manejo completo de webglcontextlost / webglcontextrestored, visibilitychange y reduced-motion.
+ * - Planificador de cuadros con garantía estricta de a lo sumo 1 RAF pendiente (nunca se duplica).
+ * - Sin niebla global que apague objetos al alejar la cámara en móvil.
+ * - Encuadre medido real en el espacio libre entre HUD/telemetría y panel inferior.
+ * - Helper de rótulos 3D nítidos (CanvasTexture con mipmaps y anisotropía).
  */
 
 import { ESCENAS_META, TEXTOS, plantilla } from './textos.js';
@@ -19,10 +19,72 @@ import { crearEscena7 } from './escenas/escena7.js';
 const THREE_URL = new URL('../../../../board/vendor/three.module.min.js', import.meta.url).href;
 
 /**
+ * Planificador puro de cuadros que garantiza como máximo 1 RAF pendiente a la vez,
+ * incluso si `alDibujar` invoca `pedir()` durante la ejecución del propio cuadro.
+ */
+export function crearPlanificadorCuadros({
+  requestFrame = (fn) => requestAnimationFrame(fn),
+  cancelFrame = (id) => cancelAnimationFrame(id),
+  ahora = () => performance.now(),
+  alDibujar,
+  debeSeguir,
+  estaPausado = () => false,
+}) {
+  let rafId = 0;
+  let enCiclo = false;
+  let repedir = false;
+  let ultimoT = ahora();
+
+  function agendar() {
+    if (rafId || estaPausado()) return;
+    ultimoT = ahora();
+    rafId = requestFrame(ciclo);
+  }
+
+  function ciclo(ts) {
+    rafId = 0;
+    if (estaPausado()) return;
+    const tNow = typeof ts === 'number' ? ts : ahora();
+    const dt = Math.min(0.05, Math.max(0, (tNow - ultimoT) / 1000));
+    ultimoT = tNow;
+
+    enCiclo = true;
+    repedir = false;
+    try {
+      alDibujar(dt);
+    } finally {
+      enCiclo = false;
+    }
+
+    if (!estaPausado() && !rafId && (repedir || debeSeguir())) {
+      repedir = false;
+      rafId = requestFrame(ciclo);
+    }
+  }
+
+  return {
+    pedir() {
+      if (estaPausado()) return;
+      if (enCiclo) {
+        repedir = true;
+        return;
+      }
+      agendar();
+    },
+    cancelar() {
+      repedir = false;
+      if (rafId) {
+        cancelFrame(rafId);
+        rafId = 0;
+      }
+    },
+    tienePendiente: () => rafId !== 0,
+  };
+}
+
+/**
  * Calcula distancia de cámara y desplazamiento Y en el plano z=0 para encuadrar
- * un objeto de tamaño `(anchoObj, altoObj)` exactamente dentro de la franja libre
- * `[topPx, bottomPx]` de un viewport `(anchoPx, altoPx)`.
- * Puro para poder probarse en Node sin navegador.
+ * un objeto `(anchoObj, altoObj)` dentro de la franja libre `[topPx, bottomPx]`.
  */
 export function calcularEncuadreLibre({
   anchoPx,
@@ -105,7 +167,75 @@ export function crearAtlasBits(THREE, renderer) {
   return tex;
 }
 
-/** Mide el espacio libre vertical real entre el HUD/telemetría arriba y el panel/pie abajo. */
+/**
+ * Crea un rótulo 3D nítido (plano con CanvasTexture) sin niebla, actualizable con `ponerTexto`.
+ */
+export function crearRotulo3D(THREE, renderer, {
+  anchoPx = 384,
+  altoPx = 112,
+  anchoMundo = 3.6,
+  altoMundo = 1.05,
+  color = '#eef4f1',
+  subColor = '#9fb0a8',
+  tamPx = 56,
+  subTamPx = 30,
+  fondo = null,
+} = {}) {
+  const c = document.createElement('canvas');
+  c.width = anchoPx;
+  c.height = altoPx;
+  const g = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  if (renderer && renderer.capabilities) {
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
+  }
+
+  const geo = new THREE.PlaneGeometry(anchoMundo, altoMundo);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+
+  function ponerTexto(linea1, linea2 = '', colTexto = color) {
+    g.clearRect(0, 0, c.width, c.height);
+    if (fondo) {
+      g.fillStyle = fondo;
+      g.fillRect(0, 0, c.width, c.height);
+    }
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    if (linea2) {
+      g.fillStyle = colTexto;
+      g.font = `700 ${tamPx}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+      g.fillText(String(linea1), c.width * 0.5, c.height * 0.34);
+      g.fillStyle = subColor;
+      g.font = `600 ${subTamPx}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+      g.fillText(String(linea2), c.width * 0.5, c.height * 0.72);
+    } else {
+      g.fillStyle = colTexto;
+      g.font = `700 ${tamPx}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+      g.fillText(String(linea1), c.width * 0.5, c.height * 0.52);
+    }
+    tex.needsUpdate = true;
+  }
+
+  return {
+    mesh,
+    ponerTexto,
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+      tex.dispose();
+    },
+  };
+}
+
 function medirEspacioLibreDom() {
   const anchoPx = Math.max(1, window.innerWidth);
   const altoPx = Math.max(1, window.innerHeight);
@@ -164,15 +294,16 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
   renderer.setClearColor(0x040608, 1);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x040608, 0.028);
+  // Sin scene.fog global: el polvo de fondo atenúa su propia profundidad en su shader,
+  // y los objetos protagonistas se ven igual de luminosos en móvil al alejar la cámara.
 
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 140);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 180);
   camera.position.set(0, 0, 22);
 
   const atlas = crearAtlasBits(THREE, renderer);
 
   // Fondo vivo: lluvia suave de bits 0/1 en profundidad
-  const nPolvo = esMovil() ? 72 : 140;
+  const nPolvo = esMovil() ? 68 : 132;
   const polvoGeo = new THREE.PlaneGeometry(0.42, 0.56);
   const polvoBits = new Float32Array(nPolvo);
   const polvoSeeds = new Float32Array(nPolvo * 4);
@@ -196,7 +327,7 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
       void main() {
         vUv = vec2(uv.x * 0.5 + aBit * 0.5, uv.y);
         vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-        vDepth = clamp((-mv.z - 8.0) / 38.0, 0.0, 1.0);
+        vDepth = clamp((-mv.z - 8.0) / 56.0, 0.0, 1.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -208,7 +339,7 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
         float a = texture2D(uAtlas, vUv).a;
         if (a < 0.08) discard;
         vec3 col = mix(vec3(0.24, 0.78, 0.47), vec3(0.18, 0.42, 0.38), vDepth);
-        gl_FragColor = vec4(col, a * (0.20 * (1.0 - vDepth * 0.65)));
+        gl_FragColor = vec4(col, a * (0.18 * (1.0 - vDepth * 0.6)));
       }
     `,
   });
@@ -224,7 +355,7 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
       const sy = polvoSeeds[i * 4 + 1];
       const sz = polvoSeeds[i * 4 + 2];
       const vel = polvoSeeds[i * 4 + 3];
-      const x = sx * 32;
+      const x = sx * 34;
       const yBase = sy * 24;
       const y = (((yBase - t * 0.42 * vel + 12) % 24) + 24) % 24 - 12;
       const z = -6 - Math.abs(sz) * 26;
@@ -243,24 +374,9 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
 
   let contextoPerdido = false;
   let destruido = false;
-  let rafId = 0;
   let escenaActual = null;
   let reducido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let ultimoT = performance.now();
   let tAcum = 0;
-
-  function reencuadrar() {
-    if (destruido || contextoPerdido) return;
-    const caja = medirEspacioLibreDom();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprMax()));
-    renderer.setSize(caja.anchoPx, caja.altoPx, false);
-    camera.aspect = caja.anchoPx / caja.altoPx;
-    camera.updateProjectionMatrix();
-    if (escenaActual && typeof escenaActual.redimensionar === 'function') {
-      escenaActual.redimensionar(caja, camera, calcularEncuadreLibre);
-    }
-    dibujarUnCuadro(0);
-  }
 
   function dibujarUnCuadro(dt) {
     if (destruido || contextoPerdido) return false;
@@ -275,35 +391,34 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
     return true;
   }
 
-  function ciclo(ahora) {
-    rafId = 0;
-    if (destruido || contextoPerdido || document.hidden) return;
-    const dt = Math.min(0.05, Math.max(0, (ahora - ultimoT) / 1000));
-    ultimoT = ahora;
-    dibujarUnCuadro(dt);
-    const sigueActivo = !reducido && escenaActual && typeof escenaActual.necesitaAnimar === 'function'
-      ? escenaActual.necesitaAnimar()
-      : false;
-    if (sigueActivo) {
-      rafId = requestAnimationFrame(ciclo);
-    }
-  }
+  const planificador = crearPlanificadorCuadros({
+    alDibujar: dibujarUnCuadro,
+    debeSeguir: () => (
+      !reducido &&
+      escenaActual &&
+      typeof escenaActual.necesitaAnimar === 'function' &&
+      escenaActual.necesitaAnimar()
+    ),
+    estaPausado: () => destruido || contextoPerdido || document.hidden,
+  });
 
-  function pedirCuadro() {
-    if (destruido || contextoPerdido || document.hidden) return;
-    if (!rafId) {
-      ultimoT = performance.now();
-      rafId = requestAnimationFrame(ciclo);
+  function reencuadrar() {
+    if (destruido || contextoPerdido) return;
+    const caja = medirEspacioLibreDom();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprMax()));
+    renderer.setSize(caja.anchoPx, caja.altoPx, false);
+    camera.aspect = caja.anchoPx / caja.altoPx;
+    camera.updateProjectionMatrix();
+    if (escenaActual && typeof escenaActual.redimensionar === 'function') {
+      escenaActual.redimensionar(caja, camera, calcularEncuadreLibre);
     }
+    dibujarUnCuadro(0);
   }
 
   function onLost(ev) {
     ev.preventDefault();
     contextoPerdido = true;
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
+    planificador.cancelar();
     if (alPerder) alPerder();
   }
 
@@ -312,27 +427,18 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
     reencuadrar();
     const ok = dibujarUnCuadro(0);
     if (ok && alRestaurar) alRestaurar();
-    pedirCuadro();
+    planificador.pedir();
   }
 
   function onVisibility() {
-    if (document.hidden) {
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-    } else {
-      pedirCuadro();
-    }
+    if (document.hidden) planificador.cancelar();
+    else planificador.pedir();
   }
 
   const mql = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   function onMotionChange(e) {
     reducido = e.matches;
-    if (reducido && rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
+    if (reducido) planificador.cancelar();
     dibujarUnCuadro(0);
   }
 
@@ -355,22 +461,24 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
 
   return {
     THREE,
+    renderer,
     scene,
     camera,
     grupoEscena,
     atlas,
-    pedirCuadro,
+    crearRotulo: (opts) => crearRotulo3D(THREE, renderer, opts),
+    pedirCuadro: () => planificador.pedir(),
     reencuadrar,
     medirEspacioLibre: medirEspacioLibreDom,
     esReducido: () => reducido,
     establecerEscena(escena) {
       escenaActual = escena;
       reencuadrar();
-      pedirCuadro();
+      planificador.pedir();
     },
     destroy() {
       destruido = true;
-      if (rafId) cancelAnimationFrame(rafId);
+      planificador.cancelar();
       if (ro) ro.disconnect();
       canvas.removeEventListener('webglcontextlost', onLost, false);
       canvas.removeEventListener('webglcontextrestored', onRestored, false);
@@ -450,7 +558,7 @@ async function iniciarLeccion() {
     for (const meta of ESCENAS_META) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'punto-escena' + (meta.lista ? ' lista' : ' futura');
+      b.className = 'punto-escena lista';
       b.textContent = String(meta.id);
       b.title = `${meta.id}. ${t.escenasTitulos[meta.id]}`;
       b.setAttribute('aria-label', `${meta.id}. ${t.escenasTitulos[meta.id]}`);
@@ -460,44 +568,15 @@ async function iniciarLeccion() {
     }
   }
 
-  function montarPlaceholder(id) {
-    const t = TEXTOS[idioma];
-    panelEl.replaceChildren();
-    respaldoEl.replaceChildren();
-
-    const box = document.createElement('div');
-    box.className = 'placeholder-escena';
-    box.dataset.zona = 'inferior';
-
-    const h = document.createElement('h1');
-    h.textContent = `${id}. ${t.escenasTitulos[id]}`;
-
-    const p = document.createElement('p');
-    p.textContent = t.escenaPendienteAviso;
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn primario';
-    btn.textContent = t.irEscena3;
-    btn.addEventListener('click', () => irAEscena(3));
-
-    box.append(h, p, btn);
-    panelEl.appendChild(box);
-
-    if (soporte3D) {
-      soporte3D.establecerEscena(null);
-    }
-
-    return {
-      cambiarIdioma() {
-        const tt = TEXTOS[idioma];
-        h.textContent = `${id}. ${tt.escenasTitulos[id]}`;
-        p.textContent = tt.escenaPendienteAviso;
-        btn.textContent = tt.irEscena3;
-      },
-      destroy() {},
-    };
-  }
+  const FABRICAS = {
+    1: crearEscena1,
+    2: crearEscena2,
+    3: crearEscena3,
+    4: crearEscena4,
+    5: crearEscena5,
+    6: crearEscena6,
+    7: crearEscena7,
+  };
 
   function irAEscena(id) {
     const destino = Math.max(1, Math.min(7, id));
@@ -508,38 +587,15 @@ async function iniciarLeccion() {
     escenaId = destino;
     actualizarCromo();
 
-    const ctx = {
+    const fabrica = FABRICAS[escenaId] || crearEscena1;
+    escenaInstancia = fabrica({
       soporte3D,
       panelEl,
       respaldoEl,
       obtenerIdioma: () => idioma,
       esWebglActivo: () => webglActivo,
-    };
-
-    if (escenaId === 1) {
-      escenaInstancia = crearEscena1(ctx);
-      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
-    } else if (escenaId === 2) {
-      escenaInstancia = crearEscena2(ctx);
-      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
-    } else if (escenaId === 3) {
-      escenaInstancia = crearEscena3(ctx);
-      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
-    } else if (escenaId === 4) {
-      escenaInstancia = crearEscena4(ctx);
-      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
-    } else if (escenaId === 5) {
-      escenaInstancia = crearEscena5(ctx);
-      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
-    } else if (escenaId === 6) {
-      escenaInstancia = crearEscena6(ctx);
-      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
-    } else if (escenaId === 7) {
-      escenaInstancia = crearEscena7(ctx);
-      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
-    } else {
-      escenaInstancia = montarPlaceholder(escenaId);
-    }
+    });
+    if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
 
     if (window.history && window.history.replaceState) {
       const url = new URL(window.location.href);
