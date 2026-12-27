@@ -18,7 +18,7 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   let trabajoId = 0;
   let worker = null;
   let workerMsgHandler = null;
-  let workerErrHandler = null;
+  let trabajoFallback = null;
   let timer = 0;
   let destruida = false;
 
@@ -193,29 +193,23 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   panel.append(cab, filaBits, acciones, estado);
   panelEl.append(tele, panel);
 
-  function desconectarWorker() {
-    if (!worker) return;
-    if (workerMsgHandler) {
-      worker.removeEventListener('message', workerMsgHandler);
-      workerMsgHandler = null;
-    }
-    if (workerErrHandler) {
-      worker.removeEventListener('error', workerErrHandler);
-      workerErrHandler = null;
-    }
+  function desconectarMensajesWorker() {
+    trabajoFallback = null;
+    if (!worker || !workerMsgHandler) return;
+    worker.removeEventListener('message', workerMsgHandler);
+    workerMsgHandler = null;
   }
 
-  function terminarWorker() {
-    desconectarWorker();
-    if (worker) {
-      try { worker.terminate(); } catch { /* noop */ }
-      worker = null;
-    }
+  function terminarWorker(objetivo = worker) {
+    if (!objetivo || worker !== objetivo) return;
+    desconectarMensajesWorker();
+    worker = null;
+    try { objetivo.terminate(); } catch { /* noop */ }
   }
 
   function cancelar() {
     trabajoId += 1;
-    desconectarWorker();
+    desconectarMensajesWorker();
     if (worker) {
       try { worker.postMessage({ tipo: 'cancelar' }); } catch { /* noop */ }
     }
@@ -231,7 +225,14 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     if (worker) return worker;
     if (typeof Worker === 'undefined') return null;
     try {
-      worker = new Worker(WORKER_URL, { type: 'module' });
+      const instancia = new Worker(WORKER_URL, { type: 'module' });
+      instancia.addEventListener('error', () => {
+        if (worker !== instancia) return;
+        const fb = trabajoFallback;
+        terminarWorker(instancia);
+        if (!destruida && fb) fb();
+      });
+      worker = instancia;
       return worker;
     } catch {
       worker = null;
@@ -282,7 +283,13 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
 
     const w = obtenerWorker();
     if (w) {
-      desconectarWorker();
+      desconectarMensajesWorker();
+      let respaldoIniciado = false;
+      trabajoFallback = () => {
+        if (respaldoIniciado || destruida || id !== trabajoId || !corriendo) return;
+        respaldoIniciado = true;
+        correrLoteLocal(id, bitsLote);
+      };
       workerMsgHandler = (ev) => {
         const d = ev.data || {};
         if (destruida || d.id !== id || id !== trabajoId) return;
@@ -292,7 +299,7 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
           if (!esWebglActivo()) sincronizarRespaldo();
           pintarUI();
         } else if (d.tipo === 'loteHecho') {
-          desconectarWorker();
+          desconectarMensajesWorker();
           intentosLista = d.intentos;
           corriendo = false;
           actualizarBarras3D();
@@ -300,14 +307,7 @@ export function crearEscena4({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
           pintarUI();
         }
       };
-      workerErrHandler = () => {
-        terminarWorker();
-        if (!destruida && id === trabajoId && corriendo) {
-          correrLoteLocal(id, bitsLote);
-        }
-      };
       w.addEventListener('message', workerMsgHandler);
-      w.addEventListener('error', workerErrHandler);
       w.postMessage({ tipo: 'lote', id, bits: bitsLote, cantidad: CANTIDAD, recurso: 'lote@ejemplo.test' });
     } else {
       correrLoteLocal(id, bitsLote);

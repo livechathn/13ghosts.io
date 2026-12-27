@@ -71,7 +71,7 @@ export function crearPrefijoSello({ bits, recurso, fecha, ext = '', azar }) {
   return `1:${b}:${f}:${r}:${ext}:${z}:`;
 }
 
-const BASE64_RE = /^[A-Za-z0-9+/=]+$/;
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const RECURSO_RE = /^[^\s:]{1,256}$/;
 const EXT_RE = /^[^\r\n:]*$/;
 

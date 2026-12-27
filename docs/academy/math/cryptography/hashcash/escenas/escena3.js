@@ -51,7 +51,7 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   let trabajoId = 0;
   let worker = null;
   let workerMsgHandler = null;
-  let workerErrHandler = null;
+  let trabajoFallback = null;
   let timerTanda = 0;
   let pulsoVerif = 0;
   let pulsoAcierto = 0;
@@ -505,24 +505,18 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   panel.append(cab, zonaConfig, zonaBuscando, estadoEl, zonaSello, zonaVerif);
   panelEl.append(telemetria, panel);
 
-  function desconectarListenersWorker() {
-    if (!worker) return;
-    if (workerMsgHandler) {
-      worker.removeEventListener('message', workerMsgHandler);
-      workerMsgHandler = null;
-    }
-    if (workerErrHandler) {
-      worker.removeEventListener('error', workerErrHandler);
-      workerErrHandler = null;
-    }
+  function desconectarMensajesWorker() {
+    trabajoFallback = null;
+    if (!worker || !workerMsgHandler) return;
+    worker.removeEventListener('message', workerMsgHandler);
+    workerMsgHandler = null;
   }
 
-  function terminarWorker() {
-    desconectarListenersWorker();
-    if (worker) {
-      try { worker.terminate(); } catch { /* noop */ }
-      worker = null;
-    }
+  function terminarWorker(objetivo = worker) {
+    if (!objetivo || worker !== objetivo) return;
+    desconectarMensajesWorker();
+    worker = null;
+    try { objetivo.terminate(); } catch { /* noop */ }
   }
 
   // --- Lógica de sesión, paso a paso, worker y verificación medida ---
@@ -615,7 +609,7 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
 
   function cancelarTrabajoSilencioso() {
     trabajoId += 1;
-    desconectarListenersWorker();
+    desconectarMensajesWorker();
     if (worker) {
       try { worker.postMessage({ tipo: 'cancelar' }); } catch { /* noop */ }
     }
@@ -640,7 +634,14 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     if (worker) return worker;
     if (typeof Worker === 'undefined') return null;
     try {
-      worker = new Worker(WORKER_URL, { type: 'module' });
+      const instancia = new Worker(WORKER_URL, { type: 'module' });
+      instancia.addEventListener('error', () => {
+        if (worker !== instancia) return;
+        const fb = trabajoFallback;
+        terminarWorker(instancia);
+        if (!destruida && fb) fb();
+      });
+      worker = instancia;
       return worker;
     } catch {
       worker = null;
@@ -701,25 +702,23 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
 
     const w = obtenerWorker();
     if (w) {
-      desconectarListenersWorker();
+      desconectarMensajesWorker();
+      let respaldoIniciado = false;
+      trabajoFallback = () => {
+        if (respaldoIniciado || destruida || id !== trabajoId || fase !== 'minando') return;
+        respaldoIniciado = true;
+        correrEnTandas(id, prefijoSesion, desdeBase, alProgreso, alCompletar);
+      };
       workerMsgHandler = (ev) => {
         const d = ev.data || {};
         if (d.id !== id || id !== trabajoId) return;
         if (d.tipo === 'progreso') alProgreso(d);
         else if (d.tipo === 'hecho') {
-          desconectarListenersWorker();
+          desconectarMensajesWorker();
           alCompletar(d);
         }
       };
-      workerErrHandler = () => {
-        // Respaldo SOLO si el worker falla de verdad; terminarlo antes de arrancar en hilo principal
-        terminarWorker();
-        if (!destruida && id === trabajoId && fase === 'minando') {
-          correrEnTandas(id, prefijoSesion, desdeBase, alProgreso, alCompletar);
-        }
-      };
       w.addEventListener('message', workerMsgHandler);
-      w.addEventListener('error', workerErrHandler);
       w.postMessage({ tipo: 'acunar', id, prefijo: prefijoSesion, bits: bitsObj, desde: desdeBase });
     } else {
       correrEnTandas(id, prefijoSesion, desdeBase, alProgreso, alCompletar);
@@ -806,21 +805,20 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
 
     const w = obtenerWorker();
     if (w) {
-      desconectarListenersWorker();
+      desconectarMensajesWorker();
+      let respaldoIniciado = false;
+      trabajoFallback = () => {
+        if (respaldoIniciado || destruida || id !== trabajoId || fase !== 'verificando') return;
+        respaldoIniciado = true;
+        medirVerificacionLocal(id);
+      };
       workerMsgHandler = (ev) => {
         const d = ev.data || {};
         if (d.id !== id || id !== trabajoId || d.tipo !== 'verificadoMedido') return;
-        desconectarListenersWorker();
+        desconectarMensajesWorker();
         if (!destruida) completarVerificacion(d);
       };
-      workerErrHandler = () => {
-        terminarWorker();
-        if (!destruida && id === trabajoId && fase === 'verificando') {
-          medirVerificacionLocal(id);
-        }
-      };
       w.addEventListener('message', workerMsgHandler);
-      w.addEventListener('error', workerErrHandler);
       w.postMessage({
         tipo: 'medirVerificar',
         id,

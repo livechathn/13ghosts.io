@@ -150,6 +150,13 @@ test('Bloqueo 1 (sello.js): rechaza fechas malformadas, azar vacío, contador va
     '1:0:261227:::Abc123:AA', // recurso vacío
     '1:0:261227:k@ejemplo.test::bad!char:AA', // azar fuera de Base64
     '1:0:261227:k@ejemplo.test::Abc123:bad!cnt', // contador fuera de Base64
+    '1:0:261227:k@ejemplo.test::=:AA', // relleno solo sin payload
+    '1:0:261227:k@ejemplo.test::==:AA', // doble relleno sin payload
+    '1:0:261227:k@ejemplo.test::A=B:AA', // relleno en medio del azar
+    '1:0:261227:k@ejemplo.test::Abc123:=', // contador solo "="
+    '1:0:261227:k@ejemplo.test::Abc123:==', // contador solo "=="
+    '1:0:261227:k@ejemplo.test::Abc123:A=B', // relleno en medio del contador
+    '1:0:261227:k@ejemplo.test::Abc===:AA', // más de dos "="
     '0:0:261227:k@ejemplo.test::Abc123:AA', // versión 0
   ];
 
@@ -158,8 +165,11 @@ test('Bloqueo 1 (sello.js): rechaza fechas malformadas, azar vacío, contador va
     assert.equal(v.valido, false, `Sello malformado debió ser rechazado: ${s}`);
   }
 
-  // Un sello bien formado con bits=0 sí pasa
+  // Sellos bien formados (incluyendo relleno al final y los acuñados por nuestro código) sí pasan
   assert.equal(verificarSello('1:0:261227:k@ejemplo.test::Abc123:AA', { recursoEsperado: 'k@ejemplo.test', bitsMinimos: 0 }).valido, true);
+  assert.equal(verificarSello('1:0:261227:k@ejemplo.test::Abc=:AA==', { recursoEsperado: 'k@ejemplo.test', bitsMinimos: 0 }).valido, true);
+  const acunado = acunarSello({ recurso: 'k@ejemplo.test', bits: 8, fecha: '261227' });
+  assert.equal(verificarSello(acunado.sello, { recursoEsperado: 'k@ejemplo.test', bitsMinimos: 8 }).valido, true);
 });
 
 test('Bloqueo 2 (escena3.js): cambiar destinatario tras 1 intento o tras Cancelar inicia sesión nueva y verifica contra el nuevo', () => {
@@ -304,13 +314,83 @@ test('Bloqueo 3 (escena3 y escena4): worker lento (>250ms) no duplica tarea; err
     const w3 = instancias[instancias.length - 1];
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(w3.terminated, false, 'En Escena 3, worker lento no debe terminarse ni duplicarse');
-    // Error real en worker -> terminate() y tandas locales completan el sello de 4 bits
+    // Error real en worker -> terminate() y tandas locales completan el sello de 4 bits (una sola vez)
     w3.emit('error', new Error('worker failed'));
+    w3.emit('error', new Error('segundo error ignorado'));
     assert.equal(w3.terminated, true, 'En error de worker de Escena 3 debe llamarse terminate()');
     await new Promise((r) => setTimeout(r, 60));
     const zonaSello = panel3.find((el) => el.className === 'e3-sello-zona');
     assert.equal(zonaSello.hidden, false, 'Tras fallo del worker, las tandas locales deben acuñar el sello');
     e3.destroy();
+
+    // C) Escena 3: crear -> cancelar -> error en carga del worker viejo -> buscar de nuevo -> termina
+    //    y un error tardío del worker viejo NO debe tocar al worker nuevo
+    const panel3b = dom.createElement('div');
+    const respaldo3b = dom.createElement('div');
+    const e3b = crearEscena3({
+      soporte3D: null,
+      panelEl: panel3b,
+      respaldoEl: respaldo3b,
+      obtenerIdioma: () => 'es',
+      esWebglActivo: () => false,
+    });
+    const rango3b = panel3b.find((el) => el.id === 'e3-rango');
+    rango3b.value = '4';
+    rango3b.dispatch('input');
+    const btnBuscar3b = panel3b.find((el) => el.tagName === 'BUTTON' && el.textContent === TEXTOS.es.e3.btnBuscar);
+    const btnCancelar3b = panel3b.find((el) => el.tagName === 'BUTTON' && el.className.includes('peligro'));
+    const zonaSello3b = panel3b.find((el) => el.className === 'e3-sello-zona');
+
+    btnBuscar3b.dispatch('click');
+    const wViejo3 = instancias[instancias.length - 1];
+    btnCancelar3b.dispatch('click');
+    // Falla la carga del worker ya cancelado: debe quedar terminado y en null, SIN arrancar respaldo del trabajo cancelado
+    wViejo3.emit('error', new Error('module load failed after cancel'));
+    assert.equal(wViejo3.terminated, true, 'Error tras cancelar debe terminar el worker muerto');
+    assert.equal(zonaSello3b.hidden, true, 'Error tras cancelar no debe acuñar el trabajo cancelado');
+
+    // Buscar de nuevo: debe crear un worker NUEVO (no quedarse esperando al muerto)
+    btnBuscar3b.dispatch('click');
+    const wNuevo3 = instancias[instancias.length - 1];
+    assert.notEqual(wNuevo3, wViejo3, 'La nueva búsqueda debe instanciar un worker nuevo');
+    // Un error tardío del worker viejo no toca al worker nuevo
+    wViejo3.emit('error', new Error('late error from old worker'));
+    assert.equal(wNuevo3.terminated, false, 'Error de instancia vieja no debe tocar a la nueva');
+    // Si el nuevo falla durante búsqueda activa, cae a respaldo local y termina
+    wNuevo3.emit('error', new Error('new worker failed'));
+    assert.equal(wNuevo3.terminated, true);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(zonaSello3b.hidden, false, 'La nueva búsqueda debe completar al caer al respaldo');
+    e3b.destroy();
+
+    // D) Escena 4: crear -> cancelar -> error en worker viejo -> lanzar nuevo lote -> termina sin quedar colgado
+    const panel4b = dom.createElement('div');
+    const respaldo4b = dom.createElement('div');
+    const e4b = crearEscena4({
+      soporte3D: null,
+      panelEl: panel4b,
+      respaldoEl: respaldo4b,
+      obtenerIdioma: () => 'es',
+      esWebglActivo: () => false,
+    });
+    const wViejo4 = instancias[instancias.length - 1];
+    const btnCancelar4b = panel4b.find((el) => el.tagName === 'BUTTON' && el.className.includes('peligro'));
+    btnCancelar4b.dispatch('click');
+    wViejo4.emit('error', new Error('load failed after cancel'));
+    assert.equal(wViejo4.terminated, true, 'Escena 4: error tras cancelar debe terminar worker muerto');
+
+    const btn6b = panel4b.find((el) => el.tagName === 'BUTTON' && el.dataset.bits === '6');
+    btn6b.dispatch('click');
+    const wNuevo4 = instancias[instancias.length - 1];
+    assert.notEqual(wNuevo4, wViejo4, 'Escena 4: nuevo lote debe crear instancia nueva');
+    wViejo4.emit('error', new Error('late error from old worker'));
+    assert.equal(wNuevo4.terminated, false, 'Escena 4: error de instancia vieja no debe tocar a la nueva');
+    wNuevo4.emit('error', new Error('active worker failed'));
+    assert.equal(wNuevo4.terminated, true);
+    await new Promise((r) => setTimeout(r, 120));
+    const metMedia4b = panel4b.findAll((el) => el.className === 'met-val')[1];
+    assert.notEqual(metMedia4b.textContent, '—', 'Escena 4: el nuevo lote debe completar tras error del worker');
+    e4b.destroy();
   } finally {
     globalThis.document = prevDoc;
     globalThis.Worker = prevWorker;
