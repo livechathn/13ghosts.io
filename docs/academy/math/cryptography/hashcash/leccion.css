@@ -527,7 +527,23 @@ html, body {
   background: rgba(8, 14, 18, 0.92); display: flex; flex-direction: column; gap: 4px;
 }
 .rpuerta.activa { border-color: var(--verde); }
+.rpuerta.falla { border-color: var(--rojo); }
 .rpuerta code { font: 500 11px/1.3 var(--mono); color: var(--suave); overflow-wrap: anywhere; }
+
+/* Escenas 4 y 5 */
+.respaldo-hist {
+  display: grid; grid-template-columns: repeat(64, minmax(0, 1fr)); align-items: end;
+  gap: 1px; width: min(640px, 100%); height: 140px; padding: 8px;
+  border: 1px solid var(--panel-borde); border-radius: 10px; background: rgba(8, 12, 16, 0.92);
+}
+.rbar { display: block; height: 20%; background: #1e2c32; border-radius: 2px 2px 0 0; }
+.rbar.baja { height: 42%; background: var(--verde); }
+.rbar.alta { height: 86%; background: var(--ambar); }
+
+.e5-casos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.e5-casos .chip-preset { min-width: 0; width: 100%; font-size: 11px; padding: 0 4px; }
+.e5-puertas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.e5-puerta-btn { padding: 0 6px; font-size: 12px; font-family: var(--mono); }
 
 /* Placeholder para escenas aún pendientes */
 .placeholder-escena {

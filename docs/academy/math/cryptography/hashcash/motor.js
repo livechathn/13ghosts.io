@@ -11,6 +11,8 @@ import { ESCENAS_META, TEXTOS, plantilla } from './textos.js';
 import { crearEscena1 } from './escenas/escena1.js';
 import { crearEscena2 } from './escenas/escena2.js';
 import { crearEscena3 } from './escenas/escena3.js';
+import { crearEscena4 } from './escenas/escena4.js';
+import { crearEscena5 } from './escenas/escena5.js';
 
 const THREE_URL = new URL('../../../../board/vendor/three.module.min.js', import.meta.url).href;
 
@@ -520,6 +522,12 @@ async function iniciarLeccion() {
       if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
     } else if (escenaId === 3) {
       escenaInstancia = crearEscena3(ctx);
+      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
+    } else if (escenaId === 4) {
+      escenaInstancia = crearEscena4(ctx);
+      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
+    } else if (escenaId === 5) {
+      escenaInstancia = crearEscena5(ctx);
       if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
     } else {
       escenaInstancia = montarPlaceholder(escenaId);
