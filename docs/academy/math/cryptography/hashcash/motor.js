@@ -13,6 +13,8 @@ import { crearEscena2 } from './escenas/escena2.js';
 import { crearEscena3 } from './escenas/escena3.js';
 import { crearEscena4 } from './escenas/escena4.js';
 import { crearEscena5 } from './escenas/escena5.js';
+import { crearEscena6 } from './escenas/escena6.js';
+import { crearEscena7 } from './escenas/escena7.js';
 
 const THREE_URL = new URL('../../../../board/vendor/three.module.min.js', import.meta.url).href;
 
@@ -75,7 +77,7 @@ function leerParametros() {
   const langParam = params.get('lang');
   const idioma = langParam === 'en' || langParam === 'es' ? langParam : 'es';
   const eParam = Number(params.get('e') || params.get('escena'));
-  const escenaInicial = Number.isInteger(eParam) && eParam >= 1 && eParam <= 7 ? eParam : 3;
+  const escenaInicial = Number.isInteger(eParam) && eParam >= 1 && eParam <= 7 ? eParam : 1;
   return { idioma, escenaInicial };
 }
 
@@ -528,6 +530,12 @@ async function iniciarLeccion() {
       if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
     } else if (escenaId === 5) {
       escenaInstancia = crearEscena5(ctx);
+      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
+    } else if (escenaId === 6) {
+      escenaInstancia = crearEscena6(ctx);
+      if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
+    } else if (escenaId === 7) {
+      escenaInstancia = crearEscena7(ctx);
       if (soporte3D) soporte3D.establecerEscena(escenaInstancia);
     } else {
       escenaInstancia = montarPlaceholder(escenaId);

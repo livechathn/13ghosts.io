@@ -23,13 +23,22 @@ function clavesPlanas(obj, prefijo = '') {
   const res = [];
   for (const [k, v] of Object.entries(obj).sort(([a], [b]) => a.localeCompare(b))) {
     const ruta = prefijo ? `${prefijo}.${k}` : k;
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
+    if (Array.isArray(v)) {
+      v.forEach((item, idx) => {
+        if (item && typeof item === 'object') res.push(...clavesPlanas(item, `${ruta}[${idx}]`));
+        else res.push(`${ruta}[${idx}]`);
+      });
+    } else if (v && typeof v === 'object') {
       res.push(...clavesPlanas(v, ruta));
     } else {
       res.push(ruta);
     }
   }
   return res;
+}
+
+function leerRuta(obj, ruta) {
+  return ruta.replace(/\[(\d+)\]/g, '.$1').split('.').reduce((acc, k) => acc[k], obj);
 }
 
 test('ES y EN en textos.js tienen exactamente las mismas claves y ningún valor vacío', () => {
@@ -40,7 +49,7 @@ test('ES y EN en textos.js tienen exactamente las mismas claves y ningún valor 
 
   for (const idioma of ['es', 'en']) {
     for (const ruta of esKeys) {
-      const val = ruta.split('.').reduce((acc, k) => acc[k], TEXTOS[idioma]);
+      const val = leerRuta(TEXTOS[idioma], ruta);
       assert.equal(typeof val, 'string', `${idioma}.${ruta} debe ser string`);
       assert.ok(val.trim().length > 0, `${idioma}.${ruta} no puede estar vacío`);
     }
@@ -72,10 +81,19 @@ test('todos los módulos de hashcash pasan node --check, resuelven imports y no 
       assert.equal(/\sstyle\s*=\s*["']/i.test(txt), false, `${rel} no debe usar style inline`);
     }
 
-    // Ninguna URL externa salvo canonical de 13ghosts.io
+    // Ninguna URL externa salvo canonical de 13ghosts.io y fuentes primarias verificadas en escena7.js
+    const fuentesPermitidas = new Set([
+      'https://bitcoin.org/bitcoin.pdf',
+      'http://www.hashcash.org/',
+      'https://www.rfc-editor.org/rfc/rfc7208',
+      'https://www.rfc-editor.org/rfc/rfc6376',
+      'https://www.rfc-editor.org/rfc/rfc9989',
+      'https://www.rfc-editor.org/rfc/rfc7489',
+    ]);
     for (const m of txt.matchAll(/https?:\/\/[^\s"'<>)]+/gi)) {
       const u = m[0];
-      assert.ok(u.startsWith('https://13ghosts.io/'), `URL externa no permitida en ${rel}: ${u}`);
+      const permitida = u.startsWith('https://13ghosts.io/') || (rel === 'escenas/escena7.js' && fuentesPermitidas.has(u));
+      assert.ok(permitida, `URL externa no permitida en ${rel}: ${u}`);
     }
   }
 });
