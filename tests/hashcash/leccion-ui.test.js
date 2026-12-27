@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { TEXTOS } from '../../docs/academy/math/cryptography/hashcash/textos.js';
+import { calcularEncuadreLibre } from '../../docs/academy/math/cryptography/hashcash/motor.js';
 
 const DIR = path.resolve('docs/academy/math/cryptography/hashcash');
 const RAMA_DIR = path.resolve('docs/academy/math/cryptography');
@@ -100,4 +101,27 @@ test('motor.js e index.html cumplen requisitos de WebGL perdido, reduced-motion,
   assert.match(ramaHtml, /href="\.\.\/\.\.\/"/, 'Portada de Cryptography debe volver a Academy');
   assert.match(ramaHtml, /href="\.\/hashcash\/"/, 'Portada de Cryptography debe enlazar a Hashcash');
   assert.equal(/próximamente|coming soon/i.test(ramaHtml), false, 'Sin anunciar lecciones futuras');
+});
+
+test('calcularEncuadreLibre mantiene la matriz 3D dentro del espacio libre en 1440x900, 1280x640 y 390x844', () => {
+  const casos = [
+    { nombre: '1440x900', anchoPx: 1440, altoPx: 900, topPx: 108, bottomPx: 620, anchoObj: 16.4, altoObj: 11.3 },
+    { nombre: '1280x640', anchoPx: 1280, altoPx: 640, topPx: 104, bottomPx: 390, anchoObj: 16.4, altoObj: 11.3 },
+    { nombre: '390x844', anchoPx: 390, altoPx: 844, topPx: 148, bottomPx: 540, anchoObj: 10.3, altoObj: 18.0 },
+  ];
+  for (const c of casos) {
+    const enc = calcularEncuadreLibre({ ...c, fovGrados: 42 });
+    const tanHalfV = Math.tan((42 * Math.PI) / 360);
+    const halfWorldY = enc.dist * tanHalfV;
+    const halfWorldX = halfWorldY * (c.anchoPx / c.altoPx);
+
+    const yTopMundo = enc.yMundo + c.altoObj * 0.5;
+    const yBotMundo = enc.yMundo - c.altoObj * 0.5;
+    const pxTop = ((1 - yTopMundo / halfWorldY) * 0.5) * c.altoPx;
+    const pxBot = ((1 - yBotMundo / halfWorldY) * 0.5) * c.altoPx;
+
+    assert.ok(pxTop >= c.topPx - 0.5, `${c.nombre}: top ${pxTop.toFixed(1)} pisa zona superior ${c.topPx}`);
+    assert.ok(pxBot <= c.bottomPx + 0.5, `${c.nombre}: bottom ${pxBot.toFixed(1)} pisa panel inferior ${c.bottomPx}`);
+    assert.ok(c.anchoObj * 0.5 <= halfWorldX, `${c.nombre}: desborde horizontal en 3D`);
+  }
 });

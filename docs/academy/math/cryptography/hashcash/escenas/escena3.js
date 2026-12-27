@@ -1,11 +1,13 @@
 /**
- * Escena 3: «Acuña tu sello» (el corazón de la lección).
- * - Matriz curva 3D de 160 bits reales (SHA-1) con InstancedMesh + shader de glifos 0/1.
- * - Marco luminoso 3D que encierra exactamente los primeros N bits objetivo (4..20).
- * - Acuñación real en Web Worker (con respaldo automático por tandas) y cancelación inmediata.
- * - Desglose interactivo de los 7 campos del sello + botón Verificar (1 hash) con comparación
- *   lado a lado de los dos tiempos reales medidos en el equipo de la persona.
- * - Respaldo plano 100% funcional si falta WebGL o se pierde el contexto.
+ * Escena 3: «Acuña tu sello» (corazón de la lección).
+ * - Empieza en 18 bits (para sentir el trabajo real) y ofrece «Un intento» (paso a paso)
+ *   antes o junto a «Que busque sola» (Web Worker con respaldo por tandas).
+ * - Matriz 3D adaptable: 16×10 en horizontal y 10×16 en vertical (390px) para que el marco
+ *   de ceros quepa entero (hasta 2 filas) sin perder ningún bit ni desbordar.
+ * - Récord de ceros marcado en la fila con barra luminosa y pulso al batirse.
+ * - Encuadre exacto en el espacio libre real entre telemetría superior y panel inferior.
+ * - Verificación medida con miles de repeticiones reales en Worker (µs, promedio de N repeticiones).
+ * - Panel minimalista: una sola cosa por fase (listo → minando → acuñado → verificado).
  */
 
 import { sha1Bytes, bytesAHex, bytesABits, cerosInicialesBytes } from '../nucleo/sha1.js';
@@ -17,23 +19,27 @@ import {
   minarTanda,
   limpiarRecurso,
 } from '../nucleo/sello.js';
-import { TEXTOS, plantilla, formatearNumero, formatearMs } from '../textos.js';
+import { TEXTOS, plantilla, formatearNumero, formatearMs, formatearUs } from '../textos.js';
 
-const COLS = 16;
-const FILAS = 10;
-const TOTAL_BITS = COLS * FILAS; // 160 bits exactos de SHA-1
+const TOTAL_BITS = 160;
 const WORKER_URL = new URL('../trabajador.js', import.meta.url);
 const ORDEN_CAMPOS = ['ver', 'bits', 'fecha', 'recurso', 'ext', 'azar', 'contador'];
 
 export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, esWebglActivo }) {
-  let bitsObj = 14;
+  let bitsObj = 18;
   let recurso = 'k@ejemplo.test';
-  let fase = 'listo'; // 'listo' | 'minando' | 'cancelado' | 'acunado' | 'verificado'
+  let mostrarRecurso = false;
+
+  // Fases: 'listo' | 'paso' | 'minando' | 'cancelado' | 'acunado' | 'verificando' | 'verificado'
+  let fase = 'listo';
+  let prefijoSesion = '';
   let intentos = 0;
   let msAcunar = 0;
-  let msVerificar = null;
+  let usVerificar = null;
+  let repsVerificar = 0;
   let mejorCeros = 0;
   let selloActual = '';
+  let ultimoContador = 'AA';
   let hexActual = '';
   let cerosActuales = 0;
   let bitsArray = new Uint8Array(TOTAL_BITS);
@@ -43,13 +49,20 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   let trabajoId = 0;
   let worker = null;
   let timerTanda = 0;
-  let pulsoVerif = 0; // 0..1 para la onda instantánea al pulsar Verificar
-  let pulsoAcierto = 0; // 0..1 al acertar el sello
+  let pulsoVerif = 0;
+  let pulsoAcierto = 0;
+  let pulsoRecord = 0;
   let destruida = false;
 
-  // --- Construcción de la escena 3D en Three.js ---
+  // Disposición dinámica: 16×10 en horizontal, 10×16 en vertical
+  let cols = 16;
+  let filas = 10;
+  const pasoX = 1.02;
+  const pasoY = 1.12;
+
   let mesh3D = null;
   let marco3D = null;
+  let record3D = null;
   let anilloFondo = null;
   let attrBit = null;
   let attrEstado = null;
@@ -58,39 +71,57 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   let matBit = null;
   let geomMarco = null;
   let matMarco = null;
+  let geomRecord = null;
+  let matRecord = null;
   let geomAnillo = null;
   let matAnillo = null;
 
-  const pasoX = 1.02;
-  const pasoY = 1.12;
-  const anchoMatriz = (COLS - 1) * pasoX;
-  const altoMatriz = (FILAS - 1) * pasoY;
+  function dimensionesMatriz() {
+    return {
+      ancho: (cols - 1) * pasoX + 1.1,
+      alto: (filas - 1) * pasoY + 1.25,
+    };
+  }
 
   function posCelda(idx) {
-    const col = idx % COLS;
-    const fila = Math.floor(idx / COLS);
-    const x = (col - (COLS - 1) / 2) * pasoX;
-    const y = ((FILAS - 1) / 2 - fila) * pasoY;
-    // Curvatura cilíndrica sutil para darle volumen real sin deformar los glifos
-    const curv = -0.022 * x * x;
+    const col = idx % cols;
+    const fila = Math.floor(idx / cols);
+    const x = (col - (cols - 1) / 2) * pasoX;
+    const y = ((filas - 1) / 2 - fila) * pasoY;
+    const curv = -0.018 * x * x;
     return { x, y, z: curv };
+  }
+
+  function recolocarInstancias3D() {
+    if (!soporte3D || !mesh3D) return;
+    const dummy = new soporte3D.THREE.Object3D();
+    for (let i = 0; i < TOTAL_BITS; i++) {
+      const { x, y, z } = posCelda(i);
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, -x * 0.028, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      mesh3D.setMatrixAt(i, dummy.matrix);
+    }
+    mesh3D.instanceMatrix.needsUpdate = true;
+    actualizarMarcoObjetivo3D();
+    actualizarBarraRecord3D();
   }
 
   function actualizarMarcoObjetivo3D() {
     if (!soporte3D || !marco3D) return;
     const pts = [];
-    // Trazar segmentos luminosos alrededor de cada celda dentro del rango 0..bitsObj-1
-    const hw = pasoX * 0.46;
-    const hh = pasoY * 0.46;
+    const hw = pasoX * 0.47;
+    const hh = pasoY * 0.47;
     for (let i = 0; i < bitsObj; i++) {
       const { x, y, z } = posCelda(i);
-      const col = i % COLS;
-      const fila = Math.floor(i / COLS);
-      const zf = z + 0.14;
-      const hayArr = fila > 0 && (i - COLS) < bitsObj;
-      const hayAbj = (i + COLS) < bitsObj;
+      const col = i % cols;
+      const fila = Math.floor(i / cols);
+      const zf = z + 0.16;
+      const hayArr = fila > 0 && (i - cols) < bitsObj;
+      const hayAbj = (i + cols) < bitsObj;
       const hayIzq = col > 0;
-      const hayDer = col < COLS - 1 && (i + 1) < bitsObj;
+      const hayDer = col < cols - 1 && (i + 1) < bitsObj;
       if (!hayArr) pts.push(x - hw, y + hh, zf, x + hw, y + hh, zf);
       if (!hayAbj) pts.push(x - hw, y - hh, zf, x + hw, y - hh, zf);
       if (!hayIzq) pts.push(x - hw, y - hh, zf, x - hw, y + hh, zf);
@@ -101,6 +132,26 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     marco3D.geometry.dispose();
     marco3D.geometry = nuevo;
     geomMarco = nuevo;
+  }
+
+  /** Subraya con segmentos brillantes las celdas hasta el récord actual de ceros en la fila. */
+  function actualizarBarraRecord3D() {
+    if (!soporte3D || !record3D) return;
+    const pts = [];
+    const hasta = Math.min(bitsObj, mejorCeros);
+    const hw = pasoX * 0.42;
+    const yOff = -pasoY * 0.44;
+    for (let i = 0; i < hasta; i++) {
+      const { x, y, z } = posCelda(i);
+      const zf = z + 0.24;
+      pts.push(x - hw, y + yOff, zf, x + hw, y + yOff, zf);
+      pts.push(x - hw, y + yOff - 0.06, zf, x + hw, y + yOff - 0.06, zf);
+    }
+    const nuevo = new soporte3D.THREE.BufferGeometry();
+    nuevo.setAttribute('position', new soporte3D.THREE.Float32BufferAttribute(pts, 3));
+    record3D.geometry.dispose();
+    record3D.geometry = nuevo;
+    geomRecord = nuevo;
   }
 
   if (soporte3D) {
@@ -125,6 +176,7 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         uAtlas: { value: atlas },
         uPulsoVerif: { value: 0 },
         uPulsoAcierto: { value: 0 },
+        uPulsoRecord: { value: 0 },
       },
       vertexShader: `
         attribute float aBit;
@@ -132,18 +184,21 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         attribute float aIdx;
         uniform float uPulsoVerif;
         uniform float uPulsoAcierto;
+        uniform float uPulsoRecord;
         varying vec2 vUv;
         varying float vEstado;
         varying float vOnda;
         void main() {
           vUv = vec2(uv.x * 0.5 + aBit * 0.5, uv.y);
           vEstado = aEstado;
-          // Onda de verificación (1 hash) barriendo los 160 bits de izquierda a derecha
           float frente = uPulsoVerif * 1.25 - 0.1;
           vOnda = uPulsoVerif > 0.001 ? exp(-pow((aIdx - frente) * 14.0, 2.0)) : 0.0;
           vec3 p = position;
-          float elev = (aEstado > 1.5 ? 0.55 : (aEstado > 0.5 ? 0.16 : 0.0)) + vOnda * 0.45;
-          if (aEstado > 1.5) elev += uPulsoAcierto * 0.42;
+          float elev = 0.0;
+          if (aEstado > 2.5) elev = 0.62 + uPulsoAcierto * 0.42;
+          else if (aEstado > 1.5) elev = 0.34 + uPulsoRecord * 0.38;
+          else if (aEstado > 0.5) elev = 0.14;
+          elev += vOnda * 0.45;
           vec4 mundo = instanceMatrix * vec4(p, 1.0);
           mundo.z += elev;
           gl_Position = projectionMatrix * modelViewMatrix * mundo;
@@ -152,24 +207,28 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       fragmentShader: `
         uniform sampler2D uAtlas;
         uniform float uPulsoAcierto;
+        uniform float uPulsoRecord;
         varying vec2 vUv;
         varying float vEstado;
         varying float vOnda;
         void main() {
           float a = texture2D(uAtlas, vUv).a;
           if (a < 0.06) discard;
-          // Estados: 0 = resto del hash, 1 = objetivo sin 0 (ámbar), 2 = cero fijado (esmeralda)
-          vec3 colResto = vec3(0.46, 0.52, 0.58);
+          // 0 = resto, 1 = objetivo sin 0 (ámbar), 2 = zona alcanzada por récord o cero actual, 3 = cero fijado al acertar
+          vec3 colResto = vec3(0.44, 0.50, 0.56);
           vec3 colAmbar = vec3(0.96, 0.67, 0.24);
-          vec3 colVerde = vec3(0.24, 0.86, 0.52);
+          vec3 colVerde = vec3(0.24, 0.88, 0.54);
           vec3 col = colResto;
-          float alfa = 0.58;
-          if (vEstado > 1.5) {
-            col = mix(colVerde, vec3(0.84, 1.0, 0.90), uPulsoAcierto * 0.65);
-            alfa = 0.98;
+          float alfa = 0.55;
+          if (vEstado > 2.5) {
+            col = mix(colVerde, vec3(0.86, 1.0, 0.92), uPulsoAcierto * 0.7);
+            alfa = 0.99;
+          } else if (vEstado > 1.5) {
+            col = mix(colVerde, vec3(0.98, 0.96, 0.68), uPulsoRecord * 0.65);
+            alfa = 0.96;
           } else if (vEstado > 0.5) {
             col = colAmbar;
-            alfa = 0.92;
+            alfa = 0.90;
           }
           col = mix(col, vec3(0.55, 0.96, 1.0), vOnda * 0.85);
           alfa = min(1.0, alfa + vOnda * 0.35);
@@ -179,85 +238,80 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     });
 
     mesh3D = new THREE.InstancedMesh(geomBit, matBit, TOTAL_BITS);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < TOTAL_BITS; i++) {
-      const { x, y, z } = posCelda(i);
-      dummy.position.set(x, y, z);
-      dummy.rotation.set(0, -x * 0.032, 0);
-      dummy.scale.setScalar(1);
-      dummy.updateMatrix();
-      mesh3D.setMatrixAt(i, dummy.matrix);
-    }
-    mesh3D.instanceMatrix.needsUpdate = true;
     grupoLocal.add(mesh3D);
 
     geomMarco = new THREE.BufferGeometry();
     matMarco = new THREE.LineBasicMaterial({ color: 0x3cc878, transparent: true, opacity: 0.85 });
     marco3D = new THREE.LineSegments(geomMarco, matMarco);
     grupoLocal.add(marco3D);
-    actualizarMarcoObjetivo3D();
 
-    // Anillo sutil detrás de la matriz que gira al minar
-    geomAnillo = new THREE.RingGeometry(8.9, 9.02, 72);
+    geomRecord = new THREE.BufferGeometry();
+    matRecord = new THREE.LineBasicMaterial({ color: 0x7ff0b1, transparent: true, opacity: 0.95 });
+    record3D = new THREE.LineSegments(geomRecord, matRecord);
+    grupoLocal.add(record3D);
+
+    geomAnillo = new THREE.RingGeometry(8.6, 8.72, 72);
     matAnillo = new THREE.MeshBasicMaterial({
       color: 0x3cc878,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.12,
       side: THREE.DoubleSide,
     });
     anilloFondo = new THREE.Mesh(geomAnillo, matAnillo);
-    anilloFondo.position.set(0, 0, -2.6);
+    anilloFondo.position.set(0, 0, -2.8);
     grupoLocal.add(anilloFondo);
+
+    recolocarInstancias3D();
   }
 
   function actualizarBits3D() {
     if (!attrBit || !attrEstado) return;
+    const acierto = fase === 'acunado' || fase === 'verificando' || fase === 'verificado';
     for (let i = 0; i < TOTAL_BITS; i++) {
-      const bit = bitsArray[i] ? 1 : 0;
-      attrBit.array[i] = bit;
+      attrBit.array[i] = bitsArray[i] ? 1 : 0;
       if (i < bitsObj) {
-        // Si es parte de la racha inicial de ceros, esmeralda; si falla, ámbar
-        attrEstado.array[i] = i < cerosActuales ? 2 : 1;
+        if (acierto && i < cerosActuales) attrEstado.array[i] = 3;
+        else if (i < cerosActuales) attrEstado.array[i] = 2;
+        else attrEstado.array[i] = 1;
       } else {
         attrEstado.array[i] = 0;
       }
     }
     attrBit.needsUpdate = true;
     attrEstado.needsUpdate = true;
+    actualizarBarraRecord3D();
+
     if (matMarco) {
-      const cumplido = cerosActuales >= bitsObj && (fase === 'acunado' || fase === 'verificado');
-      matMarco.color.setHex(cumplido ? 0x5df2a1 : fase === 'minando' ? 0xf5ab3d : 0x3cc878);
-      matMarco.opacity = cumplido ? 0.95 : 0.72;
+      matMarco.color.setHex(acierto ? 0x5df2a1 : fase === 'minando' ? 0xf5ab3d : 0x3cc878);
+      matMarco.opacity = acierto ? 0.96 : 0.72;
     }
     if (soporte3D) soporte3D.pedirCuadro();
   }
 
-  // --- Respaldo plano (sin WebGL o contexto perdido) ---
+  // --- Respaldo plano (sin WebGL) ---
   let celdasRespaldo = [];
+  let gridRespaldo = null;
   let notaRespaldo = null;
 
   function construirRespaldoPlano() {
     respaldoEl.replaceChildren();
     const wrap = document.createElement('div');
     wrap.className = 'respaldo-bits-wrap';
-
     notaRespaldo = document.createElement('p');
     notaRespaldo.className = 'respaldo-nota';
-
-    const grid = document.createElement('div');
-    grid.className = 'respaldo-grid';
-    grid.setAttribute('aria-hidden', 'true');
+    gridRespaldo = document.createElement('div');
+    gridRespaldo.className = 'respaldo-grid';
+    gridRespaldo.setAttribute('aria-hidden', 'true');
 
     celdasRespaldo = [];
     for (let i = 0; i < TOTAL_BITS; i++) {
       const sp = document.createElement('span');
       sp.className = 'rbit';
       sp.textContent = '0';
-      grid.appendChild(sp);
+      gridRespaldo.appendChild(sp);
       celdasRespaldo.push(sp);
     }
-
-    wrap.append(notaRespaldo, grid);
+    wrap.append(notaRespaldo, gridRespaldo);
     respaldoEl.appendChild(wrap);
   }
 
@@ -265,47 +319,48 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     if (!celdasRespaldo.length) construirRespaldoPlano();
     const t = TEXTOS[obtenerIdioma()].e3;
     if (notaRespaldo) notaRespaldo.textContent = t.respaldoNota;
+    if (gridRespaldo) {
+      gridRespaldo.classList.toggle('vertical', cols === 10);
+    }
     for (let i = 0; i < TOTAL_BITS; i++) {
       const sp = celdasRespaldo[i];
       sp.textContent = bitsArray[i] ? '1' : '0';
       if (i < bitsObj) {
-        sp.className = i < cerosActuales ? 'rbit cero' : 'rbit obj';
+        sp.className = i < cerosActuales ? 'rbit cero' : i < mejorCeros ? 'rbit obj record' : 'rbit obj';
       } else {
         sp.className = 'rbit';
       }
     }
   }
 
-  // --- Construcción del panel de la Escena 3 (compacto, sin scroll) ---
+  // --- DOM: franja superior de telemetría + panel inferior liviano por fase ---
   panelEl.replaceChildren();
 
   const telemetria = document.createElement('div');
   telemetria.className = 'e3-telemetria';
+  telemetria.dataset.zona = 'superior';
   telemetria.setAttribute('aria-live', 'polite');
 
-  const metIntentos = document.createElement('div');
-  metIntentos.className = 'met-item';
-  const metIntentosLab = document.createElement('span');
-  metIntentosLab.className = 'met-lab';
-  const metIntentosVal = document.createElement('strong');
-  metIntentosVal.className = 'met-val';
-  metIntentos.append(metIntentosLab, metIntentosVal);
-
-  const metVel = document.createElement('div');
-  metVel.className = 'met-item';
-  const metVelLab = document.createElement('span');
-  metVelLab.className = 'met-lab';
-  const metVelVal = document.createElement('strong');
-  metVelVal.className = 'met-val';
-  metVel.append(metVelLab, metVelVal);
-
+  function crearMetrica() {
+    const d = document.createElement('div');
+    d.className = 'met-item';
+    const lab = document.createElement('span');
+    lab.className = 'met-lab';
+    const val = document.createElement('strong');
+    val.className = 'met-val';
+    d.append(lab, val);
+    return { d, lab, val };
+  }
+  const mInt = crearMetrica();
+  const mRec = crearMetrica();
+  const mVel = crearMetrica();
   const metHex = document.createElement('code');
   metHex.className = 'met-hex';
-
-  telemetria.append(metIntentos, metVel, metHex);
+  telemetria.append(mInt.d, mRec.d, mVel.d, metHex);
 
   const panel = document.createElement('section');
   panel.className = 'e3-panel';
+  panel.dataset.zona = 'inferior';
   panel.setAttribute('aria-labelledby', 'e3-titulo');
 
   const cab = document.createElement('div');
@@ -318,12 +373,10 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   frase.className = 'e3-frase';
   cab.append(kicker, titulo, frase);
 
-  // Fila de controles: selector de bits + destinatario + acción principal
-  const controles = document.createElement('div');
-  controles.className = 'e3-controles';
+  // Bloque A: configuración (solo antes de acertar, oculto mientras mina y tras acertar)
+  const zonaConfig = document.createElement('div');
+  zonaConfig.className = 'e3-config';
 
-  const bloqueBits = document.createElement('div');
-  bloqueBits.className = 'e3-bits';
   const bitsTop = document.createElement('div');
   bitsTop.className = 'e3-bits-top';
   const bitsLabel = document.createElement('label');
@@ -332,8 +385,13 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   bitsOut.className = 'e3-bits-val';
   const bitsProm = document.createElement('span');
   bitsProm.className = 'e3-prom';
-  bitsTop.append(bitsLabel, bitsOut, bitsProm);
+  const btnToggleRec = document.createElement('button');
+  btnToggleRec.type = 'button';
+  btnToggleRec.className = 'btn-enlace';
+  bitsTop.append(bitsLabel, bitsOut, bitsProm, btnToggleRec);
 
+  const bitsFila = document.createElement('div');
+  bitsFila.className = 'e3-bits-fila';
   const rango = document.createElement('input');
   rango.id = 'e3-rango';
   rango.type = 'range';
@@ -345,7 +403,7 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   const presets = document.createElement('div');
   presets.className = 'e3-presets';
   const botonesPreset = [];
-  for (const b of [4, 8, 12, 16, 20]) {
+  for (const b of [4, 12, 16, 18, 20]) {
     const bp = document.createElement('button');
     bp.type = 'button';
     bp.className = 'chip-preset';
@@ -355,13 +413,11 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     presets.appendChild(bp);
     botonesPreset.push(bp);
   }
-  const bitsFila = document.createElement('div');
-  bitsFila.className = 'e3-bits-fila';
   bitsFila.append(rango, presets);
-  bloqueBits.append(bitsTop, bitsFila);
 
   const bloqueRecurso = document.createElement('div');
   bloqueRecurso.className = 'e3-recurso';
+  bloqueRecurso.hidden = true;
   const recLabel = document.createElement('label');
   recLabel.htmlFor = 'e3-recurso-in';
   const recInput = document.createElement('input');
@@ -373,41 +429,60 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   recInput.autocomplete = 'off';
   bloqueRecurso.append(recLabel, recInput);
 
-  const acciones = document.createElement('div');
-  acciones.className = 'e3-acciones';
-  const btnAcunar = document.createElement('button');
-  btnAcunar.type = 'button';
-  btnAcunar.className = 'btn primario';
+  const filaAccionesConfig = document.createElement('div');
+  filaAccionesConfig.className = 'e3-acciones';
+  const btnPaso = document.createElement('button');
+  btnPaso.type = 'button';
+  btnPaso.className = 'btn';
+  const btnBuscar = document.createElement('button');
+  btnBuscar.type = 'button';
+  btnBuscar.className = 'btn primario';
+  filaAccionesConfig.append(btnPaso, btnBuscar);
+
+  zonaConfig.append(bitsTop, bitsFila, bloqueRecurso, filaAccionesConfig);
+
+  // Bloque B: buscando (mínimo: solo estado + Cancelar para dejar mirar la matriz)
+  const zonaBuscando = document.createElement('div');
+  zonaBuscando.className = 'e3-buscando';
+  zonaBuscando.hidden = true;
+  const estadoBuscando = document.createElement('p');
+  estadoBuscando.className = 'e3-estado minando';
   const btnCancelar = document.createElement('button');
   btnCancelar.type = 'button';
   btnCancelar.className = 'btn peligro';
-  btnCancelar.hidden = true;
-  const btnVerificar = document.createElement('button');
-  btnVerificar.type = 'button';
-  btnVerificar.className = 'btn acento';
-  btnVerificar.hidden = true;
-  acciones.append(btnAcunar, btnCancelar, btnVerificar);
+  zonaBuscando.append(estadoBuscando, btnCancelar);
 
-  controles.append(bloqueBits, bloqueRecurso, acciones);
-
-  // Banda de estado + desglose del sello + comparación lado a lado
+  // Estado general (para listo / paso / cancelado / acuñado / verificado)
   const estadoEl = document.createElement('p');
   estadoEl.className = 'e3-estado';
   estadoEl.setAttribute('role', 'status');
   estadoEl.setAttribute('aria-live', 'polite');
 
-  const selloZona = document.createElement('div');
-  selloZona.className = 'e3-sello-zona';
-  selloZona.hidden = true;
+  // Bloque C: sello acuñado (7 campos tocables + Verificar + Probar otro)
+  const zonaSello = document.createElement('div');
+  zonaSello.className = 'e3-sello-zona';
+  zonaSello.hidden = true;
   const selloTokens = document.createElement('div');
   selloTokens.className = 'e3-sello-tokens';
   const selloDesc = document.createElement('p');
   selloDesc.className = 'e3-sello-desc';
-  selloZona.append(selloTokens, selloDesc);
+  const accionesSello = document.createElement('div');
+  accionesSello.className = 'e3-acciones';
+  const btnVerificar = document.createElement('button');
+  btnVerificar.type = 'button';
+  btnVerificar.className = 'btn acento';
+  const btnOtroSello = document.createElement('button');
+  btnOtroSello.type = 'button';
+  btnOtroSello.className = 'btn';
+  accionesSello.append(btnVerificar, btnOtroSello);
+  zonaSello.append(selloTokens, selloDesc, accionesSello);
 
+  // Bloque D: tras verificar (los dos tiempos lado a lado + Probar otro)
+  const zonaVerif = document.createElement('div');
+  zonaVerif.className = 'e3-verif-zona';
+  zonaVerif.hidden = true;
   const comparador = document.createElement('div');
   comparador.className = 'e3-comparador';
-  comparador.hidden = true;
   const cmpCrear = document.createElement('div');
   cmpCrear.className = 'cmp-col crear';
   const cmpVerif = document.createElement('div');
@@ -415,27 +490,49 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
   const cmpRazon = document.createElement('div');
   cmpRazon.className = 'cmp-razon';
   comparador.append(cmpCrear, cmpVerif, cmpRazon);
+  const accionesVerif = document.createElement('div');
+  accionesVerif.className = 'e3-acciones';
+  const btnOtroVerif = document.createElement('button');
+  btnOtroVerif.type = 'button';
+  btnOtroVerif.className = 'btn primario';
+  accionesVerif.append(btnOtroVerif);
+  zonaVerif.append(comparador, accionesVerif);
 
-  panel.append(cab, controles, estadoEl, selloZona, comparador);
+  panel.append(cab, zonaConfig, zonaBuscando, estadoEl, zonaSello, zonaVerif);
   panelEl.append(telemetria, panel);
 
-  // --- Lógica de vista previa y actualización ---
-  function actualizarVistaPrevia() {
-    const prefijo = crearPrefijoSello({ bits: bitsObj, recurso, azar: 'Preview00000' });
-    const sello0 = prefijo + contadorBase64(0);
-    const digest = sha1Bytes(sello0);
+  // --- Lógica de sesión, paso a paso, worker y verificación medida ---
+  function nuevaSesion() {
+    recurso = limpiarRecurso(recInput.value);
+    recInput.value = recurso;
+    prefijoSesion = crearPrefijoSello({ bits: bitsObj, recurso });
+    intentos = 0;
+    msAcunar = 0;
+    usVerificar = null;
+    repsVerificar = 0;
+    mejorCeros = 0;
+    selloActual = '';
+    verificadoOk = false;
+    pulsoAcierto = 0;
+    pulsoVerif = 0;
+    pulsoRecord = 0;
+
+    // Mostrar hash real del intento inicial (0) como vista previa antes de empezar
+    ultimoContador = contadorBase64(0);
+    const digest = sha1Bytes(prefijoSesion + ultimoContador);
     bitsArray = bytesABits(digest);
     hexActual = bytesAHex(digest);
     cerosActuales = cerosInicialesBytes(digest);
-    selloActual = '';
-    intentos = 0;
-    msAcunar = 0;
-    msVerificar = null;
-    mejorCeros = cerosActuales;
+    mejorCeros = 0;
     fase = 'listo';
     actualizarBits3D();
     if (!esWebglActivo()) sincronizarRespaldo();
     pintarUI();
+    solicitarReencuadre();
+  }
+
+  function solicitarReencuadre() {
+    if (soporte3D) requestAnimationFrame(() => soporte3D.reencuadrar());
   }
 
   function fijarBits(n) {
@@ -443,7 +540,45 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     bitsObj = Math.max(4, Math.min(20, Math.trunc(n)));
     rango.value = String(bitsObj);
     actualizarMarcoObjetivo3D();
-    actualizarVistaPrevia();
+    nuevaSesion();
+  }
+
+  function darUnIntento() {
+    if (fase === 'minando' || fase === 'verificando') return;
+    if (!prefijoSesion || fase === 'acunado' || fase === 'verificado') {
+      nuevaSesion();
+    }
+    const t0 = performance.now();
+    const contador = contadorBase64(intentos);
+    const candidato = prefijoSesion + contador;
+    const digest = sha1Bytes(candidato);
+    const dt = performance.now() - t0;
+
+    intentos += 1;
+    msAcunar += Math.max(0.005, dt);
+    ultimoContador = contador;
+    bitsArray = bytesABits(digest);
+    hexActual = bytesAHex(digest);
+    cerosActuales = cerosInicialesBytes(digest);
+
+    if (cerosActuales > mejorCeros) {
+      mejorCeros = cerosActuales;
+      pulsoRecord = 1;
+    }
+
+    if (cerosActuales >= bitsObj) {
+      selloActual = candidato;
+      fase = 'acunado';
+      pulsoAcierto = 1;
+      campoActivo = 'contador';
+    } else {
+      fase = 'paso';
+    }
+
+    actualizarBits3D();
+    if (!esWebglActivo()) sincronizarRespaldo();
+    pintarUI();
+    solicitarReencuadre();
   }
 
   function cancelarMinado() {
@@ -460,6 +595,7 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       actualizarBits3D();
       if (!esWebglActivo()) sincronizarRespaldo();
       pintarUI();
+      solicitarReencuadre();
     }
   }
 
@@ -469,7 +605,6 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     try {
       worker = new Worker(WORKER_URL, { type: 'module' });
       worker.addEventListener('error', () => {
-        // Si el navegador rechaza module worker (p. ej. file://), caer a tandas sin error visible
         try { worker.terminate(); } catch { /* noop */ }
         worker = null;
       });
@@ -479,30 +614,29 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     }
   }
 
-  function iniciarMinado() {
-    cancelarMinado();
-    recurso = limpiarRecurso(recInput.value);
-    recInput.value = recurso;
+  function iniciarBusquedaAutomatica() {
+    if (fase === 'minando' || fase === 'verificando') return;
+    if (!prefijoSesion || fase === 'acunado' || fase === 'verificado') {
+      nuevaSesion();
+    }
     const id = ++trabajoId;
-    const prefijo = crearPrefijoSello({ bits: bitsObj, recurso });
-
+    const desdeBase = intentos;
+    const msPrevio = msAcunar;
     fase = 'minando';
-    intentos = 0;
-    msAcunar = 0;
-    msVerificar = null;
-    mejorCeros = 0;
-    selloActual = '';
-    verificadoOk = false;
     pulsoAcierto = 0;
     pulsoVerif = 0;
     pintarUI();
+    solicitarReencuadre();
     if (soporte3D) soporte3D.pedirCuadro();
 
     const alProgreso = (data) => {
       if (destruida || id !== trabajoId) return;
       intentos = data.intentos;
-      msAcunar = data.ms;
-      mejorCeros = Math.max(mejorCeros, data.mejorCeros || 0);
+      msAcunar = msPrevio + data.ms;
+      if ((data.mejorCeros || 0) > mejorCeros) {
+        mejorCeros = data.mejorCeros;
+        pulsoRecord = 1;
+      }
       if (data.muestra) {
         bitsArray = data.muestra.bits instanceof Uint8Array
           ? data.muestra.bits
@@ -518,11 +652,11 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     const alCompletar = (data) => {
       if (destruida || id !== trabajoId) return;
       intentos = data.intentos;
-      msAcunar = data.ms;
+      msAcunar = msPrevio + data.ms;
       selloActual = data.sello;
       hexActual = data.hex;
       cerosActuales = data.ceros;
-      mejorCeros = data.ceros;
+      mejorCeros = Math.max(mejorCeros, data.ceros);
       bitsArray = data.bits instanceof Uint8Array ? data.bits : Uint8Array.from(data.bits);
       fase = 'acunado';
       pulsoAcierto = 1;
@@ -530,7 +664,7 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       actualizarBits3D();
       if (!esWebglActivo()) sincronizarRespaldo();
       pintarUI();
-      if (soporte3D) soporte3D.pedirCuadro();
+      solicitarReencuadre();
     };
 
     const w = obtenerWorker();
@@ -547,23 +681,22 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         }
       };
       w.addEventListener('message', onMsg);
-      w.postMessage({ tipo: 'acunar', id, prefijo, bits: bitsObj });
+      w.postMessage({ tipo: 'acunar', id, prefijo: prefijoSesion, bits: bitsObj, desde: desdeBase });
 
-      // Cinturón de seguridad: si el worker no arranca en 250 ms (p. ej. CORS en file://), pasar a tandas
       setTimeout(() => {
         if (!respondio && !destruida && id === trabajoId && fase === 'minando') {
           w.removeEventListener('message', onMsg);
-          correrEnTandas(id, prefijo, alProgreso, alCompletar);
+          correrEnTandas(id, prefijoSesion, desdeBase, alProgreso, alCompletar);
         }
       }, 250);
     } else {
-      correrEnTandas(id, prefijo, alProgreso, alCompletar);
+      correrEnTandas(id, prefijoSesion, desdeBase, alProgreso, alCompletar);
     }
   }
 
-  function correrEnTandas(id, prefijo, alProgreso, alCompletar) {
-    let desde = 0;
-    let mejor = 0;
+  function correrEnTandas(id, prefijo, desdeInicial, alProgreso, alCompletar) {
+    let desde = desdeInicial;
+    let mejor = mejorCeros;
     const inicio = performance.now();
     const tam = bitsObj <= 12 ? 1024 : bitsObj <= 16 ? 3500 : 8000;
 
@@ -593,34 +726,85 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     paso();
   }
 
-  function ejecutarVerificacion() {
-    if (!selloActual) return;
+  function medirVerificacionLocal(id) {
+    const primera = verificarSello(selloActual, { recursoEsperado: recurso, bitsMinimos: bitsObj });
+    let reps = 0;
     const t0 = performance.now();
-    const res = verificarSello(selloActual, { recursoEsperado: recurso, bitsMinimos: bitsObj });
-    msVerificar = performance.now() - t0;
-    verificadoOk = res.valido;
-    if (res.bits) {
-      bitsArray = res.bits;
-      hexActual = res.hex;
-      cerosActuales = res.ceros;
+    let dt = 0;
+    while (reps < 2000 || (dt < 55 && reps < 30000)) {
+      for (let i = 0; i < 400; i++) {
+        verificarSello(selloActual, { recursoEsperado: recurso, bitsMinimos: bitsObj });
+      }
+      reps += 400;
+      dt = performance.now() - t0;
+    }
+    if (destruida || id !== trabajoId) return;
+    completarVerificacion({
+      valido: primera.valido,
+      ceros: primera.ceros,
+      hex: primera.hex,
+      bits: primera.bits,
+      repeticiones: reps,
+      usPorHash: (dt * 1000) / reps,
+    });
+  }
+
+  function completarVerificacion(d) {
+    verificadoOk = d.valido;
+    repsVerificar = d.repeticiones;
+    usVerificar = d.usPorHash;
+    if (d.bits) {
+      bitsArray = d.bits instanceof Uint8Array ? d.bits : Uint8Array.from(d.bits);
+      hexActual = d.hex;
+      cerosActuales = d.ceros;
     }
     fase = 'verificado';
     pulsoVerif = 0.01;
     actualizarBits3D();
     if (!esWebglActivo()) sincronizarRespaldo();
     pintarUI();
-    if (soporte3D) soporte3D.pedirCuadro();
+    solicitarReencuadre();
+  }
+
+  function ejecutarVerificacion() {
+    if (!selloActual || fase === 'verificando') return;
+    const id = ++trabajoId;
+    fase = 'verificando';
+    pintarUI();
+
+    const w = obtenerWorker();
+    if (w) {
+      let respondio = false;
+      const onMsg = (ev) => {
+        const d = ev.data || {};
+        if (d.id !== id || d.tipo !== 'verificadoMedido') return;
+        respondio = true;
+        w.removeEventListener('message', onMsg);
+        if (!destruida) completarVerificacion(d);
+      };
+      w.addEventListener('message', onMsg);
+      w.postMessage({
+        tipo: 'medirVerificar',
+        id,
+        sello: selloActual,
+        recursoEsperado: recurso,
+        bitsMinimos: bitsObj,
+      });
+      setTimeout(() => {
+        if (!respondio && !destruida && id === trabajoId && fase === 'verificando') {
+          w.removeEventListener('message', onMsg);
+          medirVerificacionLocal(id);
+        }
+      }, 300);
+    } else {
+      setTimeout(() => medirVerificacionLocal(id), 16);
+    }
   }
 
   function pintarDesgloseSello() {
-    const idioma = obtenerIdioma();
-    const t = TEXTOS[idioma].e3;
+    const t = TEXTOS[obtenerIdioma()].e3;
     const campos = parsearSello(selloActual);
-    if (!campos) {
-      selloZona.hidden = true;
-      return;
-    }
-    selloZona.hidden = false;
+    if (!campos) return;
     selloTokens.replaceChildren();
 
     const valores = {
@@ -663,74 +847,102 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
     const t = TEXTOS[idioma].e3;
     const esperado = Math.pow(2, bitsObj);
 
+    // Telemetría superior compacta
+    mInt.lab.textContent = t.metricaIntentos;
+    mInt.val.textContent = formatearNumero(intentos, idioma);
+    mRec.lab.textContent = t.metricaRecord;
+    mRec.val.textContent = `${Math.min(mejorCeros, bitsObj)}/${bitsObj}`;
+    mVel.lab.textContent = t.metricaVel;
+    const khs = msAcunar > 0 ? intentos / msAcunar : 0;
+    mVel.val.textContent = khs > 0 ? `${Math.round(khs).toLocaleString(idioma === 'en' ? 'en-US' : 'es-MX')} kH/s` : '—';
+
+    metHex.replaceChildren();
+    const cerosHex = Math.floor(cerosActuales / 4);
+    const spC = document.createElement('span');
+    spC.className = 'hex-ceros';
+    spC.textContent = hexActual.slice(0, cerosHex);
+    const spR = document.createElement('span');
+    spR.textContent = hexActual.slice(cerosHex);
+    metHex.append(spC, spR);
+
+    // Visibilidad estricta: una cosa a la vez según fase
+    const enConfig = fase === 'listo' || fase === 'paso' || fase === 'cancelado';
+    const enMinando = fase === 'minando';
+    const enSello = fase === 'acunado' || fase === 'verificando';
+    const enVerif = fase === 'verificado';
+
+    cab.hidden = enMinando;
     kicker.textContent = t.kicker;
     titulo.textContent = t.titulo;
     frase.textContent = plantilla(t.frase, { bits: bitsObj });
-    bitsLabel.textContent = t.dificultad;
-    bitsOut.textContent = plantilla(t.bitsUnidad, { bits: bitsObj });
-    bitsProm.textContent = plantilla(t.promedio, {
-      bits: bitsObj,
-      esperado: formatearNumero(esperado, idioma),
-    });
-    recLabel.textContent = t.recursoLabel;
-    recInput.placeholder = t.recursoPlaceholder;
+    frase.hidden = enSello || enVerif;
 
-    for (const bp of botonesPreset) {
-      const activo = Number(bp.dataset.bits) === bitsObj;
-      bp.setAttribute('aria-pressed', activo ? 'true' : 'false');
-      bp.disabled = fase === 'minando';
+    zonaConfig.hidden = !enConfig;
+    zonaBuscando.hidden = !enMinando;
+    zonaSello.hidden = !enSello;
+    zonaVerif.hidden = !enVerif;
+    estadoEl.hidden = enMinando;
+
+    if (enConfig) {
+      bitsLabel.textContent = t.dificultad;
+      bitsOut.textContent = plantilla(t.bitsUnidad, { bits: bitsObj });
+      bitsProm.textContent = plantilla(t.promedio, {
+        bits: bitsObj,
+        esperado: formatearNumero(esperado, idioma),
+      });
+      btnToggleRec.textContent = t.btnCambiarRecurso;
+      bloqueRecurso.hidden = !mostrarRecurso;
+      recLabel.textContent = t.recursoLabel;
+      recInput.placeholder = t.recursoPlaceholder;
+
+      for (const bp of botonesPreset) {
+        bp.setAttribute('aria-pressed', Number(bp.dataset.bits) === bitsObj ? 'true' : 'false');
+      }
+      btnPaso.textContent = t.btnPaso;
+      btnBuscar.textContent = t.btnBuscar;
     }
-    rango.disabled = fase === 'minando';
-    recInput.disabled = fase === 'minando';
 
-    btnAcunar.hidden = fase === 'minando';
-    btnAcunar.textContent = fase === 'acunado' || fase === 'verificado' ? t.btnOtro : t.btnAcunar;
-    btnCancelar.hidden = fase !== 'minando';
-    btnCancelar.textContent = t.btnCancelar;
-    btnVerificar.hidden = fase !== 'acunado' && fase !== 'verificado';
-    btnVerificar.textContent = t.btnVerificar;
-
-    metIntentosLab.textContent = t.metricaIntentos;
-    metIntentosVal.textContent = formatearNumero(intentos, idioma);
-    metVelLab.textContent = t.metricaVelocidad;
-    const khs = msAcunar > 0 ? intentos / msAcunar : 0;
-    metVelVal.textContent = khs > 0 ? `${Math.round(khs).toLocaleString(idioma === 'en' ? 'en-US' : 'es-MX')} kH/s` : '—';
-
-    // Resalta los dígitos hexadecimales iniciales en 0
-    metHex.replaceChildren();
-    const cerosHex = Math.floor(cerosActuales / 4);
-    const spCeros = document.createElement('span');
-    spCeros.className = 'hex-ceros';
-    spCeros.textContent = hexActual.slice(0, cerosHex);
-    const spResto = document.createElement('span');
-    spResto.textContent = hexActual.slice(cerosHex);
-    metHex.append(spCeros, spResto);
+    if (enMinando) {
+      estadoBuscando.textContent = plantilla(t.estadoMinando, { mejor: mejorCeros, bits: bitsObj });
+      btnCancelar.textContent = t.btnCancelar;
+    }
 
     estadoEl.className = 'e3-estado';
     if (fase === 'listo') {
-      estadoEl.textContent = plantilla(t.estadoListo, { bits: bitsObj });
-    } else if (fase === 'minando') {
-      estadoEl.classList.add('minando');
-      estadoEl.textContent = plantilla(t.estadoMinando, { mejor: mejorCeros, bits: bitsObj });
+      estadoEl.textContent = t.estadoListo;
+    } else if (fase === 'paso') {
+      estadoEl.textContent = plantilla(t.estadoPaso, {
+        intentos: formatearNumero(intentos, idioma),
+        contador: ultimoContador,
+        ceros: cerosActuales,
+        bits: bitsObj,
+        mejor: mejorCeros,
+      });
     } else if (fase === 'cancelado') {
-      estadoEl.textContent = plantilla(t.estadoCancelado, { intentos: formatearNumero(intentos, idioma) });
-    } else if (fase === 'acunado') {
+      estadoEl.textContent = plantilla(t.estadoCancelado, {
+        intentos: formatearNumero(intentos, idioma),
+        mejor: mejorCeros,
+        bits: bitsObj,
+      });
+    } else if (fase === 'acunado' || fase === 'verificando') {
       estadoEl.classList.add('ok');
-      estadoEl.textContent = plantilla(t.estadoAcunado, { ceros: cerosActuales });
-    } else if (fase === 'verificado') {
+      estadoEl.textContent = plantilla(t.estadoAcunado, {
+        intentos: formatearNumero(intentos, idioma),
+        ceros: cerosActuales,
+      });
+      pintarDesgloseSello();
+      btnVerificar.textContent = fase === 'verificando' ? t.btnVerificando : t.btnVerificar;
+      btnVerificar.disabled = fase === 'verificando';
+      btnOtroSello.textContent = t.btnOtro;
+    } else if (fase === 'verificado' && usVerificar !== null) {
       estadoEl.classList.add(verificadoOk ? 'ok' : 'mal');
       estadoEl.textContent = verificadoOk
         ? plantilla(t.estadoVerificadoOk, { ceros: cerosActuales })
         : t.estadoVerificadoMal;
-    }
 
-    pintarDesgloseSello();
-
-    if (fase === 'verificado' && msVerificar !== null) {
-      comparador.hidden = false;
       cmpCrear.replaceChildren();
       const l1 = document.createElement('span');
-      l1.textContent = `${t.metricaAcunar} (${formatearNumero(intentos, idioma)})`;
+      l1.textContent = plantilla(t.metricaAcunar, { intentos: formatearNumero(intentos, idioma) });
       const v1 = document.createElement('strong');
       v1.textContent = formatearMs(msAcunar, idioma);
       cmpCrear.append(l1, v1);
@@ -739,53 +951,68 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       const l2 = document.createElement('span');
       l2.textContent = t.metricaVerificar;
       const v2 = document.createElement('strong');
-      const bajoResolucion = msVerificar < 0.05;
-      v2.textContent = bajoResolucion ? t.menorQueResolucion : formatearMs(msVerificar, idioma);
-      cmpVerif.append(l2, v2);
+      v2.textContent = formatearUs(usVerificar, idioma);
+      const sub2 = document.createElement('small');
+      sub2.textContent = plantilla(t.metricaPromRep, { reps: formatearNumero(repsVerificar, idioma) });
+      cmpVerif.append(l2, v2, sub2);
 
-      const divisor = bajoResolucion ? 0.1 : msVerificar;
-      const veces = Math.max(1, Math.round(msAcunar / divisor));
-      cmpRazon.textContent = plantilla(
-        bajoResolucion ? t.metricaRazonMayor : t.metricaRazon,
-        { veces: formatearNumero(veces, idioma) },
-      );
-    } else {
-      comparador.hidden = true;
+      const usAcunar = msAcunar * 1000;
+      const veces = Math.max(1, Math.round(usAcunar / Math.max(0.01, usVerificar)));
+      cmpRazon.textContent = plantilla(t.metricaRazon, { veces: formatearNumero(veces, idioma) });
+      btnOtroVerif.textContent = t.btnOtro;
     }
   }
 
   rango.addEventListener('input', () => fijarBits(Number(rango.value)));
+  btnToggleRec.addEventListener('click', () => {
+    mostrarRecurso = !mostrarRecurso;
+    pintarUI();
+    solicitarReencuadre();
+  });
   recInput.addEventListener('change', () => {
     recurso = limpiarRecurso(recInput.value);
     recInput.value = recurso;
-    if (fase === 'listo') actualizarVistaPrevia();
+    if (fase === 'listo') nuevaSesion();
   });
-  btnAcunar.addEventListener('click', iniciarMinado);
+  btnPaso.addEventListener('click', darUnIntento);
+  btnBuscar.addEventListener('click', iniciarBusquedaAutomatica);
   btnCancelar.addEventListener('click', cancelarMinado);
   btnVerificar.addEventListener('click', ejecutarVerificacion);
+  btnOtroSello.addEventListener('click', nuevaSesion);
+  btnOtroVerif.addEventListener('click', nuevaSesion);
 
   construirRespaldoPlano();
-  actualizarVistaPrevia();
+  nuevaSesion();
 
   return {
-    redimensionar(w, h, camera) {
+    redimensionar(caja, camera, calcularEncuadreLibre) {
+      const esVertical = caja.anchoPx < 640 || caja.altoPx > caja.anchoPx * 1.15;
+      const nuevasCols = esVertical ? 10 : 16;
+      const nuevasFilas = esVertical ? 16 : 10;
+      if (nuevasCols !== cols) {
+        cols = nuevasCols;
+        filas = nuevasFilas;
+        recolocarInstancias3D();
+        if (!esWebglActivo()) sincronizarRespaldo();
+      }
+
       if (!grupoLocal || !camera) return;
-      const aspecto = w / Math.max(1, h);
-      const fovRad = (camera.fov * Math.PI) / 180;
-      const tanHalfV = Math.tan(fovRad / 2);
-      const tanHalfH = tanHalfV * aspecto;
+      const { ancho, alto } = dimensionesMatriz();
+      const enc = calcularEncuadreLibre({
+        anchoPx: caja.anchoPx,
+        altoPx: caja.altoPx,
+        topPx: caja.topPx,
+        bottomPx: caja.bottomPx,
+        anchoObj: ancho,
+        altoObj: alto,
+        fovGrados: camera.fov,
+        rellenoX: esVertical ? 0.90 : 0.86,
+        rellenoY: 0.84,
+      });
 
-      // Encuadra la matriz completa dejando espacio arriba (HUD) y abajo (panel)
-      const margenAncho = w < 640 ? 1.12 : 1.24;
-      const margenAlto = w < 640 ? 2.25 : 1.95;
-      const distX = (anchoMatriz * 0.5 * margenAncho) / Math.max(0.25, tanHalfH);
-      const distY = (altoMatriz * 0.5 * margenAlto) / Math.max(0.25, tanHalfV);
-      const dist = Math.max(distX, distY, 15.5);
-
-      camera.position.set(0, w < 640 ? -1.4 : -1.25, dist);
-      camera.lookAt(0, w < 640 ? -1.4 : -1.25, 0);
-      // Desplaza el grupo ligeramente hacia arriba para despejar el panel inferior
-      grupoLocal.position.set(0, w < 640 ? 1.8 : 1.35, 0);
+      camera.position.set(0, 0, enc.dist);
+      camera.lookAt(0, 0, 0);
+      grupoLocal.position.set(0, enc.yMundo, 0);
     },
     actualizar(dt, tAcum, reducido) {
       if (!grupoLocal) return;
@@ -793,20 +1020,24 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         pulsoVerif = Math.min(1, pulsoVerif + dt * 3.1);
         if (pulsoVerif >= 1) pulsoVerif = 0;
       }
-      if (pulsoAcierto > 0) {
-        pulsoAcierto = Math.max(0, pulsoAcierto - dt * 1.4);
-      }
+      if (pulsoAcierto > 0) pulsoAcierto = Math.max(0, pulsoAcierto - dt * 1.4);
+      if (pulsoRecord > 0) pulsoRecord = Math.max(0, pulsoRecord - dt * 2.2);
+
       if (matBit) {
         matBit.uniforms.uPulsoVerif.value = pulsoVerif;
         matBit.uniforms.uPulsoAcierto.value = pulsoAcierto;
+        matBit.uniforms.uPulsoRecord.value = pulsoRecord;
+      }
+      if (matRecord) {
+        matRecord.opacity = mejorCeros > 0 ? Math.min(1, 0.72 + pulsoRecord * 0.28) : 0;
       }
       if (!reducido) {
-        const amp = fase === 'minando' ? 0.09 : 0.045;
+        const amp = fase === 'minando' ? 0.08 : 0.035;
         grupoLocal.rotation.y = Math.sin(tAcum * 0.55) * amp;
-        grupoLocal.rotation.x = Math.cos(tAcum * 0.42) * (amp * 0.35);
+        grupoLocal.rotation.x = Math.cos(tAcum * 0.42) * (amp * 0.3);
         if (anilloFondo) {
-          anilloFondo.rotation.z += dt * (fase === 'minando' ? 1.4 : 0.14);
-          matAnillo.opacity = fase === 'minando' ? 0.28 : 0.12;
+          anilloFondo.rotation.z += dt * (fase === 'minando' ? 1.5 : 0.12);
+          matAnillo.opacity = fase === 'minando' ? 0.26 : 0.10;
           matAnillo.color.setHex(fase === 'minando' ? 0xf5ab3d : 0x3cc878);
         }
       } else {
@@ -814,13 +1045,12 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
       }
     },
     necesitaAnimar() {
-      // Mantiene 60 fps mientras mina, dura el pulso de acierto o corre la onda de verificación;
-      // en reposo total no quema GPU innecesaria
-      return fase === 'minando' || pulsoVerif > 0 || pulsoAcierto > 0;
+      return fase === 'minando' || pulsoVerif > 0 || pulsoAcierto > 0 || pulsoRecord > 0;
     },
     cambiarIdioma() {
       pintarUI();
       if (!esWebglActivo()) sincronizarRespaldo();
+      solicitarReencuadre();
     },
     sincronizarRespaldo,
     destroy() {
@@ -837,6 +1067,8 @@ export function crearEscena3({ soporte3D, panelEl, respaldoEl, obtenerIdioma, es
         if (mesh3D) mesh3D.dispose();
         if (geomMarco) geomMarco.dispose();
         if (matMarco) matMarco.dispose();
+        if (geomRecord) geomRecord.dispose();
+        if (matRecord) matRecord.dispose();
         if (geomAnillo) geomAnillo.dispose();
         if (matAnillo) matAnillo.dispose();
       }

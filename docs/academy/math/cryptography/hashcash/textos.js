@@ -38,32 +38,35 @@ export const TEXTOS = {
     e3: {
       kicker: 'HASHCASH v1 · SHA-1 REAL',
       titulo: 'Acuña tu sello',
-      frase: 'Busca un contador (nonce) cuyo hash SHA-1 empiece con {bits} bits en cero. Crear cuesta trabajo; comprobar, un solo hash.',
+      frase: 'Busca un contador (nonce) cuyo SHA-1 empiece con {bits} ceros. Crear cuesta trabajo; verificar, un solo hash.',
       dificultad: 'Ceros al inicio',
       bitsUnidad: '{bits} bits',
-      promedio: 'Promedio: 2^{bits} = {esperado} intentos',
+      promedio: '≈ 2^{bits} = {esperado} intentos',
+      btnCambiarRecurso: 'Cambiar destinatario',
       recursoLabel: 'Para',
       recursoPlaceholder: 'k@ejemplo.test',
-      btnAcunar: 'Acuñar sello',
+      btnPaso: 'Un intento',
+      btnBuscar: 'Que busque sola',
       btnCancelar: 'Cancelar',
       btnVerificar: 'Verificar (1 hash)',
-      btnOtro: 'Acuñar otro',
-      estadoListo: 'Vista previa del intento 0. El marco marca los {bits} bits que deben caer en 0.',
-      estadoMinando: 'Probando hashes reales… récord actual: {mejor}/{bits} ceros.',
-      estadoCancelado: 'Cancelado tras {intentos} intentos reales.',
-      estadoAcunado: '¡Sello acuñado! {ceros} bits en cero al inicio. Toca cada campo para ver qué guarda.',
-      estadoVerificadoOk: 'Válido en un solo hash SHA-1 ({ceros} ceros). Crear demostró cómputo, no identidad.',
+      btnVerificando: 'Midiendo verificación…',
+      btnOtro: 'Probar otro',
+      estadoListo: 'Toca «Un intento» para probar un hash real a mano, o «Que busque sola» para lanzar el trabajador.',
+      estadoPaso: 'Intento #{intentos} (nonce {contador}): cayeron {ceros} de {bits} ceros. Récord: {mejor}/{bits}.',
+      estadoMinando: 'Buscando con SHA-1 real… récord en la fila: {mejor}/{bits} ceros.',
+      estadoCancelado: 'Detenido tras {intentos} intentos reales (récord: {mejor}/{bits} ceros).',
+      estadoAcunado: '¡Sello acuñado en {intentos} intentos! {ceros} ceros al inicio. Toca cada campo para leerlo.',
+      estadoVerificadoOk: 'Válido en un solo hash SHA-1 ({ceros} ceros). Esto demuestra cómputo, no identidad ni honestidad.',
       estadoVerificadoMal: 'El sello no verifica.',
       metricaIntentos: 'Intentos',
-      metricaVelocidad: 'Velocidad',
-      metricaAcunar: 'Crear',
+      metricaRecord: 'Récord',
+      metricaVel: 'Ritmo',
+      metricaAcunar: 'Crear ({intentos} hashes)',
       metricaVerificar: 'Verificar (1 hash)',
+      metricaPromRep: 'promedio de {reps} repeticiones',
       metricaRazon: '{veces}× más rápido verificar',
-      metricaRazonMayor: '> {veces}× más rápido verificar',
-      menorQueResolucion: '< 0,1 ms',
-      selloTitulo: 'Sello Hashcash v1 (toca un campo):',
       campos: {
-        ver: { nombre: 'Versión', desc: '1 = formato Hashcash v1 (extensible, con SHA-1).' },
+        ver: { nombre: 'Versión', desc: '1 = formato Hashcash v1 (extensible, sobre SHA-1).' },
         bits: { nombre: 'Bits', desc: 'Ceros iniciales exigidos en el hash SHA-1.' },
         fecha: { nombre: 'Fecha', desc: 'Fecha UTC (AAMMDD) para caducar sellos viejos.' },
         recurso: { nombre: 'Recurso', desc: 'Destinatario: impide reutilizar este sello en otro buzón.' },
@@ -98,30 +101,33 @@ export const TEXTOS = {
     e3: {
       kicker: 'HASHCASH v1 · REAL SHA-1',
       titulo: 'Mint your stamp',
-      frase: 'Find a counter (nonce) whose SHA-1 hash starts with {bits} zero bits. Minting costs work; checking takes one hash.',
+      frase: 'Find a counter (nonce) whose SHA-1 starts with {bits} zeros. Minting costs work; verifying takes one hash.',
       dificultad: 'Leading zeros',
       bitsUnidad: '{bits} bits',
-      promedio: 'Average: 2^{bits} = {esperado} tries',
+      promedio: '≈ 2^{bits} = {esperado} tries',
+      btnCambiarRecurso: 'Change recipient',
       recursoLabel: 'For',
       recursoPlaceholder: 'k@ejemplo.test',
-      btnAcunar: 'Mint stamp',
+      btnPaso: 'One try',
+      btnBuscar: 'Run automatically',
       btnCancelar: 'Cancel',
       btnVerificar: 'Verify (1 hash)',
-      btnOtro: 'Mint another',
-      estadoListo: 'Preview of try 0. The frame marks the {bits} bits that must land on 0.',
-      estadoMinando: 'Testing real hashes… best so far: {mejor}/{bits} zeros.',
-      estadoCancelado: 'Cancelled after {intentos} real tries.',
-      estadoAcunado: 'Stamp minted! {ceros} leading zero bits. Tap any field to see what it stores.',
-      estadoVerificadoOk: 'Valid in a single SHA-1 hash ({ceros} zeros). Work proves computation, not identity.',
+      btnVerificando: 'Measuring verification…',
+      btnOtro: 'Try another',
+      estadoListo: 'Tap “One try” to test a single real hash by hand, or “Run automatically” to launch the worker.',
+      estadoPaso: 'Try #{intentos} (nonce {contador}): landed {ceros} of {bits} zeros. Best: {mejor}/{bits}.',
+      estadoMinando: 'Searching with real SHA-1… best in row: {mejor}/{bits} zeros.',
+      estadoCancelado: 'Stopped after {intentos} real tries (best: {mejor}/{bits} zeros).',
+      estadoAcunado: 'Stamp minted in {intentos} tries! {ceros} leading zeros. Tap any field to inspect it.',
+      estadoVerificadoOk: 'Valid in one SHA-1 hash ({ceros} zeros). Work proves computation, not identity or honesty.',
       estadoVerificadoMal: 'The stamp failed verification.',
       metricaIntentos: 'Tries',
-      metricaVelocidad: 'Speed',
-      metricaAcunar: 'Mint',
+      metricaRecord: 'Best',
+      metricaVel: 'Rate',
+      metricaAcunar: 'Mint ({intentos} hashes)',
       metricaVerificar: 'Verify (1 hash)',
+      metricaPromRep: 'average of {reps} runs',
       metricaRazon: '{veces}× faster to verify',
-      metricaRazonMayor: '> {veces}× faster to verify',
-      menorQueResolucion: '< 0.1 ms',
-      selloTitulo: 'Hashcash v1 stamp (tap a field):',
       campos: {
         ver: { nombre: 'Version', desc: '1 = Hashcash v1 format (extensible, using SHA-1).' },
         bits: { nombre: 'Bits', desc: 'Leading zero bits required in the SHA-1 hash.' },
@@ -146,8 +152,15 @@ export function formatearNumero(n, idioma) {
 
 export function formatearMs(ms, idioma) {
   const loc = idioma === 'en' ? 'en-US' : 'es-MX';
-  if (ms < 1) return `${ms.toLocaleString(loc, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} ms`;
+  if (ms < 1) return `${(ms * 1000).toLocaleString(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} µs`;
   if (ms < 100) return `${ms.toLocaleString(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ms`;
   if (ms < 1000) return `${Math.round(ms).toLocaleString(loc)} ms`;
   return `${(ms / 1000).toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`;
+}
+
+export function formatearUs(us, idioma) {
+  const loc = idioma === 'en' ? 'en-US' : 'es-MX';
+  if (us < 10) return `${us.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} µs`;
+  if (us < 1000) return `${us.toLocaleString(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} µs`;
+  return formatearMs(us / 1000, idioma);
 }

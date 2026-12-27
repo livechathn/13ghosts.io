@@ -1,15 +1,56 @@
 /**
- * Motor compartido de la lección Hashcash (13ghosts.io/academy/math/hashcash/).
+ * Motor compartido de la lección Hashcash (13ghosts.io/academy/math/cryptography/hashcash/).
  * - Reutiliza Three.js local publicado en docs/board/vendor/three.module.min.js.
- * - Preflight WebGL antes de instanciar el renderer (sin listeners huérfanos).
- * - Manejo completo de webglcontextlost / webglcontextrestored, visibilitychange y prefers-reduced-motion.
- * - Render bajo demanda cuando la escena está en reposo (0% GPU ociosa).
+ * - Encuadre medido real: calcula el espacio libre en píxeles entre la barra superior
+ *   (y cualquier franja de telemetría visible) y el panel inferior, y posiciona el grupo 3D
+ *   exactamente ahí sin superponerse nunca en ningún estado ni viewport.
+ * - Manejo completo de webglcontextlost / webglcontextrestored, visibilitychange y reduced-motion.
  */
 
 import { ESCENAS_META, TEXTOS, plantilla } from './textos.js';
 import { crearEscena3 } from './escenas/escena3.js';
 
 const THREE_URL = new URL('../../../../board/vendor/three.module.min.js', import.meta.url).href;
+
+/**
+ * Calcula distancia de cámara y desplazamiento Y en el plano z=0 para encuadrar
+ * un objeto de tamaño `(anchoObj, altoObj)` exactamente dentro de la franja libre
+ * `[topPx, bottomPx]` de un viewport `(anchoPx, altoPx)`.
+ * Puro para poder probarse en Node sin navegador.
+ */
+export function calcularEncuadreLibre({
+  anchoPx,
+  altoPx,
+  topPx,
+  bottomPx,
+  anchoObj,
+  altoObj,
+  fovGrados = 42,
+  rellenoX = 0.88,
+  rellenoY = 0.84,
+}) {
+  const w = Math.max(1, anchoPx);
+  const h = Math.max(1, altoPx);
+  const top = Math.max(0, Math.min(h - 40, topPx));
+  const bottom = Math.max(top + 40, Math.min(h, bottomPx));
+  const altoLibre = bottom - top;
+  const centroY = (top + bottom) * 0.5;
+
+  const fovRad = (fovGrados * Math.PI) / 180;
+  const tanHalfV = Math.tan(fovRad / 2);
+  const aspecto = w / h;
+  const tanHalfH = tanHalfV * aspecto;
+
+  const fracY = Math.max(0.12, altoLibre / h);
+  const distY = (altoObj / rellenoY) / (2 * tanHalfV * fracY);
+  const distX = (anchoObj / rellenoX) / (2 * tanHalfH);
+  const dist = Math.max(distX, distY, 8);
+
+  const ndcCentroY = 1 - (2 * centroY) / h;
+  const yMundo = ndcCentroY * dist * tanHalfV;
+
+  return { dist, yMundo, altoLibre, centroY, top, bottom };
+}
 
 function soportaWebGL() {
   try {
@@ -34,9 +75,6 @@ function leerParametros() {
   return { idioma, escenaInicial };
 }
 
-/**
- * Crea un atlas de textura nítido con los glifos «0» y «1» (dos celdas lado a lado).
- */
 export function crearAtlasBits(THREE, renderer) {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -61,9 +99,38 @@ export function crearAtlasBits(THREE, renderer) {
   return tex;
 }
 
-/**
- * Crea el soporte WebGL + bucle reactivo (bajo demanda o animado según la escena activa).
- */
+/** Mide el espacio libre vertical real entre el HUD/telemetría arriba y el panel/pie abajo. */
+function medirEspacioLibreDom() {
+  const anchoPx = Math.max(1, window.innerWidth);
+  const altoPx = Math.max(1, window.innerHeight);
+
+  let topPx = 0;
+  const hud = document.querySelector('.hud');
+  if (hud) topPx = Math.max(topPx, hud.getBoundingClientRect().bottom);
+  const chipSup = document.querySelector('[data-zona="superior"]:not([hidden])');
+  if (chipSup) {
+    const r = chipSup.getBoundingClientRect();
+    if (r.height > 0) topPx = Math.max(topPx, r.bottom);
+  }
+  topPx += 10;
+
+  let bottomPx = altoPx;
+  const pie = document.querySelector('.pie-nav');
+  if (pie) bottomPx = Math.min(bottomPx, pie.getBoundingClientRect().top);
+  const panelInf = document.querySelector('[data-zona="inferior"]:not([hidden])');
+  if (panelInf) {
+    const r = panelInf.getBoundingClientRect();
+    if (r.height > 0) bottomPx = Math.min(bottomPx, r.top);
+  }
+  bottomPx -= 10;
+
+  if (bottomPx < topPx + 60) {
+    bottomPx = Math.min(altoPx - 48, topPx + 120);
+  }
+
+  return { anchoPx, altoPx, topPx, bottomPx };
+}
+
 async function crearSoporte3D(canvas, alPerder, alRestaurar) {
   if (!soportaWebGL()) return null;
   let THREE;
@@ -91,15 +158,15 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
   renderer.setClearColor(0x040608, 1);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x040608, 0.032);
+  scene.fog = new THREE.FogExp2(0x040608, 0.028);
 
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 140);
   camera.position.set(0, 0, 22);
 
   const atlas = crearAtlasBits(THREE, renderer);
 
-  // Fondo vivo: campo sutil de bits 0/1 en profundidad (bajo presupuesto en móvil)
-  const nPolvo = esMovil() ? 84 : 150;
+  // Fondo vivo: lluvia suave de bits 0/1 en profundidad
+  const nPolvo = esMovil() ? 72 : 140;
   const polvoGeo = new THREE.PlaneGeometry(0.42, 0.56);
   const polvoBits = new Float32Array(nPolvo);
   const polvoSeeds = new Float32Array(nPolvo * 4);
@@ -123,7 +190,7 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
       void main() {
         vUv = vec2(uv.x * 0.5 + aBit * 0.5, uv.y);
         vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-        vDepth = clamp((-mv.z - 8.0) / 34.0, 0.0, 1.0);
+        vDepth = clamp((-mv.z - 8.0) / 38.0, 0.0, 1.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -135,7 +202,7 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
         float a = texture2D(uAtlas, vUv).a;
         if (a < 0.08) discard;
         vec3 col = mix(vec3(0.24, 0.78, 0.47), vec3(0.18, 0.42, 0.38), vDepth);
-        gl_FragColor = vec4(col, a * (0.22 * (1.0 - vDepth * 0.65)));
+        gl_FragColor = vec4(col, a * (0.20 * (1.0 - vDepth * 0.65)));
       }
     `,
   });
@@ -151,13 +218,13 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
       const sy = polvoSeeds[i * 4 + 1];
       const sz = polvoSeeds[i * 4 + 2];
       const vel = polvoSeeds[i * 4 + 3];
-      const x = sx * 30;
-      const yBase = sy * 22;
-      const y = (((yBase - t * 0.45 * vel + 11) % 22) + 22) % 22 - 11;
-      const z = -6 - Math.abs(sz) * 24;
+      const x = sx * 32;
+      const yBase = sy * 24;
+      const y = (((yBase - t * 0.42 * vel + 12) % 24) + 24) % 24 - 12;
+      const z = -6 - Math.abs(sz) * 26;
       dummy.position.set(x, y, z);
       dummy.rotation.set(0, 0, 0);
-      dummy.scale.setScalar(0.85 + vel * 0.55);
+      dummy.scale.setScalar(0.85 + vel * 0.5);
       dummy.updateMatrix();
       polvoMesh.setMatrixAt(i, dummy.matrix);
     }
@@ -168,8 +235,6 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
   const grupoEscena = new THREE.Group();
   scene.add(grupoEscena);
 
-  let ancho = 1;
-  let alto = 1;
   let contextoPerdido = false;
   let destruido = false;
   let rafId = 0;
@@ -178,18 +243,15 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
   let ultimoT = performance.now();
   let tAcum = 0;
 
-  function redimensionar() {
+  function reencuadrar() {
     if (destruido || contextoPerdido) return;
-    const w = Math.max(1, window.innerWidth);
-    const h = Math.max(1, window.innerHeight);
-    ancho = w;
-    alto = h;
+    const caja = medirEspacioLibreDom();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprMax()));
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    renderer.setSize(caja.anchoPx, caja.altoPx, false);
+    camera.aspect = caja.anchoPx / caja.altoPx;
     camera.updateProjectionMatrix();
     if (escenaActual && typeof escenaActual.redimensionar === 'function') {
-      escenaActual.redimensionar(w, h, camera);
+      escenaActual.redimensionar(caja, camera, calcularEncuadreLibre);
     }
     dibujarUnCuadro(0);
   }
@@ -241,7 +303,7 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
 
   function onRestored() {
     contextoPerdido = false;
-    redimensionar();
+    reencuadrar();
     const ok = dibujarUnCuadro(0);
     if (ok && alRestaurar) alRestaurar();
     pedirCuadro();
@@ -270,11 +332,20 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
 
   canvas.addEventListener('webglcontextlost', onLost, false);
   canvas.addEventListener('webglcontextrestored', onRestored, false);
-  window.addEventListener('resize', redimensionar);
+  window.addEventListener('resize', reencuadrar);
   document.addEventListener('visibilitychange', onVisibility);
   if (mql && mql.addEventListener) mql.addEventListener('change', onMotionChange);
 
-  redimensionar();
+  let ro = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(() => reencuadrar());
+    const hud = document.querySelector('.hud');
+    const panel = document.getElementById('panel-escena');
+    if (hud) ro.observe(hud);
+    if (panel) ro.observe(panel);
+  }
+
+  reencuadrar();
 
   return {
     THREE,
@@ -283,19 +354,21 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
     grupoEscena,
     atlas,
     pedirCuadro,
+    reencuadrar,
+    medirEspacioLibre: medirEspacioLibreDom,
     esReducido: () => reducido,
-    obtenerDimensiones: () => ({ ancho, alto }),
     establecerEscena(escena) {
       escenaActual = escena;
-      redimensionar();
+      reencuadrar();
       pedirCuadro();
     },
     destroy() {
       destruido = true;
       if (rafId) cancelAnimationFrame(rafId);
+      if (ro) ro.disconnect();
       canvas.removeEventListener('webglcontextlost', onLost, false);
       canvas.removeEventListener('webglcontextrestored', onRestored, false);
-      window.removeEventListener('resize', redimensionar);
+      window.removeEventListener('resize', reencuadrar);
       document.removeEventListener('visibilitychange', onVisibility);
       if (mql && mql.removeEventListener) mql.removeEventListener('change', onMotionChange);
       polvoGeo.dispose();
@@ -307,7 +380,6 @@ async function crearSoporte3D(canvas, alPerder, alRestaurar) {
   };
 }
 
-/** Arranca la aplicación completa de la lección. */
 async function iniciarLeccion() {
   const { idioma: idiomaIni, escenaInicial } = leerParametros();
   let idioma = idiomaIni;
@@ -389,6 +461,7 @@ async function iniciarLeccion() {
 
     const box = document.createElement('div');
     box.className = 'placeholder-escena';
+    box.dataset.zona = 'inferior';
 
     const h = document.createElement('h1');
     h.textContent = `${id}. ${t.escenasTitulos[id]}`;
@@ -442,12 +515,12 @@ async function iniciarLeccion() {
       escenaInstancia = montarPlaceholder(escenaId);
     }
 
-    // Actualiza ?e= sin apilar historial (un solo Atrás vuelve a Academy)
     if (window.history && window.history.replaceState) {
       const url = new URL(window.location.href);
       url.searchParams.set('e', String(escenaId));
       window.history.replaceState(null, '', url.pathname + url.search);
     }
+    if (soporte3D) requestAnimationFrame(() => soporte3D.reencuadrar());
   }
 
   btnIdioma.addEventListener('click', () => {
@@ -456,6 +529,7 @@ async function iniciarLeccion() {
     if (escenaInstancia && escenaInstancia.cambiarIdioma) {
       escenaInstancia.cambiarIdioma(idioma);
     }
+    if (soporte3D) requestAnimationFrame(() => soporte3D.reencuadrar());
   });
 
   btnAnt.addEventListener('click', () => irAEscena(escenaId - 1));
